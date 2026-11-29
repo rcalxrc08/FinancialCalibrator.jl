@@ -1,7 +1,7 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-11-27
+an agent reads first._ Updated: 2026-11-29
 
 ## Current focus
 
@@ -14,7 +14,7 @@ FinancialFFT calibration page again at `rtol = 1e-8` (FinancialFFT#102, 2026-11-
 `calibrate` warns when Optim stops at its iteration or time limit, `CalibratedData` keeps `Converged`,
 `Iterations`, `LossCalls`.
 
-AD backend combinations that fail in the benchmark (#41). Fixed: groups 1, 3a, 3b, 4 (FinancialFFT 0.6.3, c1e256c); 3c on branch `issue-41-3c`.
+AD backend combinations that fail in the benchmark (#41). Fixed: groups 1, 3a, 3b, 4 (FinancialFFT 0.6.3, c1e256c), 3c (2aaa5ef), 3d (Mooncake 0.5.74, the compat floor since 2026-11-29: the device Jacobian works; the `reduce(vcat)` rule is kept, faster than Mooncake's own on the host).
 The status table is #41 comment 7059648077 (edited in place); open points and next steps are comment 7061673022.
 
 ## Active work
@@ -22,8 +22,6 @@ The status table is #41 comment 7059648077 (edited in place); open points and ne
 | Item | Branch | Issue | Next step |
 |:--|:--|:--|:--|
 | Default first stage: `LBFGS()` when the backend is not finite differences (measured in the #33 comment; the polish fix for a Jacobian outside the domain is released in 0.4.3) | — | #33 | decide (changes the defaults); the mixture (#27) needs an `f_calls_limit` or Nelder–Mead |
-| Mooncake on the device, closed form: rule through `stateless_prices` (CUDA+Mooncake extension) | `issue-41-3c` | #41 group 3c | review; full suite, then merge; update the #41 comments |
-| Mooncake Jacobian on the device | `master` | #41 group 3d | upstream: chalk-lab/Mooncake.jl#1485 (no `CuArray` method in its output check, fix verified); recheck on each Mooncake release |
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
 | Enzyme `parmsRemoved` | `master` | #41 group 2 | toy reproducer for Enzyme |
 | Groups 6 and 7 | `master` | #41 | 7 waits for Enzyme#4108 (primal wrong too, comment 7167307470); 6: recheck once #4108 is fixed, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
