@@ -1,0 +1,17 @@
+[deps]
+Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
+FinancialCalibrator = "60ce4190-d1b0-11e9-1cf6-9f8fd6ff6838"
+FinancialMonteCarlo = "078f23cc-2637-5a1d-aba6-8a9ba9a6ff83"
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+Reactant = "3c362404-f566-11ee-1572-e11a4b42c853"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[sources]
+FinancialCalibrator = {path = "../.."}
+
+[compat]
+Enzyme = "0.13.220"
+FinancialCalibrator = "0.4"
+FinancialMonteCarlo = "0.10.1"
+ForwardDiff = "0.10, 1"
+Reactant = "0.2.309"
