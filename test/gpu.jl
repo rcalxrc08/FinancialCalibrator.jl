@@ -73,8 +73,9 @@ const FC = FinancialCalibrator
         @test Array(J) ≈ ForwardDiff.jacobian(q -> FC.vol_errors(q, slnm, und, AnalyticMethod(), mkt), ps) rtol = 1e-8
     end
 
-    # Mooncake on the device: the prices of the maturities are concatenated by reduce(vcat), whose GPU kernel Mooncake
-    # cannot differentiate (a bitcast); the extension gives it a rule (#41). The maturities keep different numbers of quotes.
+    # Mooncake on the device: the prices of the maturities are concatenated by reduce(vcat), a GPU kernel Mooncake
+    # differentiates since 0.5.74 (chalk-lab/Mooncake.jl#1484, #41 group 3b); the maturities keep different numbers of
+    # quotes. The Jacobian of vol_errors has a CuArray output, which Mooncake accepts since 0.5.74 (#1485, #41 group 3d).
     @testset "Mooncake gradient on the GPU" begin
         progress("Mooncake gradient on the GPU")
         mooncake = AutoMooncake(; config = nothing)
@@ -84,6 +85,8 @@ const FC = FinancialCalibrator
         method = LewisMethod(100.0, 4001)
         host = ForwardDiff.gradient(q -> FC.loss(q, nig, und, method, mkt), p0)
         @test DI.gradient(q -> FC.loss(q, nig, und, method, gmkt), mooncake, p0) ≈ host rtol = 1e-8
+        J = DI.jacobian(q -> FC.vol_errors(q, nig, und, method, gmkt), mooncake, p0)
+        @test Array(J) ≈ ForwardDiff.jacobian(q -> FC.vol_errors(q, nig, und, method, mkt), p0) rtol = 1e-8
     end
 
     # The closed form broadcasts a callable with state, which Mooncake's device broadcast refuses: the extension's rule
