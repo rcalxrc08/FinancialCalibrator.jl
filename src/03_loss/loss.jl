@@ -42,8 +42,8 @@ the loss (see `loss_cache`: out of the money options, vega at least `min_vega * 
 number type of `params` and of `vols`, so that it can be differentiated with respect to both. Throws on invalid
 parameters, and a `DomainError` on a price that is not positive.
 """
-vol_errors(params::AbstractVector{<:Real}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData); vols::AbstractMatrix{<:Real} = mktData.Volatility) = vol_errors(params, model, method, mktData, cache; vols = vols)
-function vol_errors(params::AbstractVector{<:Real}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractMatrix{<:Real} = mktData.Volatility)
+vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData); vols::AbstractMatrix{<:Number} = mktData.Volatility) = vol_errors(params, model, method, mktData, cache; vols = vols)
+function vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractMatrix{<:Number} = mktData.Volatility)
     # set_parameters! returns a new model, it does not mutate `model` (inferred since FinancialMonteCarlo 0.7; the loop
     # over the maturities stays a function of its own, a barrier should a model's type not be inferred).
     new_model = FinancialMonteCarlo.set_parameters!(model, params)
@@ -104,8 +104,8 @@ Every backend differentiates it, with a zero gradient where it is `Inf`: Forward
 FinancialMonteCarlo#79), Zygote through a ChainRules `rrule` and Mooncake through a rule of its extension, both of which
 run the `try` themselves around the reverse pass of the loss without it (#40: neither differentiates a `catch`).
 """
-loss(params::AbstractVector{<:Real}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData)) = loss(params, model, method, mktData, cache)
-loss(params::AbstractVector{<:Real}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData{T}, cache) where {T} = loss(promote_type(eltype(params), T), params, model, method, mktData, cache)
+loss(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData)) = loss(params, model, method, mktData, cache)
+loss(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData{T}, cache) where {T} = loss(promote_type(eltype(params), T), params, model, method, mktData, cache)
 
 # the type of the result as a parameter, so that the loss and the Inf of a failure have the same type. No return type
 # assertion: vol_errors is inferred (Float64 and dual numbers, host and device), so the conversion is too.

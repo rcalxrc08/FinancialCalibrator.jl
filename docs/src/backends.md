@@ -349,3 +349,36 @@ enough to occupy the device, `Float32` pays: 2000 strikes with `CosMethod(4096)`
 |:--|--:|--:|
 | `Float64` | 17.7 ms | 14.3 ms |
 | `Float32` | 17.6 ms | 6.7 ms |
+
+### Reactant (XLA)
+
+The closed-form loss of [`AnalyticMethod`](@ref) (Black–Scholes, the lognormal mixtures, shifted or not) compiles
+with [Reactant.jl](https://github.com/EnzymeAD/Reactant.jl), and so does its Enzyme gradient. The parameters are
+traced; the market data and the cache are constants of the compiled program. The implied volatilities go through
+FinancialToolbox's traced Let's Be Rational, with one traced call/put flag per quote (out of the money).
+
+```julia
+using Reactant, Enzyme
+cache = FinancialCalibrator.loss_cache(model, und, AnalyticMethod(), mkt)
+L(q) = FinancialCalibrator.loss(q, model, AnalyticMethod(), mkt, cache)
+p = Reactant.to_rarray(FinancialMonteCarlo.get_parameters(model))
+@jit L(p)
+@jit Enzyme.gradient(Reverse, L, p)
+```
+
+The values agree with plain Julia to 1e-15 (the errors per quote), the gradient with ForwardDiff to 5e-15
+(`test/reactant`, Linux CPU and CUDA). It is correct, not fast: on the DAX surface (108 quotes, Linux, Reactant
+0.2.309, once compiled)
+
+| | Compile (loss, gradient) | Loss | Gradient | Host loss | Host ForwardDiff |
+|:--|--:|--:|--:|--:|--:|
+| Black–Scholes, CPU | 200 s, 32 s | 548 μs | 678 μs | 48 μs | 64 μs |
+| Shifted mixture, CPU | 32 s, 35 s | 634 μs | 951 μs | 62 μs | 99 μs |
+| Black–Scholes, CUDA (MX150) | 283 s, 53 s | 24.5 ms | 24.5 ms | 51 μs | 132 μs |
+| Shifted mixture, CUDA (MX150) | 75 s, 58 s | 24.1 ms | 24.9 ms | 64 μs | 110 μs |
+
+The cost is the traced implied volatility: about 0.4 ms per compiled call on the CPU whatever the size, and the
+branches of the solver are XLA conditionals, which the MX150 runs at about 0.3 ms per quote (FinancialToolbox's
+`gpu.md`, decision D-010 there, measures the alternatives). The calibration itself, the Fourier methods and the
+Monte Carlo methods are not traced. On Windows the XLA CPU compiler cannot link the implied volatility
+([EnzymeAD/Reactant.jl#3848](https://github.com/EnzymeAD/Reactant.jl/issues/3848)).

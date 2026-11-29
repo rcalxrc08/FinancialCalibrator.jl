@@ -74,3 +74,15 @@ the details stay in the reference each entry points to.
   their arity.
 - **Consequences:** breaking (0.3.0); `adapter` still returns `(underlying, mkt)`, now passed as is.
 - **Status:** active
+
+## D-008 (2026-11-29) The closed-form loss compiles with Reactant
+
+- **Decision:** `loss` and `vol_errors` take `params::AbstractVector{<:Number}` (a traced number is a `Number`, not a
+  `Real`); the flag of the analytic kernels is untyped (FinancialToolbox's `call_put_sign` checks it, its D-011);
+  `FinancialCalibratorReactantExt` skips `check_prices`/`check_shift` on traced values. The cache and the market data
+  are constants of the program, the parameters are traced. Compat FinancialToolbox 0.8.3, FinancialMonteCarlo 0.10.1.
+- **Why:** first step towards XLA for the calibration (the analytic pricers; FinancialFFT later). Values to 1e-15,
+  Enzyme gradient to 5e-15 against ForwardDiff, Linux CPU and CUDA.
+- **Consequences:** slower than the host (0.55 ms CPU, 24 ms on an MX150, host ~50 μs; docs/src/backends.md): the
+  traced implied volatility (FinancialToolbox D-010). `test/reactant` is local only. Windows: EnzymeAD/Reactant.jl#3848.
+- **Status:** active

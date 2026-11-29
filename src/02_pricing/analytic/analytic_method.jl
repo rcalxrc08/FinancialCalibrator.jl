@@ -50,7 +50,7 @@ analytic_prices(::Type{PT}, kernel, opt::FinancialMonteCarlo.EuropeanOption) whe
 struct PriceAs{PT, K}
     kernel::K
 end
-@inline function (p::PriceAs{PT})(K, isCall::Bool) where {PT}
+@inline function (p::PriceAs{PT})(K, isCall) where {PT}
     price = p.kernel(K, isCall)
     return convert(promote_type(PT, typeof(price)), price)
 end
@@ -81,7 +81,7 @@ LognormalMixtureKernel(F, shift, σ::NTuple{N, Any}, w::NTuple{N, Any}, r, T) wh
 # infer its pullback (a minimal `map` over tuples it does infer, the cause is not pinned down), and one uninferred
 # pullback makes the whole gradient dynamic (#39: with the
 # `promote` below, the Zygote gradient of a price is 1.4 times the price instead of ~30 times; Mooncake and Enzyme unchanged).
-@generated function mixture_price(F, κ, r, T, σ::NTuple{N, Any}, w::NTuple{N, Any}, isCall::Bool) where {N}
+@generated function mixture_price(F, κ, r, T, σ::NTuple{N, Any}, w::NTuple{N, Any}, isCall) where {N}
     ex = :(w[$N] * blkprice(F, κ, r, T, σ[$N], isCall))
     for j = (N-1):-1:1
         ex = :(muladd(w[$j], blkprice(F, κ, r, T, σ[$j], isCall), $ex))
@@ -89,7 +89,7 @@ LognormalMixtureKernel(F, shift, σ::NTuple{N, Any}, w::NTuple{N, Any}, r, T) wh
     return ex
 end
 
-@inline function (k::LognormalMixtureKernel)(K, isCall::Bool)
+@inline function (k::LognormalMixtureKernel)(K, isCall)
     κ = K - k.shift
     positive = κ > 0
     # any positive strike where κ ≤ 0: that branch is discarded, it must only stay finite (and so its derivatives)
@@ -107,7 +107,7 @@ end
 # device (FinancialCalibratorCUDAMooncakeExt) differentiates this function instead. Not the default: Zygote's device
 # broadcast infers its dual numbers for at most 10 arguments, a mixture of N components has 2N + 6.
 struct MixturePrice{PT, N} end
-@generated function (::MixturePrice{PT, N})(K, isCall::Bool, F, shift, r, T, σw::Vararg{Any, M}) where {PT, N, M}
+@generated function (::MixturePrice{PT, N})(K, isCall, F, shift, r, T, σw::Vararg{Any, M}) where {PT, N, M}
     σ = Expr(:tuple, (:(σw[$j]) for j = 1:N)...)
     w = Expr(:tuple, (:(σw[$(N+j)]) for j = 1:N)...)
     return quote
