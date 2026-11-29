@@ -42,7 +42,7 @@ function build(::Type{T}, und) where {T}
         CosMethod(1024), HestonProcess(T(0.3), T(0.2), T(0), T(1.5), T(-0.6), T(0.04)), HestonProcess(T(0.25), T(0.25), T(0), T(1.0), T(-0.5), T(0.05))
     end
     # the synthetic surface, built on the host
-    mkt = let c = FC.loss_cache(truth, method, grid), v = copy(grid.Volatility)
+    mkt = let c = FC.loss_cache(truth, und, method, grid), v = copy(grid.Volatility)
         v[c.flat.positions] .= FC.vol_errors(FMC.get_parameters(truth), truth, method, grid, c; vols = zero(v))
         MarketData(grid.TimeToMaturity, grid.MaturityDates, grid.ZeroRates, grid.Strikes, v)
     end
@@ -64,7 +64,7 @@ end
 failmsg(e) = "FAIL " * replace(first(split(sprint(showerror, e), '\n')), '|' => '/')[1:min(end, 110)]
 const p = FC.default_parametrization(model)
 const x0 = p.from_params(FMC.get_parameters(model))
-const cache = FC.loss_cache(model, method, mkt)
+const cache = FC.loss_cache(model, und, method, mkt)
 const nq = length(cache.flat.positions)
 tag = "$scen | $arrays | $part | nq $nq"
 
@@ -90,7 +90,7 @@ elseif part == "B"
     a, pb = backend(ARGS[4]), backend(ARGS[5])
     opt = ARGS[6] == "NM" ? NelderMead() : LBFGS()
     res = try
-        cal, t1, t = timed(() -> calibrate(model, method, mkt, opt; autodiff = a, polish_backend = pb); n = 3)
+        cal, t1, t = timed(() -> calibrate(model, und, method, mkt, opt; autodiff = a, polish_backend = pb); n = 3)
         perr = norm(cal.OptimalParam - FMC.get_parameters(truth)) / norm(FMC.get_parameters(truth))
         @sprintf("first %s | run %s | loss %.1e | param err %.0e", fmt(t1), fmt(t), cal.OptimalValue, perr)
     catch e
@@ -103,12 +103,12 @@ elseif part in ("C", "J")
     w = T.(collect(1:np))
     # the reference, on the Float64 host problem: ForwardDiff with one chunk, Zygote outer on the big surface
     vh = mh.Volatility
-    fh(v) = calibrated_parameters(modelh, methodh, mh, v)
+    fh(v) = calibrated_parameters(modelh, und64, methodh, mh, v)
     big = scen == "big"
-    calibrated_parameters(model, method, mkt, v0)   # one calibration: the first call below is the compilation of the derivatives
+    calibrated_parameters(model, und, method, mkt, v0)   # one calibration: the first call below is the compilation of the derivatives
     if part == "C"
         outer, cb, xb, yb = ARGS[4], backend(ARGS[5]), backend(ARGS[6]), backend(ARGS[7])
-        f(v) = dot(w, calibrated_parameters(model, method, mkt, v; conditions_backend = cb, implicit_backends = (x = xb, y = yb)))
+        f(v) = dot(w, calibrated_parameters(model, und, method, mkt, v; conditions_backend = cb, implicit_backends = (x = xb, y = yb)))
         gref = big ? Zygote.gradient(v -> dot(Float64.(w), fh(v)), vh)[1] : ForwardDiff.gradient(v -> dot(Float64.(w), fh(v)), vh, ForwardDiff.GradientConfig(nothing, vh, ForwardDiff.Chunk{length(vh)}()))
         res = try
             grad = outer == "FD" ? (() -> ForwardDiff.gradient(f, v0, ForwardDiff.GradientConfig(f, v0, ForwardDiff.Chunk{length(v0)}()))) : (() -> DI.gradient(f, backend(outer), v0))
@@ -121,7 +121,7 @@ elseif part in ("C", "J")
     else
         Jref = big ? Zygote.jacobian(fh, vh)[1] : ForwardDiff.jacobian(fh, vh, ForwardDiff.JacobianConfig(nothing, vh, ForwardDiff.Chunk{length(vh)}()))
         bname = ARGS[4]
-        pstar(v) = calibrated_parameters(model, method, mkt, v)
+        pstar(v) = calibrated_parameters(model, und, method, mkt, v)
         res = try
             jac = bname == "FD" ? (() -> ForwardDiff.jacobian(pstar, v0, ForwardDiff.JacobianConfig(pstar, v0, ForwardDiff.Chunk{length(v0)}()))) : (() -> DI.jacobian(pstar, backend(bname), v0))
             J, t1, t = timed(jac; n = 3)
