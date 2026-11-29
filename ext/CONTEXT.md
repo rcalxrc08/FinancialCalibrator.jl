@@ -8,7 +8,7 @@
 | `FinancialCalibratorEnzymeExt.jl` | forward, augmented primal and reverse rules of `calibrated_variables`; `priceable` inactive (#42) |
 | `FinancialCalibratorForwardDiffExt.jl` | `primal_value` of a ForwardDiff dual number, for the check of `loss` that the values can be priced (#42) |
 | `FinancialCalibratorCUDAMooncakeExt.jl` | the Mooncake rule of `analytic_prices` on the device: differentiates `stateless_prices`, since Mooncake's CUDA broadcast refuses a callable with state (#41 group 3c) |
-| `FinancialCalibratorMooncakeExt.jl` | the Mooncake rules of `implicit_variables` and of `loss` (its `try`, #40), `implicit_calibration` and `loss_cache` as zero derivative |
+| `FinancialCalibratorMooncakeExt.jl` | the Mooncake rules of `implicit_variables`, of `loss` (its `try`, #40) and of `reduce(vcat, ...)` (the concatenation of `maturity_errors`: Mooncake has its own since 0.5.74, chalk-lab/Mooncake.jl#1484, ours is faster on the host), `implicit_calibration` and `loss_cache` as zero derivative |
 | `references/autodiff.md` | why each rule exists (#20, #21) |
 | `references/dependencies.md` | why these packages are weak dependencies |
 

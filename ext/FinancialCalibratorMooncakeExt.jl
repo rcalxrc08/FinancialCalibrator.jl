@@ -58,4 +58,27 @@ function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.loss)}, R::CoDual,
     end
 end
 
+# reduce(vcat, prices) in maturity_errors: the cotangent of each array is a view of the cotangent of the concatenation,
+# a broadcast per array, on the host and on the device. Mooncake differentiates it itself since 0.5.74
+# (chalk-lab/Mooncake.jl#1484, before: the KernelAbstractions launch of _typed_vcat! on CuArrays bitcast a CuPtr, #41);
+# kept because it is faster: equal on CUDA, the gradient of the shifted mixture's loss on the host 15% faster and its
+# Jacobian 5% (medians of three processes each, 2026-11-29). Drop it when Mooncake's own is as fast.
+@is_primitive DefaultCtx ReverseMode Tuple{typeof(reduce), typeof(vcat), Vector{<:DenseVector{<:Base.IEEEFloat}}}
+
+function Mooncake.rrule!!(::CoDual{typeof(reduce)}, ::CoDual{typeof(vcat)}, xs::CoDual{<:Vector{<:DenseVector{<:Base.IEEEFloat}}})
+    arrays, tangents = primal(xs), tangent(xs)
+    y = reduce(vcat, arrays)
+    ȳ = zero(y)
+    function reduce_vcat_pullback(::NoRData)
+        stop = 0
+        for (x, x̄) in zip(arrays, tangents)
+            start = stop + 1
+            stop += length(x)
+            x̄ .+= view(ȳ, start:stop)
+        end
+        return NoRData(), NoRData(), NoRData()
+    end
+    return CoDual(y, ȳ), reduce_vcat_pullback
+end
+
 end # module

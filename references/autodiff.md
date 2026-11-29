@@ -64,8 +64,10 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   2N + 6. Since Mooncake 0.5.74 (the compat floor) the Mooncake Jacobian of `vol_errors` on the device works: before, its output check
   refused a `CuArray` (`ValueAndPullbackReturnTypeError` on the stream pointer of the array's memory,
   chalk-lab/Mooncake.jl#1485, #41 group 3d); and Mooncake differentiates `reduce(vcat, ...)` of `CuArray`s itself (the kernel
-  launch of `_typed_vcat!` bitcast a `CuPtr`, chalk-lab/Mooncake.jl#1484): the rule the extension had for it is gone, the
-  Fourier methods on the device match ForwardDiff (vg, heston: 4e-15, 5e-15, #41 group 3b). `loss_cache` is a
+  launch of `_typed_vcat!` bitcast a `CuPtr`, chalk-lab/Mooncake.jl#1484). The extension keeps its own rule for it, written
+  as the workaround and faster than Mooncake's: equal on CUDA, on the host the shifted mixture's loss gradient 15% and
+  its Jacobian 5% faster (medians of three processes, 2026-11-29); the Fourier methods on the device match ForwardDiff
+  (vg, heston: 4e-15, 5e-15, #41 group 3b). `loss_cache` is a
   zero-derivative function there (it depends on neither the parameters nor the differentiated quotes): built inside the
   differentiated loss on the device, it copies the vega mask to the host, whose CUDA copy has a `try` Mooncake rejects. ForwardDiff and
   Enzyme go through the `try` itself, Enzyme without runtime activity since FinancialMonteCarlo 0.9 (isbits `SVector` curves, FinancialMonteCarlo#79;
