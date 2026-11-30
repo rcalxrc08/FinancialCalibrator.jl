@@ -138,6 +138,20 @@ end
             memo[] = nothing
             @test ForwardDiff.jacobian(v -> f(reshape(v, sz)), vec(smkt.Volatility)) ≈ J rtol = 1e-12
             @test memo[][1] == smkt.Volatility
+            # on the host the conditions are linear in the quotes (#49): the byproduct of the solver
+            z = memo[][3]
+            @test z isa FC.LinearQuotes
+            # inferred for every way ImplicitDifferentiation calls them, and g₀ reused only where x is not differentiated
+            cond, xs = f.implicit.conditions, memo[][2]
+            @test @inferred(f.implicit.solver(smkt.Volatility))[2] === z
+            @test norm(@inferred(cond(smkt.Volatility, xs, z))) < 1e-8
+            Vd = ForwardDiff.Dual{typeof(ForwardDiff.Tag(sum, Float64))}.(smkt.Volatility, 1.0)
+            xd = ForwardDiff.Dual{typeof(ForwardDiff.Tag(identity, Float64))}.(xs, 1.0)
+            @inferred cond(Vd, xs, z)
+            @inferred cond(smkt.Volatility, xd, z)
+            @test FC.reuse_gradient(Vd, xs, z) && FC.reuse_gradient(smkt.Volatility .+ 1e-6, xs, z)
+            @test !FC.reuse_gradient(smkt.Volatility, xs, z) && !FC.reuse_gradient(smkt.Volatility, xd, z)
+            @test FC.conditions_gradient(cond, z.v0, xs) == z.g0
             @test vec(Zygote.gradient(v -> dot(w, f(v)), smkt.Volatility)[1]) ≈ transpose(J) * w rtol = 1e-10
             @test vec(DI.gradient(v -> dot(w, f(v)), mc, smkt.Volatility)) ≈ transpose(J) * w rtol = 1e-10
             @test vec(DI.gradient(v -> dot(w, f(v)), enzyme(Enzyme.Reverse), smkt.Volatility)) ≈ transpose(J) * w rtol = 1e-10

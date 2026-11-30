@@ -5,7 +5,7 @@ _Stage 05 reference._ (Layer 3 reference: stable facts, loaded only when a stage
 `src/05_sensitivities/sensitivities.jl`: `calibrated_parameters` (the solver and the conditions are structs there; `implicit_variables` is
 the call of the implicit function, a separate function for the Mooncake rule) wraps the calibration in `ImplicitDifferentiation.ImplicitFunction`:
 `CalibrationSolver` (calls `optimal_variables` on plain numbers, with the cache built on `mktData`, so the solver and the
-conditions use the same quotes) and `CalibrationConditions` (∇ₚL by `DI.gradient` with `conditions_backend`), which
+conditions use the same quotes) and `CalibrationConditions` (∇ₚL by `DI.gradient` with `conditions_backend`; on the host ∇ₚL(x, v₀) - J₀ᵀ(S v - S v₀) with the byproduct `LinearQuotes` of the solver, so that the quotes enter by one matrix-vector product, D-010, #49), which
 ImplicitDifferentiation differentiates with `implicit_backends` (x: the quotes, y: the parameters), `MatrixRepresentation`
 and `DirectLinearSolver`, with `strict = Val(false)`: Zygote's cotangent of `sum(p)` is a lazy vector, not the
 `Vector` the pullback was prepared with, and the strict check of DifferentiationInterface rejected it. All backends default to ForwardDiff (few parameters). The outer backend is free: ForwardDiff

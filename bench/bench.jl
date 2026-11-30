@@ -1,5 +1,6 @@
 # One case per process:  julia --project=. bench.jl SCENARIO ARRAYS PART ARGS...
 #   SCENARIO  slnm (ShiftedProcess(LogNormalMixture), AnalyticMethod, 4 parameters)
+#             vg15 (VarianceGamma, LewisMethod(100, 4001), 3 maturities × 5 strikes: the 15-quote table of the docs)
 #             vg   (VarianceGamma, LewisMethod(100, 4001), 3 parameters)
 #             heston (Heston, CosMethod(1024), 4 free parameters, λ fixed)
 #             big  (Heston, CosMethod(1024), 4 maturities × 500 strikes)
@@ -28,7 +29,11 @@ sync() = device ? CUDA.synchronize() : nothing
 const und_dax, mkt_dax = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
 const und = arrays == "dax64" ? und_dax : Underlying(T(und_dax.S0), T(FC.implied_dividend(und_dax, 1.0)))
 function build(::Type{T}, und) where {T}
-    grid = if scen == "big"
+    grid = if scen == "vg15"
+        # the table of docs/src/backends.md: 3 maturities × 5 strikes around the spot, every quote in the loss
+        Ts = [0.5, 1.0, 2.0]
+        MarketData(T.(Ts), [Date(2016, 8, 22) + Day(round(Int, 365t)) for t in Ts], fill(T(0.0), 3), collect(range(T(0.8 * und.S0), T(1.2 * und.S0); length = 5)), fill(T(0.2), 3, 5))
+    elseif scen == "big"
         Ts = [0.5, 1.0, 1.5, 2.0]
         MarketData(T.(Ts), [Date(2016, 8, 22) + Day(round(Int, 365t)) for t in Ts], fill(T(0.0), 4), collect(range(T(0.6 * und.S0), T(1.6 * und.S0); length = 500)), fill(T(0.2), 4, 500))
     else
@@ -36,7 +41,7 @@ function build(::Type{T}, und) where {T}
     end
     method, truth, model = if scen == "slnm"
         AnalyticMethod(), ShiftedProcess(LogNormalMixture(T.((0.15, 0.3)), T.((0.6,))), T(0.1)), ShiftedProcess(LogNormalMixture(T.((0.2, 0.35)), T.((0.5,))), T(0.05))
-    elseif scen == "vg"
+    elseif scen in ("vg", "vg15")
         LewisMethod(T(100), 4001), VarianceGammaProcess(T(0.2), T(-0.1), T(0.2)), VarianceGammaProcess(T(0.25), T(-0.05), T(0.3))
     else
         CosMethod(1024), HestonProcess(T(0.3), T(0.2), T(0), T(1.5), T(-0.6), T(0.04)), HestonProcess(T(0.25), T(0.25), T(0), T(1.0), T(-0.5), T(0.05))
