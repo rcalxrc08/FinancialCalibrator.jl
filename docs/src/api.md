@@ -31,6 +31,7 @@ CalibratedData
 
 ```@docs
 calibrated_parameters
+calibrated_parameters_function
 vol_errors
 FinancialCalibrator.loss
 ```

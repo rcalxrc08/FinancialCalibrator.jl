@@ -130,6 +130,18 @@ end
             if name == "BlackScholes"
                 @test vec(DI.gradient(v -> dot(w, calibrated_parameters(start, und0, method, smkt, v)), enzyme(Enzyme.Forward), smkt.Volatility)) ≈ transpose(J) * w rtol = 1e-10
             end
+            # the function built once (#48): the same derivatives, with ForwardDiff's default chunk (several calls on the
+            # same quotes) running one calibration, remembered by the solver of its implicit function
+            f = calibrated_parameters_function(start, und0, method, smkt)
+            @test f(smkt.Volatility) == calibrated_parameters(start, und0, method, smkt)
+            memo = f.implicit.solver.memo
+            memo[] = nothing
+            @test ForwardDiff.jacobian(v -> f(reshape(v, sz)), vec(smkt.Volatility)) ≈ J rtol = 1e-12
+            @test memo[][1] == smkt.Volatility
+            @test vec(Zygote.gradient(v -> dot(w, f(v)), smkt.Volatility)[1]) ≈ transpose(J) * w rtol = 1e-10
+            @test vec(DI.gradient(v -> dot(w, f(v)), mc, smkt.Volatility)) ≈ transpose(J) * w rtol = 1e-10
+            @test vec(DI.gradient(v -> dot(w, f(v)), enzyme(Enzyme.Reverse), smkt.Volatility)) ≈ transpose(J) * w rtol = 1e-10
+            @test_throws DimensionMismatch f(smkt.Volatility[:, 1:(end-1)])
             i = LinearIndices(sz)[2, 3]
             recalibrate(h) = calibrated_parameters(start, und0, method, smkt, reshape(vec(smkt.Volatility) .+ h .* (1:prod(sz) .== i), sz))
             h = 1e-4

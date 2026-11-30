@@ -6,7 +6,7 @@ The calibrated parameters as a differentiable function of the quoted volatilitie
 
 | Load | Why |
 |:--|:--|
-| `sensitivities.jl` | `CalibrationSolver`, `CalibrationConditions`, `implicit_calibration`, `calibrated_parameters` |
+| `sensitivities.jl` | `CalibrationSolver` (memo of the last quotes and solution, #48), `CalibrationConditions`, `implicit_calibration`, `calibrated_parameters`, `calibrated_parameters_function` |
 | `references/sensitivities.md` | backends verified, the methods whose derivatives are wrong (Cos on VG/NIG) |
 | `references/autodiff.md` | the outer and inner backends, the Enzyme rules of the extension |
 | `ext/CONTEXT.md` | when touching the Enzyme or Mooncake rules |

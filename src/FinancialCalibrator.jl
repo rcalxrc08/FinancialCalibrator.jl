@@ -35,7 +35,7 @@ include("04_calibration/calibrate.jl")
 # 05: the calibrated parameters as a differentiable function of the quotes (implicit function theorem)
 include("05_sensitivities/sensitivities.jl")
 
-export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters
+export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters, calibrated_parameters_function
 export AnalyticMethod, CalibratedData, MarketData, RawMarketData, Parametrization, default_parametrization, vol_errors
 
 end # module

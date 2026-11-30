@@ -125,7 +125,7 @@ One run per case: on this laptop the times of two runs differ by up to a third.
 
 ![Compilation and run time of the gradient per AD backend](assets/figures/bench-ad-light.svg)![Compilation and run time of the gradient per AD backend](assets/figures/bench-ad-dark.svg)
 
-¹ With one chunk for all the quotes, `ForwardDiff.gradient(f, v, ForwardDiff.GradientConfig(f, v, ForwardDiff.Chunk{length(v)}()))`.
+¹ With one chunk for all the quotes, `ForwardDiff.gradient(f, v, ForwardDiff.GradientConfig(f, v, ForwardDiff.Chunk{length(v)}()))`. Or build the function once with [`calibrated_parameters_function`](@ref), whose solver remembers its last quotes: any chunk then runs one calibration (#48; at 45 quotes the default chunk without it was 2.9x slower).
 ForwardDiff's default chunk (8) splits 15 quotes in two, and each chunk runs the whole calibration again.
 ² One direction: ForwardDiff cannot seed a `CuArray`, so on the device it gives one derivative at a time
 (`ForwardDiff.derivative` along a bump of one quote).
