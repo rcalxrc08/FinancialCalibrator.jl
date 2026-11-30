@@ -86,3 +86,15 @@ the details stay in the reference each entry points to.
 - **Consequences:** slower than the host (0.55 ms CPU, 24 ms on an MX150, host ~50 μs; docs/src/backends.md): the
   traced implied volatility (FinancialToolbox D-010). `test/reactant` is local only. Windows: EnzymeAD/Reactant.jl#3848.
 - **Status:** active
+
+## D-009 (2026-11-30, #48) The solver of the implicit function remembers its last solution
+
+- **Decision:** `CalibrationSolver` keeps its last quotes and solution (a `Ref{Any}`, compared with `==`), and
+  `calibrated_parameters_function` builds the implicit function once and returns `vols -> parameters`.
+- **Why:** ForwardDiff differentiates in chunks, one call per chunk on the same values, and each call calibrated again:
+  (calls - 1) × one calibration extra, 2.9x at 45 quotes (#48). The memo is the ImplicitDifferentiation FAQ's advice
+  ("Memoization"), and needs the implicit function to outlive one call: `calibrated_parameters` builds a new one per
+  call, so it keeps the one-chunk advice of the docs.
+- **Consequences:** the solver is mutable state inside the implicit function, a constant for every back-end (Enzyme
+  `Const`, Mooncake zero derivative of `implicit_calibration`, Zygote inside the rrule).
+- **Status:** active

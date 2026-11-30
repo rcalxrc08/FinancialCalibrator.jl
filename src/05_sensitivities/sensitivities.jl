@@ -3,7 +3,7 @@
 # ∂x*/∂v = -(∂ₓ∇ₓL)⁻¹ ∂ᵥ∇ₓL, from derivatives at x* only. ImplicitDifferentiation builds the rules from the solver and
 # those conditions: a method for ForwardDiff duals, a ChainRules rrule (Zygote) and Enzyme rules; the extension for
 # Mooncake adds a Mooncake rule on top of the ChainRules one.
-struct CalibrationSolver{M, P, D, C, O, S, Z, A, B}
+struct CalibrationSolver{M, P, D, C, O, S, Z, A, B, V, X}
     model::M
     method::P
     mktData::D
@@ -13,14 +13,23 @@ struct CalibrationSolver{M, P, D, C, O, S, Z, A, B}
     parametrization::Z
     autodiff::A
     polish_backend::B
+    # The last quotes and their solution (#48): ForwardDiff differentiates the implicit function in chunks, one call per
+    # chunk, each with the same values, and every call would run the whole calibration again (2.9x at 45 quotes). The
+    # solver lives as long as the implicit function, one calibrated_parameters call; the AD back-ends treat it as a
+    # constant (Enzyme: Const, Mooncake: zero derivative of implicit_calibration, Zygote: inside the rrule). Typed by the
+    # quotes of mktData and the variables of the start, so that the solver stays type stable (Enzyme needs it).
+    memo::Base.RefValue{Union{Nothing, Tuple{V, X}}}
 end
 
-function (s::CalibrationSolver)(vols::AbstractMatrix{<:Real})
+function (s::CalibrationSolver{M, P, D, C, O, S, Z, A, B, V, X})(vols::AbstractMatrix{<:Real}) where {M, P, D, C, O, S, Z, A, B, V, X}
+    last = s.memo[]
+    !isnothing(last) && last[1] == vols && return copy(last[2]), nothing
     m = s.mktData
     quotes = MarketData(m.TimeToMaturity, m.MaturityDates, m.ZeroRates, m.Strikes, vols)
     # the quotes in the loss are those of the cache, chosen on mktData: the same for the solver and the conditions.
     # The polish brings the solution to where the conditions hold.
-    x = optimal_variables(s.model, s.method, quotes, s.cache, s.opt_method, s.opt_options, s.parametrization; autodiff = s.autodiff, polish = true, polish_backend = s.polish_backend)
+    x = convert(X, optimal_variables(s.model, s.method, quotes, s.cache, s.opt_method, s.opt_options, s.parametrization; autodiff = s.autodiff, polish = true, polish_backend = s.polish_backend))
+    s.memo[] = (convert(V, copy(vols)), copy(x))
     return x, nothing
 end
 
@@ -78,6 +87,34 @@ function calibrated_parameters(model::FinancialMonteCarlo.BaseProcess, und::Fina
     return parametrization.to_params(calibrated_variables(vols, model, und, pricing_method, mktData, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, implicit_backends, min_vega))
 end
 
+"""
+    calibrated_parameters_function(model, und, pricing_method, mktData, opt_method = NelderMead(), opt_options = Optim.Options(g_tol = 1e-6); parametrization, autodiff, polish_backend, conditions_backend, implicit_backends, min_vega = 1e-3)
+
+The function `vols -> calibrated_parameters(model, und, pricing_method, mktData, vols, opt_method, opt_options; ...)`,
+with the same keywords, built once: it keeps the implicit function, whose solver remembers its last quotes and
+solution. Differentiating it runs one calibration however many calls the backend makes on the same quotes: ForwardDiff
+makes one per chunk of quotes, each of which would calibrate again with `calibrated_parameters` (#48).
+
+```julia
+f = calibrated_parameters_function(model, und, method, mkt)
+∂p_∂v = ForwardDiff.jacobian(f, mkt.Volatility)
+```
+"""
+function calibrated_parameters_function(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, opt_method::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, opt_options::Optim.Options = DEFAULT_OPTIONS; parametrization::Parametrization = default_parametrization(model), autodiff::ADTypes.AbstractADType = default_backend(), polish_backend::ADTypes.AbstractADType = default_backend(), conditions_backend::ADTypes.AbstractADType = default_backend(), implicit_backends::NamedTuple{(:x, :y)} = (x = default_backend(), y = default_backend()), min_vega::Real = 1e-3)
+    implicit = implicit_calibration(model, und, pricing_method, mktData, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, implicit_backends, min_vega)
+    return CalibratedParametersFunction(implicit, parametrization, mktData)
+end
+
+struct CalibratedParametersFunction{F, Z, D}
+    implicit::F
+    parametrization::Z
+    mktData::D
+end
+function (f::CalibratedParametersFunction)(vols::AbstractMatrix{<:Real})
+    check_surface_size(vols, f.mktData)
+    return f.parametrization.to_params(implicit_variables(f.implicit, vols))
+end
+
 # The implicit function built and called in one function, the quotes first and then the arguments of
 # implicit_calibration: the extension for Enzyme gives it rules that build the implicit function outside of the
 # differentiated code (Enzyme fails on a construction it traces, even marked inactive, #21), then apply the rules of
@@ -89,7 +126,8 @@ calibrated_variables(vols::AbstractMatrix{<:Real}, setup::Vararg{Any, N}) where 
 # Mooncake gives a zero derivative: Mooncake would otherwise differentiate the setup, copies from the GPU included.
 function implicit_calibration(model, und, pricing_method, mktData, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, implicit_backends, min_vega)
     cache = loss_cache(model, und, pricing_method, mktData; min_vega = min_vega)
-    solver = CalibrationSolver(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization, autodiff, polish_backend)
+    memo = Ref{Union{Nothing, Tuple{typeof(mktData.Volatility), typeof(parametrization.from_params(FinancialMonteCarlo.get_parameters(model)))}}}(nothing)
+    solver = CalibrationSolver(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization, autodiff, polish_backend, memo)
     conditions = CalibrationConditions(model, pricing_method, mktData, cache, parametrization, conditions_backend)
     # not strict: the cotangents of a reverse pass can be lazy arrays (Zygote gives a Fill-like vector for sum), of another
     # type than the one the pullback was prepared with

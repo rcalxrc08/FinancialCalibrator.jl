@@ -23,6 +23,7 @@ Reactant (D-008, 2026-11-29): the closed-form loss and its Enzyme gradient compi
 
 | Item | Branch | Issue | Next step |
 |:--|:--|:--|:--|
+| `calibrated_parameters_function`: the implicit function built once, its solver remembers the last quotes (ForwardDiff chunks run one calibration: 45 quotes 1.044 → 0.439 s) | `master`, 0.4.5 | #48 | released |
 | Default first stage: `LBFGS()` when the backend is not finite differences (measured in the #33 comment; the polish fix for a Jacobian outside the domain is released in 0.4.3) | — | #33 | decide (changes the defaults); the mixture (#27) needs an `f_calls_limit` or Nelder–Mead |
 | Loss on a surface (one call for all maturities) | — | FinancialMonteCarlo#83 | the surface type in FinancialMonteCarlo (ArraysOfArrays), then the loss here |
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
