@@ -98,3 +98,23 @@ the details stay in the reference each entry points to.
 - **Consequences:** the solver is mutable state inside the implicit function, a constant for every back-end (Enzyme
   `Const`, Mooncake zero derivative of `implicit_calibration`, Zygote inside the rrule).
 - **Status:** active
+
+## D-010 (2026-11-30, #49) Conditions linear in the quotes: B = -J₀ᵀ S without differentiating the pricing
+
+- **Decision:** on the host the solver returns the byproduct `LinearQuotes` (v₀, y₀, J₀ᵀ, g₀, positions) and the
+  conditions are c(v, x) = ∇ₓL(x, v₀) - J₀ᵀ (S v - S v₀); g₀ stands for ∇ₓL(y₀, v₀) when the variables are the plain
+  solution and either the quotes visibly move (another element type, or other values) or the variables are
+  differentiated by ForwardDiff (`dual_variables`, the default): only then is x not differentiated.
+  On the device the conditions stay ∇ₓL(x, v).
+- **Why:** the errors are σ_model(x) - vols[positions], linear in the quotes, so ∂ᵥ∇ₓL = -Jₓᵀ S exactly. ImplicitDifferentiation
+  evaluates the conditions and their derivatives at the solution only, where c, ∂ₓc and ∂ᵥc are exactly those of
+  ∇ₓL. Bw and Bᵀz were one pushforward through the pricing each, unbatched (#34: 1.5 s of a 2.9 s VJP, 108 × 16 ms of
+  the full Jacobian), now one matrix-vector product.
+- **Consequences:** the gradient part is still evaluated when the quotes are differentiated; reusing g₀ there is decided
+  from the arguments and the backend of y: every backend of x gets the saving with ForwardDiff for y (the default);
+  with Enzyme or Mooncake for both, the plain-array calls recompute it (exact). J₀ and g₀ cost one Jacobian and one
+  gradient of the errors
+  per calibration: on 15 quotes about what they save (Zygote outside 0.14 s against 0.12-0.14 s), from 99 quotes the
+  gradients 2-3x and the Jacobians 2.5-8.5x faster than 0.4.5, the Zygote gradient on 1929 quotes 30x (57 → 1.9 s);
+  `bench/results_2026-12-01.txt`. The device keeps the old conditions (#50).
+- **Status:** active

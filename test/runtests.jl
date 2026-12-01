@@ -242,10 +242,10 @@ progress("Running the core testset")
             # the backend as given
             x0 = FinancialMonteCarlo.get_parameters(slnm)
             # (a Union of the two backends, split at the call of the polish: the length of x is a run-time value)
-            backend = FC.polish_backend_for(FC.default_backend(), slnm, x0)
+            backend = FC.fixed_chunk_backend(FC.default_backend(), slnm, x0)
             @test backend isa FC.ADTypes.AutoForwardDiff{6}
-            @test FC.polish_backend_for(FC.default_backend(), slnm, x0[1:5]) === FC.default_backend()
-            @test FC.polish_backend_for(FC.ADTypes.AutoFiniteDiff(), slnm, x0) === FC.ADTypes.AutoFiniteDiff()
+            @test FC.fixed_chunk_backend(FC.default_backend(), slnm, x0[1:5]) === FC.default_backend()
+            @test FC.fixed_chunk_backend(FC.ADTypes.AutoFiniteDiff(), slnm, x0) === FC.ADTypes.AutoFiniteDiff()
             errors(x) = FC.vol_errors(x, slnm, und, AnalyticMethod(), mkt)
             @test isconcretetype(only(Base.return_types(FC.DI.prepare_jacobian, (typeof(errors), typeof(backend), typeof(x0)))))
         end

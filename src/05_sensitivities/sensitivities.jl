@@ -3,7 +3,7 @@
 # ∂x*/∂v = -(∂ₓ∇ₓL)⁻¹ ∂ᵥ∇ₓL, from derivatives at x* only. ImplicitDifferentiation builds the rules from the solver and
 # those conditions: a method for ForwardDiff duals, a ChainRules rrule (Zygote) and Enzyme rules; the extension for
 # Mooncake adds a Mooncake rule on top of the ChainRules one.
-struct CalibrationSolver{M, P, D, C, O, S, Z, A, B, V, X}
+struct CalibrationSolver{M, P, D, C, O, S, Z, A, B, G, V, X, Q}
     model::M
     method::P
     mktData::D
@@ -13,41 +13,103 @@ struct CalibrationSolver{M, P, D, C, O, S, Z, A, B, V, X}
     parametrization::Z
     autodiff::A
     polish_backend::B
-    # The last quotes and their solution (#48): ForwardDiff differentiates the implicit function in chunks, one call per
-    # chunk, each with the same values, and every call would run the whole calibration again (2.9x at 45 quotes). The
-    # solver lives as long as the implicit function, one calibrated_parameters call; the AD back-ends treat it as a
-    # constant (Enzyme: Const, Mooncake: zero derivative of implicit_calibration, Zygote: inside the rrule). Typed by the
-    # quotes of mktData and the variables of the start, so that the solver stays type stable (Enzyme needs it).
-    memo::Base.RefValue{Union{Nothing, Tuple{V, X}}}
+    conditions_backend::G
+    # The last quotes, their solution and its byproduct (#48): ForwardDiff differentiates the implicit function in
+    # chunks, one call per chunk, each with the same values, and every call would run the whole calibration again (2.9x
+    # at 45 quotes). The solver lives as long as the implicit function, one calibrated_parameters call; the AD back-ends
+    # treat it as a constant (Enzyme: Const, Mooncake: zero derivative of implicit_calibration, Zygote: inside the
+    # rrule). Typed by the quotes of mktData, the variables of the start and the byproduct, so that the solver stays type
+    # stable (Enzyme needs it).
+    memo::Base.RefValue{Union{Nothing, Tuple{V, X, Q}}}
 end
 
-function (s::CalibrationSolver{M, P, D, C, O, S, Z, A, B, V, X})(vols::AbstractMatrix{<:Real}) where {M, P, D, C, O, S, Z, A, B, V, X}
+# The byproduct of the solver (#49): the errors are σ_model(x) - vols[positions], linear in the quotes, so with J₀ the
+# Jacobian of the errors in the variables at the solution, ∂ᵥ∇ₓL = -J₀ᵀ S exactly (S the selection of the quotes in the
+# loss). The conditions use it to have a part linear in the quotes (see CalibrationConditions). g₀ = ∇ₓL(y₀, v₀) by
+# the backend of the conditions, the value they would compute at the solution.
+struct LinearQuotes{V, X, M, P}
+    v0::V
+    y0::X
+    Jt::M
+    g0::X
+    positions::P
+end
+
+function (s::CalibrationSolver{M, P, D, C, O, S, Z, A, B, G, V, X, Q})(vols::AbstractMatrix{<:Real}) where {M, P, D, C, O, S, Z, A, B, G, V, X, Q}
     last = s.memo[]
-    !isnothing(last) && last[1] == vols && return copy(last[2]), nothing
+    !isnothing(last) && last[1] == vols && return copy(last[2]), last[3]
     m = s.mktData
     quotes = MarketData(m.TimeToMaturity, m.MaturityDates, m.ZeroRates, m.Strikes, vols)
     # the quotes in the loss are those of the cache, chosen on mktData: the same for the solver and the conditions.
     # The polish brings the solution to where the conditions hold.
     x = convert(X, optimal_variables(s.model, s.method, quotes, s.cache, s.opt_method, s.opt_options, s.parametrization; autodiff = s.autodiff, polish = true, polish_backend = s.polish_backend))
-    s.memo[] = (convert(V, copy(vols)), copy(x))
-    return x, nothing
+    v0 = convert(V, copy(vols))
+    z = linear_quotes(Q, s, v0, x)
+    s.memo[] = (v0, copy(x), z)
+    return x, z
 end
 
-struct CalibrationConditions{M, P, D, C, Z, B}
+# No byproduct (quotes on the device: the conditions keep the gradient at the current quotes)
+linear_quotes(::Type{Nothing}, _, _, _) = nothing
+function linear_quotes(::Type{Q}, s, v0, x) where {Q <: LinearQuotes}
+    to_params = s.parametrization.to_params
+    errors(y) = vol_errors(to_params(y), s.model, s.method, s.mktData, s.cache; vols = v0)
+    J = DI.jacobian(errors, fixed_chunk_backend(s.polish_backend, s.model, x), x)
+    # the same function as the conditions, at the same point: bit for bit what they would compute
+    g0 = loss_gradient(s.model, s.method, s.mktData, s.cache, s.parametrization, s.conditions_backend, v0, x)
+    return Q(v0, copy(x), Matrix(transpose(J)), g0, s.cache.flat.positions)
+end
+
+struct CalibrationConditions{M, P, D, C, Z, B, F}
     model::M
     method::P
     mktData::D
     cache::C
     parametrization::Z
     backend::B
+    # whether ImplicitDifferentiation differentiates the variables with dual numbers (ForwardDiff): then a call with the
+    # plain solution is never the derivative in x, whatever the quotes (see reuse_gradient)
+    dual_variables::Val{F}
 end
 
 # ∇ₓL(x, v) for L = ½‖vol_errors‖², in the variables x of the parametrization, by the backend of the conditions
 # (ImplicitDifferentiation differentiates it again, with its own backends: nested differentiation)
-function (c::CalibrationConditions)(vols::AbstractMatrix{<:Real}, x::AbstractVector{<:Real}, _)
-    L(y) = sum(abs2, vol_errors(c.parametrization.to_params(y), c.model, c.method, c.mktData, c.cache; vols = vols)) / 2
-    return DI.gradient(L, c.backend, x)
+function (c::CalibrationConditions)(vols::AbstractMatrix{<:Real}, x::AbstractVector{<:Real}, ::Nothing)
+    return conditions_gradient(c, vols, x)
 end
+conditions_gradient(c, vols, x) = loss_gradient(c.model, c.method, c.mktData, c.cache, c.parametrization, c.backend, vols, x)
+# ∇ₓL with the ForwardDiff chunk fixed by the number of parameters (fixed_chunk_backend): without it the chunk comes from
+# length(x) at run time and the conditions were not inferred (`Any`). fixed_chunk_backend keeps the given backend when a
+# parametrization changes the number of variables, a branch whose gradient is not inferred: the gradient is a vector like
+# x whose numbers carry the derivatives of x and of the quotes (duals in the quotes on the device, where the conditions
+# keep them), asserted, so that the conditions are inferred either way.
+function loss_gradient(model, method, mktData, cache, parametrization, backend, vols, x::AbstractVector)
+    L(y) = sum(abs2, vol_errors(parametrization.to_params(y), model, method, mktData, cache; vols = vols)) / 2
+    return DI.gradient(L, fixed_chunk_backend(backend, model, x), x)::gradient_type(x, vols)
+end
+gradient_type(::Vector{T}, vols) where {T} = Vector{promote_type(T, eltype(vols))}
+gradient_type(::AbstractVector, _) = AbstractVector
+
+# With the byproduct (#49): c(v, x) = ∇ₓL(x, v₀) - J₀ᵀ (S v - S v₀). ImplicitDifferentiation evaluates the conditions and
+# their derivatives at the solution only, where this equals ∇ₓL(x, v) = 0, its derivative in x is ∇²ₓL(x, v₀) (exact,
+# the Σ eᵢ∇²eᵢ term included) and its derivative in the quotes is -J₀ᵀ S = ∂ᵥ∇ₓL (exact, the errors being linear in
+# the quotes). The quotes then enter through one matrix-vector product: no pricing is differentiated with respect to
+# them (Bw and Bᵀz were one pushforward through the pricing each, 1.5 s of a 2.9 s VJP in #34).
+# The gradient part does not depend on the quotes, but it is still evaluated each time the quotes are differentiated:
+# there x is the plain solution, and g₀ (computed by the same code at the same point) stands for it. That is only safe
+# when x is not the input being differentiated. ImplicitDifferentiation calls the conditions with the quotes at v₀ and
+# plain for the value and for A (the derivative in x: duals, perturbed or plain-but-active variables, depending on the
+# backend), and with the quotes differentiated for B. So g₀ is used when x is the plain solution and the quotes visibly
+# move: another element type (duals, tracked reals) or other values (finite differences), or whatever the quotes when
+# the variables are differentiated by ForwardDiff (`dual_variables`: A then never sees a plain x). Otherwise (Enzyme or
+# Mooncake on both) a plain-array call cannot be told from A, and the gradient is recomputed: exact. Without the flag,
+# Mooncake on the quotes also differentiated back through that gradient, 7-60% slower than 0.4.5 (measured).
+function (c::CalibrationConditions)(vols::AbstractMatrix{<:Real}, x::AbstractVector{<:Real}, z::LinearQuotes)
+    g = reuse_gradient(vols, x, z, c.dual_variables) ? z.g0 : conditions_gradient(c, z.v0, x)
+    return g .- z.Jt * (vols[z.positions] .- z.v0[z.positions])
+end
+reuse_gradient(vols, x, z, ::Val{F}) where {F} = eltype(x) === eltype(z.y0) && x == z.y0 && (F || eltype(vols) !== eltype(z.v0) || vols != z.v0)
+ChainRulesCore.@non_differentiable reuse_gradient(::Any, ::Any, ::Any, ::Any)
 
 # The variables at the solution of the implicit function, for the quotes `vols`: a function of its own, so that the
 # extension for Mooncake can give it a rule.
@@ -126,9 +188,13 @@ calibrated_variables(vols::AbstractMatrix{<:Real}, setup::Vararg{Any, N}) where 
 # Mooncake gives a zero derivative: Mooncake would otherwise differentiate the setup, copies from the GPU included.
 function implicit_calibration(model, und, pricing_method, mktData, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, implicit_backends, min_vega)
     cache = loss_cache(model, und, pricing_method, mktData; min_vega = min_vega)
-    memo = Ref{Union{Nothing, Tuple{typeof(mktData.Volatility), typeof(parametrization.from_params(FinancialMonteCarlo.get_parameters(model)))}}}(nothing)
-    solver = CalibrationSolver(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization, autodiff, polish_backend, memo)
-    conditions = CalibrationConditions(model, pricing_method, mktData, cache, parametrization, conditions_backend)
+    V = typeof(mktData.Volatility)
+    X = typeof(parametrization.from_params(FinancialMonteCarlo.get_parameters(model)))
+    # the byproduct of #49 for quotes on the host; on the device the conditions keep the gradient at the current quotes
+    Q = V <: Array ? LinearQuotes{V, X, Matrix{eltype(X)}, typeof(cache.flat.positions)} : Nothing
+    memo = Ref{Union{Nothing, Tuple{V, X, Q}}}(nothing)
+    solver = CalibrationSolver(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, memo)
+    conditions = CalibrationConditions(model, pricing_method, mktData, cache, parametrization, conditions_backend, Val(implicit_backends.y isa ADTypes.AutoForwardDiff))
     # not strict: the cotangents of a reverse pass can be lazy arrays (Zygote gives a Fill-like vector for sum), of another
     # type than the one the pullback was prepared with
     return ImplicitFunction(solver, conditions; representation = MatrixRepresentation(), linear_solver = DirectLinearSolver(), backends = implicit_backends, strict = Val(false))

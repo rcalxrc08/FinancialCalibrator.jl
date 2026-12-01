@@ -1,0 +1,117 @@
+# FC#49 A/B, 2026-11-30/12-01: 0.4.5 (old) against 0.4.6 (new), each case in a fresh process, alternating; laptop i7-8550U, NVIDIA MX150, Julia 1.13.4.
+# Round 1 (all cases); the x = Mooncake cases and vg15 Zygote again after the dual_variables flag in round 2 (they replace round 1).
+old RES | vg15 | host64 | C | nq 15 | outer FD cond FD x FD y FD | first 1.46 s | run 184.15 ms | err 0e+00
+new RES | vg15 | host64 | C | nq 15 | outer FD cond FD x FD y FD | first 948.28 ms | run 148.55 ms | err 0e+00
+old RES | vg15 | host64 | C | nq 15 | outer Zygote cond FD x FD y FD | first 26.33 s | run 123.78 ms | err 1e-14
+new RES | vg15 | host64 | C | nq 15 | outer Zygote cond FD x FD y FD | first 26.32 s | run 135.35 ms | err 1e-14
+old RES | vg15 | host64 | C | nq 15 | outer Mooncake cond FD x FD y FD | first 41.46 s | run 244.81 ms | err 1e-14
+new RES | vg15 | host64 | C | nq 15 | outer Mooncake cond FD x FD y FD | first 41.06 s | run 194.65 ms | err 1e-14
+old RES | vg15 | host64 | C | nq 15 | outer Zygote cond FD x Mooncake y FD | first 167.36 s | run 163.16 ms | err 9e-15
+new RES | vg15 | host64 | C | nq 15 | outer Zygote cond FD x Mooncake y FD | first 170.40 s | run 184.52 ms | err 1e-14
+old RES | vg15 | host64 | C | nq 15 | outer Mooncake cond FD x Mooncake y FD | first 159.03 s | run 343.01 ms | err 9e-15
+new RES | vg15 | host64 | C | nq 15 | outer Mooncake cond FD x Mooncake y FD | first 158.20 s | run 335.90 ms | err 1e-14
+old RES | vg15 | host64 | C | nq 15 | outer EnzymeR cond FD x FD y FD | first 120.43 s | run 123.51 ms | err 1e-14
+new RES | vg15 | host64 | C | nq 15 | outer EnzymeR cond FD x FD y FD | first 126.84 s | run 105.43 ms | err 1e-14
+old RES | vg15 | host64 | C | nq 15 | outer EnzymeF cond FD x FD y FD | first 112.46 s | run 123.35 ms | err 8e-16
+new RES | vg15 | host64 | C | nq 15 | outer EnzymeF cond FD x FD y FD | first 120.38 s | run 95.57 ms | err 8e-16
+old RES | slnm | dax64 | C | nq 99 | outer FD cond FD x FD y FD | first 2.50 s | run 18.04 ms | err 0e+00
+new RES | slnm | dax64 | C | nq 99 | outer FD cond FD x FD y FD | first 2.36 s | run 8.12 ms | err 0e+00
+old RES | slnm | dax64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 28.73 s | run 19.57 ms | err 2e-15
+new RES | slnm | dax64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 29.54 s | run 8.61 ms | err 2e-15
+old RES | slnm | dax64 | C | nq 99 | outer Mooncake cond FD x FD y FD | first 52.52 s | run 36.30 ms | err 2e-15
+new RES | slnm | dax64 | C | nq 99 | outer Mooncake cond FD x FD y FD | first 52.03 s | run 16.96 ms | err 2e-15
+old RES | slnm | dax64 | C | nq 99 | outer EnzymeR cond FD x FD y FD | first 99.93 s | run 17.51 ms | err 2e-15
+new RES | slnm | dax64 | C | nq 99 | outer EnzymeR cond FD x FD y FD | first 107.64 s | run 8.01 ms | err 2e-15
+old RES | slnm | dax64 | C | nq 99 | outer EnzymeF cond FD x FD y FD | first 94.63 s | run 62.43 ms | err 8e-17
+new RES | slnm | dax64 | C | nq 99 | outer EnzymeF cond FD x FD y FD | first 101.54 s | run 53.81 ms | err 8e-17
+old RES | slnm | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 139.02 s | run 11.13 ms | err 1e-14
+new RES | slnm | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 140.92 s | run 11.91 ms | err 1e-15
+old RES | slnm | dax64 | J | nq 99 | jacobian FD | first 2.38 s | run 17.09 ms | err 0e+00
+new RES | slnm | dax64 | J | nq 99 | jacobian FD | first 2.30 s | run 7.99 ms | err 0e+00
+old RES | slnm | dax64 | J | nq 99 | jacobian Zygote | first 28.80 s | run 50.42 ms | err 2e-15
+new RES | slnm | dax64 | J | nq 99 | jacobian Zygote | first 28.88 s | run 9.59 ms | err 2e-15
+old RES | slnm | dax64 | J | nq 99 | jacobian EnzymeR | first 94.56 s | run 64.18 ms | err 2e-15
+new RES | slnm | dax64 | J | nq 99 | jacobian EnzymeR | first 106.28 s | run 22.54 ms | err 2e-15
+old RES | vg | dax64 | C | nq 99 | outer FD cond FD x FD y FD | first 3.19 s | run 1.06 s | err 0e+00
+new RES | vg | dax64 | C | nq 99 | outer FD cond FD x FD y FD | first 2.37 s | run 423.06 ms | err 0e+00
+old RES | vg | dax64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 27.33 s | run 1.04 s | err 6e-15
+new RES | vg | dax64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 26.24 s | run 450.83 ms | err 6e-15
+old RES | vg | dax64 | C | nq 99 | outer Mooncake cond FD x FD y FD | first 43.99 s | run 2.03 s | err 6e-15
+new RES | vg | dax64 | C | nq 99 | outer Mooncake cond FD x FD y FD | first 42.04 s | run 856.58 ms | err 6e-15
+old RES | vg | dax64 | C | nq 99 | outer EnzymeR cond FD x FD y FD | first 120.76 s | run 1.08 s | err 9e-15
+new RES | vg | dax64 | C | nq 99 | outer EnzymeR cond FD x FD y FD | first 126.66 s | run 439.41 ms | err 9e-15
+old RES | vg | dax64 | C | nq 99 | outer EnzymeF cond FD x FD y FD | first 126.32 s | run 3.61 s | err 2e-15
+new RES | vg | dax64 | C | nq 99 | outer EnzymeF cond FD x FD y FD | first 133.69 s | run 3.08 s | err 2e-15
+old RES | vg | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 171.36 s | run 931.12 ms | err 7e-14
+new RES | vg | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 173.48 s | run 1.48 s | err 6e-15
+old RES | vg | dax64 | J | nq 99 | jacobian FD | first 3.03 s | run 1.02 s | err 0e+00
+new RES | vg | dax64 | J | nq 99 | jacobian FD | first 2.43 s | run 428.94 ms | err 0e+00
+old RES | vg | dax64 | J | nq 99 | jacobian Zygote | first 27.23 s | run 2.33 s | err 7e-15
+new RES | vg | dax64 | J | nq 99 | jacobian Zygote | first 25.38 s | run 460.12 ms | err 7e-15
+old RES | vg | dax64 | J | nq 99 | jacobian EnzymeR | first 124.09 s | run 3.21 s | err 7e-15
+new RES | vg | dax64 | J | nq 99 | jacobian EnzymeR | first 257.04 s | run 1.75 s | err 7e-15
+old RES | heston | dax64 | C | nq 99 | outer FD cond FD x FD y FD | first 4.69 s | run 1.74 s | err 0e+00
+new RES | heston | dax64 | C | nq 99 | outer FD cond FD x FD y FD | first 2.93 s | run 597.12 ms | err 0e+00
+old RES | heston | dax64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 28.40 s | run 1.37 s | err 8e-16
+new RES | heston | dax64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 30.60 s | run 627.40 ms | err 8e-16
+old RES | heston | dax64 | C | nq 99 | outer Mooncake cond FD x FD y FD | first 46.47 s | run 2.90 s | err 8e-16
+new RES | heston | dax64 | C | nq 99 | outer Mooncake cond FD x FD y FD | first 42.50 s | run 1.20 s | err 8e-16
+old RES | heston | dax64 | C | nq 99 | outer EnzymeR cond FD x FD y FD | first 131.87 s | run 1.43 s | err 8e-16
+new RES | heston | dax64 | C | nq 99 | outer EnzymeR cond FD x FD y FD | first 156.27 s | run 629.15 ms | err 8e-16
+old RES | heston | dax64 | C | nq 99 | outer EnzymeF cond FD x FD y FD | first 135.47 s | run 5.04 s | err 2e-17
+new RES | heston | dax64 | C | nq 99 | outer EnzymeF cond FD x FD y FD | first 147.01 s | run 4.42 s | err 2e-17
+old RES | heston | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 207.58 s | run 2.00 s | err 9e-13
+new RES | heston | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 243.82 s | run 2.49 s | err 8e-16
+old RES | heston | dax64 | J | nq 99 | jacobian FD | first 3.71 s | run 1.52 s | err 0e+00
+new RES | heston | dax64 | J | nq 99 | jacobian FD | first 2.76 s | run 656.54 ms | err 0e+00
+old RES | heston | dax64 | J | nq 99 | jacobian Zygote | first 35.45 s | run 6.31 s | err 1e-15
+new RES | heston | dax64 | J | nq 99 | jacobian Zygote | first 29.54 s | run 740.04 ms | err 1e-15
+old RES | heston | dax64 | J | nq 99 | jacobian EnzymeR | first 160.01 s | run 7.91 s | err 1e-15
+new RES | heston | dax64 | J | nq 99 | jacobian EnzymeR | first 168.35 s | run 1.97 s | err 1e-15
+old RES | heston | host64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 30.68 s | run 1.58 s | err 1e-15
+new RES | heston | host64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 30.30 s | run 721.33 ms | err 1e-15
+old RES | big | host64 | C | nq 1929 | outer Zygote cond FD x FD y FD | first 63.73 s | run 57.80 s | err 0e+00
+new RES | big | host64 | C | nq 1929 | outer Zygote cond FD x FD y FD | first 5.16 s | run 1.90 s | err 0e+00
+old RES | heston | host32 | C | nq 99 | outer Zygote cond FD x FD y FD | first 54.05 s | run 2.13 s | err 7e-04
+new RES | heston | host32 | C | nq 99 | outer Zygote cond FD x FD y FD | first 56.40 s | run 947.23 ms | err 7e-04
+old RES | big | host32 | C | nq 1929 | outer Zygote cond FD x FD y FD | first 201.19 s | run 161.44 s | err 4e-04
+new RES | big | host32 | C | nq 1929 | outer Zygote cond FD x FD y FD | first 42.26 s | run 6.61 s | err 4e-04
+new RES | vg15 | dev64 | C | nq 15 | outer Zygote cond FD x FD y FD | first 95.51 s | run 204.51 ms | err 8e-12 
+new RES | vg15 | dev64 | C | nq 15 | outer Mooncake cond FD x FD y FD | first 118.47 s | run 795.56 ms | err 8e-12 
+new RES | vg15 | dev64 | C | nq 15 | outer EnzymeR cond FD x FD y FD | first 255.20 s | run 223.68 ms | err 8e-12 
+new RES | vg15 | dev64 | C | nq 15 | outer Zygote cond FD x Mooncake y FD | FAIL ArgumentError: Mooncake: broadcasting over CuArray does not support a differentiable argument of type ForwardD 
+new RES | heston | host64 | A | nq 99 | FD | loss gradient | first 17.44 ms | run 10.00 ms | err 0e+00 | value 2.62 ms RES | heston | host64 | A | nq 99 | FD | vol_errors Jacobian | first 42.30 ms | run 9.28 ms | err 0e+00 | value 2.62 ms 
+new RES | heston | host64 | B | nq 99 | autodiff FD polish FD LBFGS | first 18.70 s | run 377.68 ms | loss 2.6e-27 | param err 3e-13 
+new RES | big | host64 | A | nq 1929 | FD | loss gradient | first 36.84 ms | run 27.35 ms | err 0e+00 | value 6.34 ms RES | big | host64 | A | nq 1929 | FD | vol_errors Jacobian | first 41.71 ms | run 27.27 ms | err 0e+00 | value 6.34 ms 
+new RES | big | host64 | B | nq 1929 | autodiff FD polish FD NM | first 15.00 s | run 1.57 s | loss 7.9e-25 | param err 3e-13 
+new RES | heston | host32 | A | nq 99 | FD | loss gradient | first 19.24 ms | run 11.11 ms | err 0e+00 | value 2.97 ms RES | heston | host32 | A | nq 99 | FD | vol_errors Jacobian | first 17.82 ms | run 11.15 ms | err 0e+00 | value 2.97 ms 
+new RES | heston | host32 | B | nq 99 | autodiff FD polish FD LBFGS | first 21.01 s | run 1.01 s | loss 3.5e-10 | param err 2e-04 
+new RES | big | host32 | A | nq 1929 | FD | loss gradient | first 66.37 ms | run 58.73 ms | err 0e+00 | value 18.72 ms RES | big | host32 | A | nq 1929 | FD | vol_errors Jacobian | first 70.75 ms | run 62.15 ms | err 0e+00 | value 18.72 ms 
+new RES | big | host32 | B | nq 1929 | autodiff FD polish FD NM | first 20.12 s | run 5.74 s | loss 4.0e-08 | param err 2e-05 
+new RES | heston | dev64 | A | nq 99 | FD | loss gradient | first 20.17 ms | run 7.15 ms | err 0e+00 | value 5.30 ms RES | heston | dev64 | A | nq 99 | FD | vol_errors Jacobian | first 584.23 ms | run 8.23 ms | err 0e+00 | value 5.30 ms 
+new RES | heston | dev64 | B | nq 99 | autodiff FD polish FD LBFGS | first 69.54 s | run 510.84 ms | loss 1.1e-26 | param err 5e-13 
+new RES | big | dev64 | A | nq 1929 | FD | loss gradient | first 32.68 ms | run 15.29 ms | err 0e+00 | value 5.53 ms RES | big | dev64 | A | nq 1929 | FD | vol_errors Jacobian | first 579.11 ms | run 15.03 ms | err 0e+00 | value 5.53 ms 
+new RES | big | dev64 | B | nq 1929 | autodiff FD polish FD NM | first 51.87 s | run 1.40 s | loss 6.1e-25 | param err 7e-14 
+new RES | heston | dev32 | A | nq 99 | FD | loss gradient | first 119.29 ms | run 6.89 ms | err 0e+00 | value 6.13 ms RES | heston | dev32 | A | nq 99 | FD | vol_errors Jacobian | first 567.60 ms | run 6.66 ms | err 0e+00 | value 6.13 ms 
+new RES | heston | dev32 | B | nq 99 | autodiff FD polish FD LBFGS | first 70.07 s | run 1.19 s | loss 4.9e-10 | param err 3e-05 
+new RES | big | dev32 | A | nq 1929 | FD | loss gradient | first 22.51 ms | run 8.44 ms | err 0e+00 | value 3.04 ms RES | big | dev32 | A | nq 1929 | FD | vol_errors Jacobian | first 567.89 ms | run 7.77 ms | err 0e+00 | value 3.04 ms 
+new RES | big | dev32 | B | nq 1929 | autodiff FD polish FD NM | first 50.12 s | run 845.08 ms | loss 3.7e-08 | param err 2e-05 
+new RES | heston | dev64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 154.39 s | run 2.86 s | err 1e-12 
+new RES | big | dev64 | C | nq 1929 | outer Zygote cond FD x FD y FD | first 177.27 s | run 40.74 s | err 4e-12 
+new RES | heston | dev32 | C | nq 99 | outer Zygote cond FD x FD y FD | first 151.40 s | run 3.09 s | err 4e-04 
+new RES | big | dev32 | C | nq 1929 | outer Zygote cond FD x FD y FD | first 161.72 s | run 23.14 s | err 4e-04 
+DONE
+# round 2
+old RES | vg15 | host64 | C | nq 15 | outer Zygote cond FD x Mooncake y FD | first 204.81 s | run 219.97 ms | err 9e-15
+new RES | vg15 | host64 | C | nq 15 | outer Zygote cond FD x Mooncake y FD | first 92.16 s | run 105.27 ms | err 1e-14
+old RES | vg15 | host64 | C | nq 15 | outer Mooncake cond FD x Mooncake y FD | first 189.54 s | run 440.64 ms | err 9e-15
+new RES | vg15 | host64 | C | nq 15 | outer Mooncake cond FD x Mooncake y FD | first 75.51 s | run 210.33 ms | err 1e-14
+old RES | vg15 | host64 | C | nq 15 | outer Zygote cond FD x FD y FD | first 30.08 s | run 139.78 ms | err 1e-14
+new RES | vg15 | host64 | C | nq 15 | outer Zygote cond FD x FD y FD | first 32.78 s | run 168.70 ms | err 1e-14
+old RES | slnm | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 163.32 s | run 11.87 ms | err 1e-14
+new RES | slnm | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 121.87 s | run 11.91 ms | err 1e-15
+old RES | vg | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 205.63 s | run 1.84 s | err 7e-14
+new RES | vg | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 92.93 s | run 463.53 ms | err 6e-15
+old RES | heston | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 245.44 s | run 2.29 s | err 9e-13
+new RES | heston | dax64 | C | nq 99 | outer Zygote cond FD x Mooncake y FD | first 93.77 s | run 679.31 ms | err 8e-16
+DONE

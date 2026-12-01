@@ -1,7 +1,7 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-11-29
+an agent reads first._ Updated: 2026-12-01
 
 ## Current focus
 
@@ -24,6 +24,7 @@ Reactant (D-008, 2026-11-29): the closed-form loss and its Enzyme gradient compi
 | Item | Branch | Issue | Next step |
 |:--|:--|:--|:--|
 | `calibrated_parameters_function`: the implicit function built once, its solver remembers the last quotes (ForwardDiff chunks run one calibration: 45 quotes 1.044 → 0.439 s) | `master`, 0.4.5 | #48 | released |
+| Conditions linear in the quotes, B = -J₀ᵀ S (D-010): gradients 2-3x, Jacobians 2.5-8.5x, 1929-quote gradient 30x faster on the host; the device keeps the old conditions | `master`, 0.4.6 | #49 | released; device: #50 |
 | Default first stage: `LBFGS()` when the backend is not finite differences (measured in the #33 comment; the polish fix for a Jacobian outside the domain is released in 0.4.3) | — | #33 | decide (changes the defaults); the mixture (#27) needs an `f_calls_limit` or Nelder–Mead |
 | Loss on a surface (one call for all maturities) | — | FinancialMonteCarlo#83 | the surface type in FinancialMonteCarlo (ArraysOfArrays), then the loss here |
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |

@@ -72,7 +72,7 @@ prepared Jacobian was a `UnionAll` over the chunk, and everything the Levenbergâ
 `A`, `g`, `D`, the step, the phase of `step_accepted`) dispatched at run time, 21 reports of JET in FinancialCalibrator
 (`errors` itself and `DI.jacobian` with a concrete preparation were inferred). The number of parameters of a model is a
 constant of its type, `FinancialMonteCarlo.parameter_count` (FinancialMonteCarlo 0.9.1), so `calibrate` passes
-`polish_backend_for(polish_backend, model, x)`: `AutoForwardDiff{min(N, 12)}` when the backend has no chunk size and the
+`fixed_chunk_backend(polish_backend, model, x)`: `AutoForwardDiff{min(N, 12)}` when the backend has no chunk size and the
 parametrization keeps the number of variables, the backend as given otherwise (a chunk larger than the input is an
 error). `normal_equations` takes `errors::F where F`, since it only passes it on (Julia would compile it for
 `::Function`). No function barrier.
