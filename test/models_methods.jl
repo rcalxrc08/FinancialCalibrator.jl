@@ -149,8 +149,10 @@ end
             xd = ForwardDiff.Dual{typeof(ForwardDiff.Tag(identity, Float64))}.(xs, 1.0)
             @inferred cond(Vd, xs, z)
             @inferred cond(smkt.Volatility, xd, z)
-            @test FC.reuse_gradient(Vd, xs, z) && FC.reuse_gradient(smkt.Volatility .+ 1e-6, xs, z)
-            @test !FC.reuse_gradient(smkt.Volatility, xs, z) && !FC.reuse_gradient(smkt.Volatility, xd, z)
+            @test FC.reuse_gradient(Vd, xs, z, Val(false)) && FC.reuse_gradient(smkt.Volatility .+ 1e-6, xs, z, Val(false))
+            @test !FC.reuse_gradient(smkt.Volatility, xs, z, Val(false)) && !FC.reuse_gradient(smkt.Volatility, xd, z, Val(true))
+            # with dual variables (ForwardDiff for y), a plain-array call at the solution is the derivative in the quotes
+            @test FC.reuse_gradient(smkt.Volatility, xs, z, Val(true))
             @test FC.conditions_gradient(cond, z.v0, xs) == z.g0
             @test vec(Zygote.gradient(v -> dot(w, f(v)), smkt.Volatility)[1]) ≈ transpose(J) * w rtol = 1e-10
             @test vec(DI.gradient(v -> dot(w, f(v)), mc, smkt.Volatility)) ≈ transpose(J) * w rtol = 1e-10

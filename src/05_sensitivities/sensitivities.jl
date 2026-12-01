@@ -60,13 +60,16 @@ function linear_quotes(::Type{Q}, s, v0, x) where {Q <: LinearQuotes}
     return Q(v0, copy(x), Matrix(transpose(J)), g0, s.cache.flat.positions)
 end
 
-struct CalibrationConditions{M, P, D, C, Z, B}
+struct CalibrationConditions{M, P, D, C, Z, B, F}
     model::M
     method::P
     mktData::D
     cache::C
     parametrization::Z
     backend::B
+    # whether ImplicitDifferentiation differentiates the variables with dual numbers (ForwardDiff): then a call with the
+    # plain solution is never the derivative in x, whatever the quotes (see reuse_gradient)
+    dual_variables::Val{F}
 end
 
 # ∇ₓL(x, v) for L = ½‖vol_errors‖², in the variables x of the parametrization, by the backend of the conditions
@@ -97,15 +100,16 @@ gradient_type(::AbstractVector, _) = AbstractVector
 # when x is not the input being differentiated. ImplicitDifferentiation calls the conditions with the quotes at v₀ and
 # plain for the value and for A (the derivative in x: duals, perturbed or plain-but-active variables, depending on the
 # backend), and with the quotes differentiated for B. So g₀ is used when x is the plain solution and the quotes visibly
-# move: another element type (duals, tracked reals) or other values (finite differences). Back-ends that differentiate
-# the quotes with plain arrays (Enzyme, Mooncake) cannot be told from A, and recompute the gradient: exact, one extra
-# gradient per pullback (reverse) or per direction (Enzyme forward).
+# move: another element type (duals, tracked reals) or other values (finite differences), or whatever the quotes when
+# the variables are differentiated by ForwardDiff (`dual_variables`: A then never sees a plain x). Otherwise (Enzyme or
+# Mooncake on both) a plain-array call cannot be told from A, and the gradient is recomputed: exact. Without the flag,
+# Mooncake on the quotes also differentiated back through that gradient, 7-60% slower than 0.4.5 (measured).
 function (c::CalibrationConditions)(vols::AbstractMatrix{<:Real}, x::AbstractVector{<:Real}, z::LinearQuotes)
-    g = reuse_gradient(vols, x, z) ? z.g0 : conditions_gradient(c, z.v0, x)
+    g = reuse_gradient(vols, x, z, c.dual_variables) ? z.g0 : conditions_gradient(c, z.v0, x)
     return g .- z.Jt * (vols[z.positions] .- z.v0[z.positions])
 end
-reuse_gradient(vols, x, z) = eltype(x) === eltype(z.y0) && x == z.y0 && (eltype(vols) !== eltype(z.v0) || vols != z.v0)
-ChainRulesCore.@non_differentiable reuse_gradient(::Any, ::Any, ::Any)
+reuse_gradient(vols, x, z, ::Val{F}) where {F} = eltype(x) === eltype(z.y0) && x == z.y0 && (F || eltype(vols) !== eltype(z.v0) || vols != z.v0)
+ChainRulesCore.@non_differentiable reuse_gradient(::Any, ::Any, ::Any, ::Any)
 
 # The variables at the solution of the implicit function, for the quotes `vols`: a function of its own, so that the
 # extension for Mooncake can give it a rule.
@@ -190,7 +194,7 @@ function implicit_calibration(model, und, pricing_method, mktData, opt_method, o
     Q = V <: Array ? LinearQuotes{V, X, Matrix{eltype(X)}, typeof(cache.flat.positions)} : Nothing
     memo = Ref{Union{Nothing, Tuple{V, X, Q}}}(nothing)
     solver = CalibrationSolver(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, memo)
-    conditions = CalibrationConditions(model, pricing_method, mktData, cache, parametrization, conditions_backend)
+    conditions = CalibrationConditions(model, pricing_method, mktData, cache, parametrization, conditions_backend, Val(implicit_backends.y isa ADTypes.AutoForwardDiff))
     # not strict: the cotangents of a reverse pass can be lazy arrays (Zygote gives a Fill-like vector for sum), of another
     # type than the one the pullback was prepared with
     return ImplicitFunction(solver, conditions; representation = MatrixRepresentation(), linear_solver = DirectLinearSolver(), backends = implicit_backends, strict = Val(false))

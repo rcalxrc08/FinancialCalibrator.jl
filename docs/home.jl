@@ -248,15 +248,15 @@ function scaling_figure(theme)
     return p
 end
 
-# The table of docs/src/backends.md (VG/Lewis, 15 quotes, a fresh process per case): the gradient of wᵀp*(v)
-const AD_TABLE = [("ForwardDiff", 14.0, 0.20), ("Zygote", 29.0, 0.15), ("Mooncake", 30.0, 0.48), ("Enzyme, reverse", 87.0, 0.13), ("Enzyme, forward", 80.0, 0.12)]
+# The table of docs/src/backends.md (VG/Lewis, 15 quotes, a fresh process per case, bench/bench.jl vg15, 2026-12-01): the gradient of wᵀp*(v)
+const AD_TABLE = [("ForwardDiff", 0.95, 0.15), ("Zygote", 26.0, 0.14), ("Mooncake", 41.0, 0.19), ("Enzyme, reverse", 127.0, 0.11), ("Enzyme, forward", 120.0, 0.10)]
 function ad_figure(theme)
     v = viz(theme)
     names = first.(AD_TABLE)
     common = (yticks = (1:length(names), names), ylims = (0.4, length(names) + 0.6), yflip = true, legend = false, ygrid = false, framestyle = :axes)
-    a = base_plot(theme; title = "First call: compilation (s)", common..., xlims = (0, 100), left_margin = 6Plots.mm)
+    a = base_plot(theme; title = "First call: compilation (s)", common..., xlims = (0, 140), left_margin = 6Plots.mm)
     bar!(a, 1:length(names), getindex.(AD_TABLE, 2); orientation = :horizontal, bar_width = 0.6, color = v.series[1], linewidth = 0)
-    b = base_plot(theme; title = "Next calls: one gradient (s)", common..., xlims = (0, 0.55))
+    b = base_plot(theme; title = "Next calls: one gradient (s)", common..., xlims = (0, 0.2))
     bar!(b, 1:length(names), getindex.(AD_TABLE, 3); orientation = :horizontal, bar_width = 0.6, color = v.series[2], linewidth = 0)
     return plot(a, b; layout = (1, 2), size = (960, 360), background_color = :transparent)
 end
