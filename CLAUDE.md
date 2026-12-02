@@ -37,3 +37,5 @@ Rules for every change (details in `references/conventions.md` and `references/a
 - Format with the repo's `.JuliaFormatter.toml`; update the CONTEXT.md, references and `state/STATUS.md` touched by a
   change in the same commit (a new rule also gets an entry in `references/decisions.md`); commit messages end with the
   session's `Co-Authored-By` line.
+- `CITATION.cff` carries the citation metadata (GitHub "Cite this repository", Zenodo): bump its `version` with
+  `Project.toml` on every release.

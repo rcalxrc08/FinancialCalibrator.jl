@@ -14,6 +14,7 @@ Benchmarks are not timed at build time: `benchmarks.jl` is run by hand and write
 settings at the start and at the optimum of each model, the tolerance forms `CosMethod(ε)` and `LewisMethod(ε)` included, #10; it needs FinancialFFT 0.10.1; optimizers with the recommended method; engines; scaling).
 Measured numbers say on which machine they were taken. The "Which backend" tables of `backends.md` come from
 `bench/` (its own contract).
+- `make.jl` sets `canonical = "https://rcalxrc08.github.io/FinancialCalibrator.jl/"` in `Documenter.HTML`, so search engines index one copy of each page; change it with the deployment.
 
 ## Outputs
 

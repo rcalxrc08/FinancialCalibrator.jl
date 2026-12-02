@@ -118,3 +118,9 @@ the details stay in the reference each entry points to.
   gradients 2-3x and the Jacobians 2.5-8.5x faster than 0.4.5, the Zygote gradient on 1929 quotes 30x (57 → 1.9 s);
   `bench/results_2026-12-01.txt`. The device keeps the old conditions (#50).
 - **Status:** active
+
+## Search visibility (2026-12-02)
+
+The docs set `canonical` to https://rcalxrc08.github.io/FinancialCalibrator.jl/, so the versioned and unversioned copies of a page count as one for search
+engines, and `CITATION.cff` gives GitHub and Zenodo the citation metadata; the GitHub description, homepage and topics
+were set at the same time.

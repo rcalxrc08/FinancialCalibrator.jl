@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "FinancialCalibrator.jl"
+abstract: "Differentiable calibration of option pricing models (Lévy, Heston, shifted lognormal mixture) to implied volatility surfaces in Julia."
+authors:
+  - family-names: Scaramuzzino
+    given-names: Nicola
+version: "0.4.6"
+license: MIT
+repository-code: "https://github.com/rcalxrc08/FinancialCalibrator.jl"
+url: "https://rcalxrc08.github.io/FinancialCalibrator.jl/"
+keywords:
+  - calibration
+  - option pricing
+  - implied volatility
+  - volatility surface
+  - heston model
+  - quantitative finance
+  - julia
