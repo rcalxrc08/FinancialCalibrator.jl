@@ -14,7 +14,7 @@ does not change the others.</p>
 <div class="fc-grid fc-grid-3">
 <a class="fc-card fc-card-link" href="#Pricing-methods"><span class="fc-card-k is-blue">01 · Pricing method</span><h3>How a smile is priced</h3><p>Fourier for Lévy models and Heston, a closed form where one exists, Monte Carlo for everything else.</p><p class="fc-pick"><b>Default pick</b> <code>CosMethod</code> for Black–Scholes, Merton and Heston; <code>LewisMethod</code> with a wide range for Kou, Variance Gamma and NIG.</p></a>
 <a class="fc-card fc-card-link" href="#Automatic-differentiation"><span class="fc-card-k">02 · AD backend</span><h3>How derivatives are taken</h3><p>Outside the calibration any backend; inside, four keywords, each an ADTypes backend.</p><p class="fc-pick"><b>Default pick</b> ForwardDiff everywhere; a reverse backend outside with many quotes.</p></a>
-<a class="fc-card fc-card-link" href="#Arrays"><span class="fc-card-k is-amber">03 · Arrays</span><h3>Where the numbers live</h3><p><code>Float64</code> or <code>Float32</code>, on the host or on a CUDA device, derivatives included.</p><p class="fc-pick"><b>Default pick</b> the CPU for a surface of a hundred quotes; the GPU for large smiles.</p></a>
+<a class="fc-card fc-card-link" href="#Arrays"><span class="fc-card-k is-amber">03 · Arrays</span><h3>Where the numbers live</h3><p><code>Float64</code> or <code>Float32</code>, on the host or on a CUDA device, derivatives included.</p><p class="fc-pick"><b>Default pick</b> the CPU; <code>Float32</code> from about a thousand quotes.</p></a>
 </div>
 ```
 
@@ -280,21 +280,28 @@ The outer backend meets only the rule of the implicit function, so the inner der
 backends tie with ForwardDiff on 99 quotes. Enzyme as an inner backend of [`calibrated_parameters`](@ref) fails in
 this benchmark (#41). For the full Jacobian, ForwardDiff or Zygote.
 
-**Arrays: the device for the loss and the calibration from about a thousand quotes, the host for the derivatives of
-the calibrated parameters, `Float32` only on the device.** Heston with `CosMethod(1024)` on 99 DAX quotes and on a large
-surface (4 maturities × 500 strikes, 1929 quotes in the loss), 2026-12-01:
+**Arrays: `Float64` on the host for a hundred quotes, `Float32` on the host from about a thousand.** Heston with
+`CosMethod(1024)` on 99 DAX quotes and on a large surface (4 maturities × 500 strikes, 1929 quotes in the loss),
+2026-12-02, FinancialFFT 0.10.4:
 
 | | Host `Float64` | Host `Float32` | Device `Float64` | Device `Float32` |
 |:--|--:|--:|--:|--:|
-| `loss` gradient, ForwardDiff, 99 quotes | 10 ms | 11 ms | 7.2 ms | 6.9 ms |
-| `calibrate`, `LBFGS()`, 99 quotes | 0.38 s | 1.0 s | 0.51 s | 1.2 s |
-| Gradient of ``w^\top p^*``, Zygote, 99 quotes | 0.72 s | 0.95 s | 2.9 s | 3.1 s |
-| `loss` gradient, ForwardDiff, 1929 quotes | 27 ms | 59 ms | 15 ms | 8.4 ms |
-| `calibrate`, `NelderMead()`, 1929 quotes | 1.6 s | 5.7 s | 1.4 s | 0.85 s |
-| Gradient of ``w^\top p^*``, Zygote, 1929 quotes | 1.9 s | 6.6 s | 41 s | 23 s |
+| `loss` gradient, ForwardDiff, 99 quotes | 6.1 ms | 6.3 ms | 6.6 ms | 6.1 ms |
+| `calibrate`, `NelderMead()`, 99 quotes | 0.57 s | 0.45 s | 1.2 s | 1.3 s |
+| `calibrate`, `LBFGS()`, 99 quotes | 0.30 s | 0.49 s | 0.37 s | 1.1 s |
+| Gradient of ``w^\top p^*``, Zygote, 99 quotes | 0.63 s | 0.55 s | 3.2 s | 2.5 s |
+| `loss` gradient, ForwardDiff, 1929 quotes | 28 ms | 6.3 ms | 16 ms | 7.9 ms |
+| `calibrate`, `NelderMead()`, 1929 quotes | 1.4 s | 0.61 s | 1.3 s | 0.69 s |
+| Gradient of ``w^\top p^*``, Zygote, 1929 quotes | 1.7 s | 0.71 s | 40 s | 21 s |
+
+Since FinancialFFT 0.10.4, which keeps the `Float32` prices free of subnormal numbers (FinancialFFT#96), `Float32` on
+the host is 2 to 4 times faster than `Float64` on the large surface (on 2026-12-01 it was 2 to 4 times slower), and
+faster than the device in either type on this laptop (NVIDIA MX150). On 99 quotes the two types cost about the same.
+`LBFGS()` is the exception: in `Float32` its line search takes 2.5 times the evaluations of the loss on Heston (77
+against 31, the same 29 iterations), so it is slower than in `Float64` (#52); `NelderMead()` is not affected.
 
 The gradient of the calibrated parameters on 1929 quotes went from 57 s to 1.9 s on the host (161 → 6.6 s in
-`Float32`): the conditions linear in the quotes (#49) apply on the host only, and the device keeps the gradient at the
+`Float32`, 0.71 s since FinancialFFT 0.10.4): the conditions linear in the quotes (#49) apply on the host only, and the device keeps the gradient at the
 current quotes, differentiated through the pricer once per quote.
 
 Mooncake differentiates the Fourier methods on the device too (Variance Gamma and Heston, the `loss` gradient matches
@@ -303,11 +310,13 @@ refuse a callable with state, so a rule of the CUDA and Mooncake extension diffe
 numbers of the kernel passed as broadcast arguments (#41 group 3c). The Mooncake Jacobian of `vol_errors` on the device
 works since Mooncake 0.5.74, which accepts a `CuArray` output (#41 group 3d, chalk-lab/Mooncake.jl#1485).
 
-On the host, `Float32` is slower than `Float64` and loses digits: the parameters agree to 1e-4 and their derivatives
-to 1e-3. On the device `Float32` halves the times of the large surface. On 1929 quotes the gradient of
+`Float32` loses digits: the calibrated parameters agree with the model that generated the quotes to 1e-5 to 2e-4
+(1e-13 in `Float64`), at a final loss of about 1e-10 (3e-6 in volatility), and the derivatives of the calibrated
+parameters agree with `Float64` to 4e-5 (shifted lognormal mixture) to 4e-3 (Variance Gamma, 15 quotes): enough for a
+calibration, not for derivatives that need more digits. On 1929 quotes the gradient of
 ``w^\top p^*`` is dominated by the derivative of the conditions in the quotes (`implicit_backends.x`, forward mode:
 one direction per quote); a reverse backend for `x` needs one pullback per parameter instead, see #41. Its full Jacobian with Zygote takes 5.5 minutes on the host and did not end in 50 minutes
-in host `Float32`.
+in host `Float32` (FinancialFFT 0.10.3, before FinancialFFT#96; not measured since).
 
 ## Arrays
 

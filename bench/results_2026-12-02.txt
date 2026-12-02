@@ -1,0 +1,107 @@
+# Float32 vs Float64, 2026-12-02: FinancialCalibrator 0.4.6, FinancialFFT 0.10.4, FinancialMonteCarlo 0.10.2; each case in a fresh process, 64/32 alternated; laptop i7-8550U, NVIDIA MX150, Julia 1.13.4.
+# 'first' of C/J in host64 excludes compilation (the Float64 reference compiles the same code first): compare run times only.
+RES | slnm | host64 | A | nq 99 | FD | loss gradient | first 10.10 ms | run 117.4 μs | err 0e+00 | value 83.0 μs
+RES | slnm | host64 | A | nq 99 | FD | vol_errors Jacobian | first 28.49 ms | run 133.0 μs | err 0e+00 | value 83.0 μs
+RES | slnm | host32 | A | nq 99 | FD | loss gradient | first 9.84 ms | run 92.3 μs | err 0e+00 | value 63.3 μs
+RES | slnm | host32 | A | nq 99 | FD | vol_errors Jacobian | first 26.61 ms | run 109.4 μs | err 0e+00 | value 63.3 μs
+RES | slnm | host64 | A | nq 99 | Zygote | loss gradient | first 30.88 s | run 1.45 ms | err 2e-16 | value 55.6 μs
+RES | slnm | host64 | A | nq 99 | Zygote | vol_errors Jacobian | first 1.96 s | run 90.82 ms | err 1e-15 | value 55.6 μs
+RES | slnm | host32 | A | nq 99 | Zygote | loss gradient | first 32.88 s | run 1.45 ms | err 8e-08 | value 43.0 μs
+RES | slnm | host32 | A | nq 99 | Zygote | vol_errors Jacobian | first 2.08 s | run 91.61 ms | err 4e-07 | value 43.0 μs
+RES | slnm | host64 | B | nq 99 | autodiff FD polish FD NM | first 5.77 s | run 9.02 ms | loss 1.5e-30 | param err 3e-15
+RES | slnm | host32 | B | nq 99 | autodiff FD polish FD NM | first 7.28 s | run 7.11 ms | loss 2.0e-13 | param err 3e-06
+RES | slnm | host64 | B | nq 99 | autodiff FD polish FD LBFGS | first 7.82 s | run 4.35 ms | loss 8.1e-31 | param err 9e-16
+RES | slnm | host32 | B | nq 99 | autodiff FD polish FD LBFGS | first 12.62 s | run 4.28 ms | loss 1.8e-13 | param err 2e-06
+RES | slnm | host64 | C | nq 99 | outer FD cond FD x FD y FD | first 2.37 s | run 7.67 ms | err 0e+00
+RES | slnm | host32 | C | nq 99 | outer FD cond FD x FD y FD | first 9.97 s | run 8.36 ms | err 4e-05
+RES | slnm | host64 | J | nq 99 | jacobian FD | first 2.20 s | run 7.78 ms | err 0e+00
+RES | slnm | host32 | J | nq 99 | jacobian FD | first 15.55 s | run 10.44 ms | err 3e-05
+RES | vg | host64 | A | nq 99 | FD | loss gradient | first 29.87 ms | run 8.07 ms | err 0e+00 | value 2.65 ms
+RES | vg | host64 | A | nq 99 | FD | vol_errors Jacobian | first 19.56 ms | run 7.56 ms | err 0e+00 | value 2.65 ms
+RES | vg | host32 | A | nq 99 | FD | loss gradient | first 13.66 ms | run 5.67 ms | err 0e+00 | value 2.29 ms
+RES | vg | host32 | A | nq 99 | FD | vol_errors Jacobian | first 18.12 ms | run 5.94 ms | err 0e+00 | value 2.29 ms
+RES | vg | host64 | A | nq 99 | Zygote | loss gradient | first 46.58 s | run 20.07 ms | err 5e-15 | value 3.12 ms
+RES | vg | host64 | A | nq 99 | Zygote | vol_errors Jacobian | first 3.48 s | run 1.24 s | err 3e-14 | value 3.12 ms
+RES | vg | host32 | A | nq 99 | Zygote | loss gradient | first 48.42 s | run 13.79 ms | err 1e-05 | value 2.19 ms
+RES | vg | host32 | A | nq 99 | Zygote | vol_errors Jacobian | first 3.09 s | run 986.71 ms | err 3e-05 | value 2.19 ms
+RES | vg | host64 | B | nq 99 | autodiff FD polish FD NM | first 6.11 s | run 427.21 ms | loss 1.7e-28 | param err 2e-14
+RES | vg | host32 | B | nq 99 | autodiff FD polish FD NM | first 7.39 s | run 391.60 ms | loss 1.6e-10 | param err 9e-05
+RES | vg | host64 | B | nq 99 | autodiff FD polish FD LBFGS | first 9.27 s | run 360.90 ms | loss 5.0e-28 | param err 1e-13
+RES | vg | host32 | B | nq 99 | autodiff FD polish FD LBFGS | first 11.11 s | run 335.57 ms | loss 1.1e-10 | param err 1e-04
+RES | vg | host64 | C | nq 99 | outer FD cond FD x FD y FD | first 2.53 s | run 426.12 ms | err 0e+00
+RES | vg | host32 | C | nq 99 | outer FD cond FD x FD y FD | first 10.59 s | run 393.96 ms | err 9e-04
+RES | vg | host64 | J | nq 99 | jacobian FD | first 2.81 s | run 446.57 ms | err 0e+00
+RES | vg | host32 | J | nq 99 | jacobian FD | first 14.00 s | run 438.81 ms | err 9e-04
+RES | heston | host64 | A | nq 99 | FD | loss gradient | first 17.45 ms | run 6.05 ms | err 0e+00 | value 2.40 ms
+RES | heston | host64 | A | nq 99 | FD | vol_errors Jacobian | first 15.65 ms | run 5.90 ms | err 0e+00 | value 2.40 ms
+RES | heston | host32 | A | nq 99 | FD | loss gradient | first 14.83 ms | run 6.29 ms | err 0e+00 | value 1.84 ms
+RES | heston | host32 | A | nq 99 | FD | vol_errors Jacobian | first 36.89 ms | run 5.67 ms | err 0e+00 | value 1.84 ms
+RES | heston | host64 | A | nq 99 | Zygote | loss gradient | first 75.46 s | run 36.36 ms | err 4e-15 | value 2.45 ms
+RES | heston | host64 | A | nq 99 | Zygote | vol_errors Jacobian | first 4.17 s | run 1.95 s | err 5e-14 | value 2.45 ms
+RES | heston | host32 | A | nq 99 | Zygote | loss gradient | first 99.36 s | run 19.70 ms | err 6e-07 | value 2.83 ms
+RES | heston | host32 | A | nq 99 | Zygote | vol_errors Jacobian | first 5.92 s | run 915.43 ms | err 2e-05 | value 2.83 ms
+RES | heston | host64 | B | nq 99 | autodiff FD polish FD NM | first 11.64 s | run 571.49 ms | loss 1.6e-26 | param err 4e-13
+RES | heston | host32 | B | nq 99 | autodiff FD polish FD NM | first 12.61 s | run 448.60 ms | loss 2.9e-10 | param err 1e-04
+RES | heston | host64 | B | nq 99 | autodiff FD polish FD LBFGS | first 16.16 s | run 304.83 ms | loss 2.6e-27 | param err 3e-13
+RES | heston | host32 | B | nq 99 | autodiff FD polish FD LBFGS | first 17.75 s | run 494.31 ms | loss 3.5e-10 | param err 2e-04
+RES | heston | host64 | C | nq 99 | outer FD cond FD x FD y FD | first 2.75 s | run 623.08 ms | err 0e+00
+RES | heston | host32 | C | nq 99 | outer FD cond FD x FD y FD | first 23.27 s | run 485.11 ms | err 7e-04
+RES | heston | host64 | J | nq 99 | jacobian FD | first 2.40 s | run 605.66 ms | err 0e+00
+RES | heston | host32 | J | nq 99 | jacobian FD | first 23.11 s | run 470.00 ms | err 6e-04
+RES | vg15 | host64 | A | nq 15 | FD | loss gradient | first 9.69 ms | run 1.27 ms | err 0e+00 | value 719.5 μs
+RES | vg15 | host64 | A | nq 15 | FD | vol_errors Jacobian | first 14.17 ms | run 2.31 ms | err 0e+00 | value 719.5 μs
+RES | vg15 | host32 | A | nq 15 | FD | loss gradient | first 9.02 ms | run 1.13 ms | err 0e+00 | value 581.6 μs
+RES | vg15 | host32 | A | nq 15 | FD | vol_errors Jacobian | first 14.60 ms | run 1.13 ms | err 0e+00 | value 581.6 μs
+RES | vg15 | host64 | A | nq 15 | Zygote | loss gradient | first 46.91 s | run 5.43 ms | err 5e-15 | value 797.1 μs
+RES | vg15 | host64 | A | nq 15 | Zygote | vol_errors Jacobian | first 1.99 s | run 60.30 ms | err 1e-14 | value 797.1 μs
+RES | vg15 | host32 | A | nq 15 | Zygote | loss gradient | first 47.74 s | run 4.10 ms | err 2e-05 | value 577.1 μs
+RES | vg15 | host32 | A | nq 15 | Zygote | vol_errors Jacobian | first 1.94 s | run 55.10 ms | err 3e-05 | value 577.1 μs
+RES | vg15 | host64 | B | nq 15 | autodiff FD polish FD NM | first 5.36 s | run 142.02 ms | loss 2.7e-30 | param err 6e-14
+RES | vg15 | host32 | B | nq 15 | autodiff FD polish FD NM | first 7.02 s | run 106.16 ms | loss 3.5e-13 | param err 1e-05
+RES | vg15 | host64 | B | nq 15 | autodiff FD polish FD LBFGS | first 9.06 s | run 137.39 ms | loss 1.4e-29 | param err 1e-13
+RES | vg15 | host32 | B | nq 15 | autodiff FD polish FD LBFGS | first 10.76 s | run 82.26 ms | loss 1.5e-12 | param err 8e-05
+RES | vg15 | host64 | C | nq 15 | outer FD cond FD x FD y FD | first 974.29 ms | run 146.40 ms | err 0e+00
+RES | vg15 | host32 | C | nq 15 | outer FD cond FD x FD y FD | first 7.89 s | run 89.95 ms | err 4e-03
+RES | vg15 | host64 | J | nq 15 | jacobian FD | first 1.02 s | run 130.78 ms | err 0e+00
+RES | vg15 | host32 | J | nq 15 | jacobian FD | first 8.01 s | run 117.13 ms | err 3e-03
+RES | big | host64 | A | nq 1929 | FD | loss gradient | first 41.39 ms | run 27.74 ms | err 0e+00 | value 7.06 ms
+RES | big | host64 | A | nq 1929 | FD | vol_errors Jacobian | first 31.29 ms | run 24.95 ms | err 0e+00 | value 7.06 ms
+RES | big | host32 | A | nq 1929 | FD | loss gradient | first 13.27 ms | run 6.32 ms | err 0e+00 | value 2.05 ms
+RES | big | host32 | A | nq 1929 | FD | vol_errors Jacobian | first 13.19 ms | run 6.07 ms | err 0e+00 | value 2.05 ms
+RES | big | host64 | A | nq 1929 | Zygote | loss gradient | first 50.77 s | run 39.56 ms | err 4e-15 | value 6.76 ms
+RES | big | host64 | A | nq 1929 | Zygote | vol_errors Jacobian | first 50.16 s | run 46.18 s | err 2e-14 | value 6.76 ms
+RES | big | host32 | A | nq 1929 | Zygote | loss gradient | first 49.22 s | run 9.78 ms | err 2e-06 | value 2.13 ms
+RES | big | host32 | A | nq 1929 | Zygote | vol_errors Jacobian | first 15.00 s | run 12.93 s | err 4e-05 | value 2.13 ms
+RES | big | host64 | B | nq 1929 | autodiff FD polish FD NM | first 11.90 s | run 1.36 s | loss 7.9e-25 | param err 3e-13
+RES | big | host32 | B | nq 1929 | autodiff FD polish FD NM | first 12.70 s | run 609.69 ms | loss 4.0e-08 | param err 2e-05
+RES | big | host64 | C | nq 1929 | outer Zygote cond FD x FD y FD | first 4.80 s | run 1.66 s | err 0e+00
+RES | big | host32 | C | nq 1929 | outer Zygote cond FD x FD y FD | first 32.79 s | run 711.57 ms | err 4e-04
+RES | vg | dev64 | A | nq 99 | FD | loss gradient | first 11.86 ms | run 3.49 ms | err 0e+00 | value 2.59 ms
+RES | vg | dev64 | A | nq 99 | FD | vol_errors Jacobian | first 507.18 ms | run 3.69 ms | err 0e+00 | value 2.59 ms
+RES | vg | dev32 | A | nq 99 | FD | loss gradient | first 14.34 ms | run 4.11 ms | err 0e+00 | value 2.81 ms
+RES | vg | dev32 | A | nq 99 | FD | vol_errors Jacobian | first 475.70 ms | run 3.41 ms | err 0e+00 | value 2.81 ms
+RES | vg | dev64 | B | nq 99 | autodiff FD polish FD NM | first 27.23 s | run 476.35 ms | loss 1.5e-28 | param err 4e-14
+RES | vg | dev32 | B | nq 99 | autodiff FD polish FD NM | first 26.83 s | run 660.91 ms | loss 1.8e-10 | param err 3e-05
+RES | heston | dev64 | A | nq 99 | FD | loss gradient | first 16.28 ms | run 6.59 ms | err 0e+00 | value 4.97 ms
+RES | heston | dev64 | A | nq 99 | FD | vol_errors Jacobian | first 497.00 ms | run 6.21 ms | err 0e+00 | value 4.97 ms
+RES | heston | dev32 | A | nq 99 | FD | loss gradient | first 26.55 ms | run 6.13 ms | err 0e+00 | value 5.89 ms
+RES | heston | dev32 | A | nq 99 | FD | vol_errors Jacobian | first 499.53 ms | run 6.17 ms | err 0e+00 | value 5.89 ms
+RES | heston | dev64 | B | nq 99 | autodiff FD polish FD NM | first 41.55 s | run 1.20 s | loss 6.7e-27 | param err 3e-13
+RES | heston | dev32 | B | nq 99 | autodiff FD polish FD NM | first 41.07 s | run 1.31 s | loss 6.0e-10 | param err 6e-05
+RES | big | dev64 | A | nq 1929 | FD | loss gradient | first 32.42 ms | run 15.83 ms | err 0e+00 | value 5.44 ms
+RES | big | dev64 | A | nq 1929 | FD | vol_errors Jacobian | first 554.22 ms | run 15.36 ms | err 0e+00 | value 5.44 ms
+RES | big | dev32 | A | nq 1929 | FD | loss gradient | first 20.09 ms | run 7.86 ms | err 0e+00 | value 2.62 ms
+RES | big | dev32 | A | nq 1929 | FD | vol_errors Jacobian | first 483.44 ms | run 7.48 ms | err 0e+00 | value 2.62 ms
+RES | big | dev64 | B | nq 1929 | autodiff FD polish FD NM | first 42.51 s | run 1.25 s | loss 6.1e-25 | param err 7e-14
+RES | big | dev32 | B | nq 1929 | autodiff FD polish FD NM | first 41.20 s | run 694.97 ms | loss 3.7e-08 | param err 2e-05
+# Round 2 (2026-12-02/03): the cases of the docs table not in round 1. The heston host C Zygote pair was run twice (the first run overlapped other work): both runs below, the docs take the faster.
+RES | heston | dev64 | B | nq 99 | autodiff FD polish FD LBFGS | first 62.93 s | run 373.11 ms | loss 1.1e-26 | param err 5e-13
+RES | heston | dev32 | B | nq 99 | autodiff FD polish FD LBFGS | first 67.29 s | run 1.10 s | loss 4.9e-10 | param err 3e-05
+RES | heston | host64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 27.91 s | run 632.24 ms | err 1e-15
+RES | heston | host32 | C | nq 99 | outer Zygote cond FD x FD y FD | first 64.92 s | run 715.04 ms | err 7e-04
+RES | heston | dev64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 189.47 s | run 3.21 s | err 1e-12
+RES | heston | dev32 | C | nq 99 | outer Zygote cond FD x FD y FD | first 150.66 s | run 2.50 s | err 4e-04
+RES | big | dev64 | C | nq 1929 | outer Zygote cond FD x FD y FD | first 154.50 s | run 40.15 s | err 4e-12
+RES | big | dev32 | C | nq 1929 | outer Zygote cond FD x FD y FD | first 132.44 s | run 21.05 s | err 4e-04
+RES | heston | host64 | C | nq 99 | outer Zygote cond FD x FD y FD | first 31.45 s | run 721.74 ms | err 1e-15   (rerun)
+RES | heston | host32 | C | nq 99 | outer Zygote cond FD x FD y FD | first 58.37 s | run 553.49 ms | err 7e-04   (rerun)

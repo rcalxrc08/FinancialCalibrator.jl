@@ -1,7 +1,7 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-01
+an agent reads first._ Updated: 2026-12-03
 
 ## Current focus
 
@@ -16,6 +16,12 @@ FinancialFFT calibration page again at `rtol = 1e-8` (FinancialFFT#102, 2026-11-
 
 AD backend combinations that fail in the benchmark (#41). Fixed: groups 1, 3a, 3b, 4 (FinancialFFT 0.6.3, c1e256c), 3c (2aaa5ef), 3d (Mooncake 0.5.74, the compat floor since 2026-11-29: the device Jacobian works; the `reduce(vcat)` rule is kept, faster than Mooncake's own on the host).
 The status table is #41 comment 7059648077 (edited in place); open points and next steps are comment 7061673022.
+
+Float32 against Float64 (2026-12-02, FinancialFFT 0.10.4, `bench/results_2026-12-02.txt`, arrays table of
+`docs/src/backends.md`): on the 1929-quote Heston surface host `Float32` is 2-4x faster than `Float64` (it was 2-4x slower
+before FinancialFFT#96) and beats the MX150 in either type; on 99 quotes the two cost about the same. Accuracy: parameters
+1e-5 to 2e-4, derivatives of the calibrated parameters 4e-5 to 4e-3 against `Float64`. `LBFGS()` in `Float32` makes 2.5x
+the loss calls on Heston (#52).
 
 Reactant (D-008, 2026-11-29): the closed-form loss and its Enzyme gradient compile with Reactant (`test/reactant`, local, Linux CPU and CUDA); correct, slower than the host (`docs/src/backends.md`).
 
@@ -43,7 +49,8 @@ Reactant (D-008, 2026-11-29): the closed-form loss and its Enzyme gradient compi
 
 - #44 SLNM loss allocations: parametrization done; next a scalar-loop loss for `AnalyticMethod` on the host (EnzymeR 147 → 110 μs, Mooncake 481 → 120 μs measured).
 - #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
-- #33 derivative-based first stage instead of Nelder–Mead; #34 avoid the p×n matrix for one direction.
+- #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.
+- #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search); #51 structured secant update in the polish (experiment next).
 - #25 a strike grid per maturity; #19 move `AnalyticMethod` out;
   #9 maturities in parallel. #10 closed (2026-11-27): the settings table of `docs/src/backends.md` has the tolerance forms too; ε = 1e-6 meets
   4e-8 in volatility for every model, at 2-7 ms per loss spent choosing the sizes (#47 would choose them once); Variance

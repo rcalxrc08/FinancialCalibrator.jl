@@ -22,7 +22,7 @@ for this project (`kaimon.toml` pins the Julia); each contract's Verify table li
 
 Map: `src/FinancialCalibrator.jl` includes the stages in order, `01_market_data` → `02_pricing` → `03_loss` →
 `04_calibration` → `05_sensitivities`; `ext/` holds the extensions (CUDA, Enzyme, ForwardDiff, Mooncake, Reactant); `test/` the suite;
-`docs/` the Documenter site; `data/json/` the sample market data (DAX 22 Aug 2016); `etc/` the logo and its script; `bench/` the AD benchmark, run by hand.
+`docs/` the Documenter site; `data/json/` the sample market data (DAX 22 Aug 2016); `etc/` the logo and its script; `bench/` the AD and `Float32` benchmarks, run by hand.
 
 Rules for every change (details in `references/conventions.md` and `references/autodiff.md`):
 
