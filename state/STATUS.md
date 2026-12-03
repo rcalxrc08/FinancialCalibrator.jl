@@ -50,7 +50,7 @@ Reactant (D-008, 2026-11-29): the closed-form loss and its Enzyme gradient compi
 - #44 SLNM loss allocations: parametrization done; next a scalar-loop loss for `AnalyticMethod` on the host (EnzymeR 147 → 110 μs, Mooncake 481 → 120 μs measured).
 - #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
 - #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.
-- #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search); #51 structured secant update in the polish (experiment next).
+- #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search). #51 closed as not planned (2026-12-03): the secant polish saves 30% of the Jacobians only on Heston, and stops early on Kou.
 - #25 a strike grid per maturity; #19 move `AnalyticMethod` out;
   #9 maturities in parallel. #10 closed (2026-11-27): the settings table of `docs/src/backends.md` has the tolerance forms too; ε = 1e-6 meets
   4e-8 in volatility for every model, at 2-7 ms per loss spent choosing the sizes (#47 would choose them once); Variance
