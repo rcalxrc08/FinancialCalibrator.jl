@@ -7,8 +7,8 @@
 # derivative, as in the ChainRules rule.
 module FinancialCalibratorEnzymeExt
 
-using FinancialCalibrator: calibrated_variables, implicit_calibration, priceable, resize_methods!
-using EnzymeCore: Active, Annotation, BatchDuplicated, Const, Duplicated
+using FinancialCalibrator: CalibrationSolver, calibrated_variables, implicit_calibration, priceable, resize_methods!
+using EnzymeCore: Active, Annotation, BatchDuplicated, BatchDuplicatedNoNeed, Const, Duplicated, DuplicatedNoNeed
 using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal, needs_shadow
 
 # the variables of (y, z) and of its shadows, for each return configuration of a forward rule
@@ -19,9 +19,21 @@ variables_return(::FwdConfig{false, true}, r) = map(first, r)
 variables_return(::FwdConfig{true, false}, r) = first(r)
 variables_return(::FwdConfig{false, false}, r) = nothing
 
+# The return activity of the implicit function, whose output is (variables, byproduct), from the activity RT of the
+# variables: ImplicitDifferentiation ≥ 0.9.5 types its returns by eltype of the activity it is given
+# (ImplicitDifferentiation.jl#235), so it must be that of its own output, not of the variables alone.
+output_type(implicit) = output_type(implicit.solver)
+output_type(::CalibrationSolver{M, P, D, C, O, S, Z, A, B, G, V, X, Q}) where {M, P, D, C, O, S, Z, A, B, G, V, X, Q} = Tuple{X, Q}
+activity_of(::Type{<:Const}, T) = Const{T}
+activity_of(::Type{<:Duplicated}, T) = Duplicated{T}
+activity_of(::Type{<:DuplicatedNoNeed}, T) = DuplicatedNoNeed{T}
+activity_of(::Type{<:BatchDuplicated{<:Any, W}}, T) where {W} = BatchDuplicated{T, W}
+activity_of(::Type{<:BatchDuplicatedNoNeed{<:Any, W}}, T) where {W} = BatchDuplicatedNoNeed{T, W}
+implicit_activity(RT, implicit) = activity_of(RT, output_type(implicit))
+
 function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(calibrated_variables)}, RT::Type{<:Annotation}, vols::Annotation, setup::Vararg{Annotation, N}) where {N}
     implicit = implicit_calibration(map(a -> a.val, setup)...)
-    return variables_return(config, EnzymeRules.forward(config, Const(implicit), RT, vols))
+    return variables_return(config, EnzymeRules.forward(config, Const(implicit), implicit_activity(RT, implicit), vols))
 end
 
 variables_shadow(::RevConfig{<:Any, true, 1}, shadow) = first(shadow)
@@ -32,14 +44,14 @@ function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(calibrat
     implicit = implicit_calibration(map(a -> a.val, setup)...)
     # the shadows of the variables are those of ImplicitDifferentiation's rule: its reverse pass reads what Enzyme
     # accumulates into them
-    r = EnzymeRules.augmented_primal(config, Const(implicit), RT, vols)
+    r = EnzymeRules.augmented_primal(config, Const(implicit), implicit_activity(RT, implicit), vols)
     primal = needs_primal(config) ? first(r.primal) : nothing
     return AugmentedReturn(primal, variables_shadow(config, r.shadow), (implicit, r.tape))
 end
 
 function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(calibrated_variables)}, RT::Type{<:Annotation}, tape, vols::Annotation, setup::Vararg{Annotation, N}) where {N}
     implicit, implicit_tape = tape
-    EnzymeRules.reverse(config, Const(implicit), RT, implicit_tape, vols)
+    EnzymeRules.reverse(config, Const(implicit), implicit_activity(RT, implicit), implicit_tape, vols)
     # no derivative for the setup; an active number (min_vega) needs a zero
     return (nothing, map(a -> a isa Active ? zero(a.val) : nothing, setup)...)
 end

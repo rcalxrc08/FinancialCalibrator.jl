@@ -31,7 +31,9 @@ the loss is `Inf` and at the optimum (`resize_methods!`, `method_union`). On DAX
 1.77 → 0.27 ms, Kou 4.2 → 0.76, Heston 6.7 → 1.7 at `ε = 1e-6`; Variance Gamma 1.2x at 1e-4, its 170000-node short
 maturity) and `calibrate` 2-3x (Kou 1.6 → 0.5 s, Heston 4.5 → 2.1 s; same loss calls, optimum within the tolerance;
 Kaimon session, not isolated). To do: rerun `docs/benchmarks.jl` (the settings table still has the loss times of
-choosing the grid at every loss); `CosMethod(ε)` still sizes itself at every loss.
+choosing the grid at every loss); `CosMethod(ε)` still sizes itself at every loss. CI of 0b590dd failed on the Enzyme
+tests of `calibrated_parameters`: ImplicitDifferentiation 0.9.5 (2026-12-07, #235) types its Enzyme returns by the
+activity passed in; the extension now passes the activity of `(y, z)` (`implicit_activity`).
 
 Profile (2026-12-07, host Float64, the bench scenarios, FinancialFFT 0.10.4, FinancialMonteCarlo 0.10.3): the package adds
 no hot spot of its own. The Heston (`CosMethod(1024)`, 2.9 ms) and variance gamma (`LewisMethod(100, 4001)`, 3.9 ms) losses
@@ -65,7 +67,7 @@ the pricer, not this package; nothing new opened.
 - #44 SLNM loss allocations: parametrization done; next a scalar-loop loss for `AnalyticMethod` on the host (EnzymeR 147 → 110 μs, Mooncake 481 → 120 μs measured).
 - #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
 - #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.
-- #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search). #51 closed as not planned (2026-12-03): the secant polish saves 30% of the Jacobians only on Heston, and stops early on Kou.
+- #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search). Measured 2026-12-07 (comment 7495660440): `MoreThuente` 77 → 31 calls (535 → 253 ms, and 317 → 243 ms in Float64), a `g_tol` scaled by `sqrt(eps(T))` 156 ms; both change defaults, decide with #33. #51 closed as not planned (2026-12-03): the secant polish saves 30% of the Jacobians only on Heston, and stops early on Kou.
 - #25 a strike grid per maturity; #19 move `AnalyticMethod` out;
   #9 maturities in parallel. #10 closed (2026-11-27): the settings table of `docs/src/backends.md` has the tolerance forms too; ε = 1e-6 meets
   4e-8 in volatility for every model, at 2-7 ms per loss spent choosing the sizes (#47 chooses the Lewis ones once); Variance

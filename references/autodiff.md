@@ -13,7 +13,9 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   Enzyme (#20, #21): `calibrated_parameters` calls `calibrated_variables(vols, setup...)` (build the implicit function
   and call it); `ext/FinancialCalibratorEnzymeExt.jl` (weak dep EnzymeCore) gives it forward, augmented primal and
   reverse rules that build the implicit function as plain Julia code and delegate to ImplicitDifferentiation's own
-  Enzyme rules with `Const(implicit)`, keeping only `y` of `(y, z)`. Enzyme must never trace the construction: even
+  Enzyme rules with `Const(implicit)`, keeping only `y` of `(y, z)`, and with the return activity of `(y, z)`, not that of
+  `y` (`implicit_activity`: ImplicitDifferentiation ≥ 0.9.5 builds its returns from that activity's type, #235; passing
+  the activity of `y` failed with `Cannot convert Tuple{...} to Vector`). Enzyme must never trace the construction: even
   marked `inactive`, the struct went on its tape (a tape type mismatch on the host, an LLVM assertion in
   `createCacheForScope` on GPU quotes). Those rules check the type of the shadow against the result, so the solver must
   be inferred: `levenberg_marquardt` prepares its Jacobian once and writes the trial point into a copy of `x` (an

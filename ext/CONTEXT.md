@@ -5,7 +5,7 @@
 | Load | Why |
 |:--|:--|
 | `FinancialCalibratorCUDAExt.jl` | `calibration_method` for `CuArray` strikes: the method in `CudaMode` |
-| `FinancialCalibratorEnzymeExt.jl` | forward, augmented primal and reverse rules of `calibrated_variables`; `priceable` inactive (#42) |
+| `FinancialCalibratorEnzymeExt.jl` | forward, augmented primal and reverse rules of `calibrated_variables`, calling ImplicitDifferentiation's with the activity of its output `(y, z)` (`implicit_activity`, ImplicitDifferentiation 0.9.5); `priceable` and `resize_methods!` inactive (#42, #47) |
 | `FinancialCalibratorFinancialFFTExt.jl` | `maturity_method` and `method_covers` for `LewisMethod(ε)`: the grid of each maturity chosen once in `loss_cache` and checked at the optimum (#47, D-011) |
 | `FinancialCalibratorForwardDiffExt.jl` | `primal_value` of a ForwardDiff dual number, for the check of `loss` that the values can be priced (#42) |
 | `FinancialCalibratorCUDAMooncakeExt.jl` | the Mooncake rule of `analytic_prices` on the device: differentiates `stateless_prices`, since Mooncake's CUDA broadcast refuses a callable with state (#41 group 3c) |
