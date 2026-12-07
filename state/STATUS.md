@@ -30,8 +30,9 @@ FinancialFFT extension, FinancialFFT now a weak dependency 0.9/0.10), widened by
 the loss is `Inf` and at the optimum (`resize_methods!`, `method_union`). On DAX the loss is 4-7x faster (Black–Scholes
 1.77 → 0.27 ms, Kou 4.2 → 0.76, Heston 6.7 → 1.7 at `ε = 1e-6`; Variance Gamma 1.2x at 1e-4, its 170000-node short
 maturity) and `calibrate` 2-3x (Kou 1.6 → 0.5 s, Heston 4.5 → 2.1 s; same loss calls, optimum within the tolerance;
-Kaimon session, not isolated). To do: rerun `docs/benchmarks.jl` (the settings table still has the loss times of
-choosing the grid at every loss); `CosMethod(ε)` still sizes itself at every loss. CI of 0b590dd failed on the Enzyme
+Kaimon session, not isolated). `docs/src/assets/benchmarks.toml` measured again 2026-12-07 (Julia 1.13.4): the
+settings table has the Lewis tolerance losses with fixed grids (1e-6: Black–Scholes 1.6 → 0.30 ms, Heston 5.8 → 1.7).
+Open on #47: `CosMethod(ε)` still sizes itself at every loss. CI of 0b590dd failed on the Enzyme
 tests of `calibrated_parameters`: ImplicitDifferentiation 0.9.5 (2026-12-07, #235) types its Enzyme returns by the
 activity passed in; the extension now passes the activity of `(y, z)` (`implicit_activity`).
 
