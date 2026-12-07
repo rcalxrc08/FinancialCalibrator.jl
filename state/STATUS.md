@@ -25,7 +25,7 @@ the loss calls on Heston (#52).
 
 Reactant (D-008, 2026-11-29): the closed-form loss and its Enzyme gradient compile with Reactant (`test/reactant`, local, Linux CPU and CUDA); correct, slower than the host (`docs/src/backends.md`).
 
-#47 (2026-12-07, unreleased, D-011): `LewisMethod(ε)` sized once per maturity in `loss_cache` (`cache.methods`, the
+#47 (2026-12-07, released in 0.4.7 with the ImplicitDifferentiation 0.9.5 fix, D-011): `LewisMethod(ε)` sized once per maturity in `loss_cache` (`cache.methods`, the
 FinancialFFT extension, FinancialFFT now a weak dependency 0.9/0.10), widened by the objective of the optimizer where
 the loss is `Inf` and at the optimum (`resize_methods!`, `method_union`). On DAX the loss is 4-7x faster (Black–Scholes
 1.77 → 0.27 ms, Kou 4.2 → 0.76, Heston 6.7 → 1.7 at `ε = 1e-6`; Variance Gamma 1.2x at 1e-4, its 170000-node short
