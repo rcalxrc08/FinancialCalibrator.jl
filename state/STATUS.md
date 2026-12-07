@@ -1,7 +1,7 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-03
+an agent reads first._ Updated: 2026-12-07
 
 ## Current focus
 
@@ -24,6 +24,13 @@ before FinancialFFT#96) and beats the MX150 in either type; on 99 quotes the two
 the loss calls on Heston (#52).
 
 Reactant (D-008, 2026-11-29): the closed-form loss and its Enzyme gradient compile with Reactant (`test/reactant`, local, Linux CPU and CUDA); correct, slower than the host (`docs/src/backends.md`).
+
+Profile (2026-12-07, host Float64, the bench scenarios, FinancialFFT 0.10.4, FinancialMonteCarlo 0.10.3): the package adds
+no hot spot of its own. The Heston (`CosMethod(1024)`, 2.9 ms) and variance gamma (`LewisMethod(100, 4001)`, 3.9 ms) losses
+spend 98% in the FinancialFFT pricer (the characteristic exponent broadcast); the SLNM loss (118 μs) spends about 60% in
+`blsimpv` (Let's Be Rational) and the rest in the closed-form prices. A variance gamma `calibrate` (Nelder–Mead, ForwardDiff
+polish) is 70% Nelder–Mead and 30% polish, 98% of both in the loss. The levers are the number of loss calls (#33, #47) and
+the pricer, not this package; nothing new opened.
 
 ## Active work
 
