@@ -116,7 +116,7 @@ ChainRulesCore.@non_differentiable reuse_gradient(::Any, ::Any, ::Any, ::Any)
 implicit_variables(implicit::ImplicitFunction, vols::AbstractMatrix{<:Real}) = first(implicit(vols))
 
 """
-    calibrated_parameters(model, und, pricing_method, mktData, vols = mktData.Volatility, opt_method = NelderMead(), opt_options = Optim.Options(g_tol = 1e-6); parametrization = default_parametrization(model), autodiff, polish_backend, conditions_backend, implicit_backends = (x = ..., y = ...), min_vega = 1e-3)
+    calibrated_parameters(model, und, pricing_method, mktData, vols = mktData.Volatility, opt_method = LBFGS(linesearch = MoreThuente()), opt_options = Optim.Options(g_tol = 1e-6); parametrization = default_parametrization(model), autodiff, polish_backend, conditions_backend, implicit_backends = (x = ..., y = ...), min_vega = 1e-3)
 
 The parameters that [`calibrate`](@ref) finds for the quoted implied volatilities `vols` (a matrix shaped as
 `mktData.Volatility`, whose maturities, rates and strikes it takes; the quotes that enter the loss are chosen on
@@ -150,7 +150,7 @@ function calibrated_parameters(model::FinancialMonteCarlo.BaseProcess, und::Fina
 end
 
 """
-    calibrated_parameters_function(model, und, pricing_method, mktData, opt_method = NelderMead(), opt_options = Optim.Options(g_tol = 1e-6); parametrization, autodiff, polish_backend, conditions_backend, implicit_backends, min_vega = 1e-3)
+    calibrated_parameters_function(model, und, pricing_method, mktData, opt_method = LBFGS(linesearch = MoreThuente()), opt_options = Optim.Options(g_tol = 1e-6); parametrization, autodiff, polish_backend, conditions_backend, implicit_backends, min_vega = 1e-3)
 
 The function `vols -> calibrated_parameters(model, und, pricing_method, mktData, vols, opt_method, opt_options; ...)`,
 with the same keywords, built once: it keeps the implicit function, whose solver remembers its last quotes and

@@ -136,6 +136,27 @@ the details stay in the reference each entry points to.
   truncation range a small tolerance chooses.
 - **Status:** active
 
+## D-012 (2026-12-08, #33, #52) The default first stage is LBFGS with MoreThuente when autodiff differentiates
+
+- **Decision:** the default `opt_method` of `calibrate`, `calibrated_parameters` and `calibrated_parameters_function`
+  is `DEFAULT_OPTIMIZER = DefaultOptimizer()`, which `first_stage(opt_method, autodiff)` turns into
+  `LBFGS(linesearch = MoreThuente())`, or `NelderMead()` when `autodiff` is `AutoFiniteDiff()` (the default without
+  ForwardDiff loaded, where a gradient costs a loss per variable). An optimizer passed is used as is. `g_tol = 1e-6`
+  stays for every float type.
+- **Why:** on DAX (recommended method of each model, ForwardDiff, the default start and 4 starts scaled by U(0.5, 1.5),
+  2026-12-08, Float64): LBFGS reaches the best optimum from all 30 starts of the six smooth models, 1.5–3x faster
+  than Nelder–Mead (Merton 0.14 → 0.07 s, Variance Gamma 2.0 → 1.0, NIG 0.88 → 0.49, Heston 0.62 → 0.23; Kou 1.06 →
+  1.38 s), while Nelder–Mead misses 3 of 5 Kou starts (+10%) and ends the mixture of three lognormals 2.7% above.
+  HagerZhang, LBFGS's own line search, is as fast in Float64 but took 1216 losses from one mixture start (MoreThuente
+  at most 131) and 2.5x the losses in Float32 (#52). A `g_tol` scaled by `sqrt(eps(T))` in Float32 (#52 proposal 2)
+  was 3.4x faster on synthetic Heston quotes but, on the market quotes, missed Kou from 4 of 5 starts and ended the
+  mixture 60% above: rejected.
+- **Consequences:** a default calibration from a far start lands in the same basin more often (Kou), and the end point
+  of a default calibration differs from 0.4 where Nelder–Mead stopped in another basin. `NelderMead()` stays available
+  as the fourth argument. In Float32 on market quotes no first stage is robust (Nelder–Mead misses Kou 5/5, LBFGS
+  Variance Gamma 3/5).
+- **Status:** active
+
 ## Search visibility (2026-12-02)
 
 The docs set `canonical` to https://rcalxrc08.github.io/FinancialCalibrator.jl/, so the versioned and unversioned copies of a page count as one for search

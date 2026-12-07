@@ -1,7 +1,20 @@
-# The default optimizer and options, built once: a default argument is evaluated in the body of the method that a
-# reverse mode backend traces, and NelderMead() builds a Dict of its keywords, whose constructor has a try/catch on
-# Julia 1.10, which Mooncake cannot differentiate. Both are immutable.
-const DEFAULT_OPTIMIZER = NelderMead()
+# The default first stage (#33, #52, D-012): LBFGS with the MoreThuente line search when `autodiff` differentiates,
+# Nelder–Mead with finite differences (a gradient there costs a loss per variable). On DAX, recommended method of each
+# model, ForwardDiff, the default start and 4 starts scaled by U(0.5, 1.5) (2026-12-08): LBFGS reaches the best optimum
+# from all 30 starts of the six smooth models, 1.5–3x faster than Nelder–Mead (Kou 1.3x slower), and Nelder–Mead misses
+# 3 of 5 Kou starts (+10%); on the mixture of three lognormals Nelder–Mead ends 2.7% above the others. HagerZhang, LBFGS's
+# own line search, took up to 1216 losses on the mixture (MoreThuente at most 131) and 2.5x the losses in Float32
+# (#52). DefaultOptimizer only stands for that choice; first_stage resolves it.
+struct DefaultOptimizer <: Optim.AbstractOptimizer end
+# Built once: a default argument is evaluated in the body of the method that a reverse mode backend traces, and
+# NelderMead() builds a Dict of its keywords, whose constructor has a try/catch on Julia 1.10, which Mooncake cannot
+# differentiate. All are immutable.
+const DEFAULT_OPTIMIZER = DefaultOptimizer()
+const GRADIENT_FIRST_STAGE = LBFGS(linesearch = Optim.LineSearches.MoreThuente())
+const DERIVATIVE_FREE_FIRST_STAGE = NelderMead()
+first_stage(opt_method::Optim.AbstractOptimizer, autodiff) = opt_method
+first_stage(::DefaultOptimizer, autodiff) = GRADIENT_FIRST_STAGE
+first_stage(::DefaultOptimizer, ::ADTypes.AutoFiniteDiff) = DERIVATIVE_FREE_FIRST_STAGE
 # The default options hand over to the polish: the optimizer stops once its simplex (or gradient) is below 1e-6, and the
 # Levenberg–Marquardt polish converges from there in a few steps. Optim's default, 1e-8, made the optimizer crawl to a
 # point the polish would reach anyway: on DAX the same optimum for the seven models tried, Kou 2.7 s -> 1.4 s, Merton
@@ -10,7 +23,7 @@ const DEFAULT_OPTIONS = Optim.Options(g_tol = 1e-6)
 const FULL_OPTIONS = Optim.Options()
 
 """
-    calibrate(model, und, pricing_method, mktData::MarketData, opt_method = NelderMead(), opt_options = Optim.Options(g_tol = 1e-6); parametrization = default_parametrization(model), autodiff, polish = true, polish_backend, min_vega = 1e-3, verbose = false)
+    calibrate(model, und, pricing_method, mktData::MarketData, opt_method = LBFGS(linesearch = MoreThuente()), opt_options = Optim.Options(g_tol = 1e-6); parametrization = default_parametrization(model), autodiff, polish = true, polish_backend, min_vega = 1e-3, verbose = false)
 
 Calibrate the parameters of `model` to the implied volatility surface in `mktData`. Each smile is priced with
 `pricing_method`, any `FinancialMonteCarlo.AbstractMethod`: a FinancialFFT method such as `CarrMadanMethod`,
@@ -20,7 +33,9 @@ below the forward, calls above it; and only the quotes whose Black–Scholes veg
 `min_vega * S0`, whose prices are well above the accuracy of a numerical method. `ModelVolatility` is `NaN` at the quotes
 left out.
 
-The loss (`FinancialCalibrator.loss`), half the sum of the squared volatility errors, is minimized with the Optim optimizer `opt_method` and
+The loss (`FinancialCalibrator.loss`), half the sum of the squared volatility errors, is minimized with the Optim
+optimizer `opt_method` (by default `LBFGS(linesearch = MoreThuente())`, with gradients from `autodiff`, or `NelderMead()`
+when `autodiff` is `AutoFiniteDiff()`, the default without ForwardDiff loaded) and
 settings `opt_options` (iterations, time limit, tolerances, ...), starting from the current parameters of `model`, over
 the variables of `parametrization` (see [`Parametrization`](@ref); by default [`default_parametrization`](@ref), on
 which every point is a valid model). The default options stop the optimizer at a tolerance of 1e-6 and leave the rest to
@@ -90,7 +105,7 @@ function optimal_variables_and_errors(model, pricing_method, mktData::MarketData
     errors(x) = vol_errors(to_params(x), model, pricing_method, mktData, cache)
     x0 = parametrization.from_params(FinancialMonteCarlo.get_parameters(model))
     options = !polish && opt_options === DEFAULT_OPTIONS ? FULL_OPTIONS : opt_options
-    result = optimize(loss_function, x0, opt_method, options; autodiff = autodiff)
+    result = optimize(loss_function, x0, first_stage(opt_method, autodiff), options; autodiff = autodiff)
     x = result.minimizer
     # the errors where the optimizer stopped, or nothing if they cannot be priced there (#38): then the polish is skipped,
     # as without it, and calibrate returns the Inf result in both cases; otherwise the polish starts from them

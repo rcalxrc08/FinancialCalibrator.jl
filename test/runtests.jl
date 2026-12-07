@@ -196,6 +196,14 @@ progress("Running the core testset")
             short = @test_logs (:warn, r"iteration limit") calibrate(bs, und, AnalyticMethod(), mkt, FC.Optim.NelderMead(), FC.Optim.Options(iterations = 2))
             @test !short.Converged && short.Iterations == 2
             @test short.OptimalParam ≈ res.OptimalParam rtol = 1e-8   # the polish still reaches the optimum
+            # the default first stage (#33, #52, D-012): LBFGS with MoreThuente when autodiff differentiates, Nelder–Mead
+            # with finite differences; an optimizer passed is used as is
+            @test FC.first_stage(FC.DEFAULT_OPTIMIZER, FC.ADTypes.AutoForwardDiff()) === FC.GRADIENT_FIRST_STAGE
+            @test FC.GRADIENT_FIRST_STAGE isa FC.Optim.LBFGS && FC.GRADIENT_FIRST_STAGE.linesearch! isa FC.Optim.LineSearches.MoreThuente
+            @test FC.first_stage(FC.DEFAULT_OPTIMIZER, FC.ADTypes.AutoFiniteDiff()) isa FC.Optim.NelderMead
+            @test FC.first_stage(FC.Optim.BFGS(), FC.ADTypes.AutoFiniteDiff()) isa FC.Optim.BFGS
+            fd = calibrate(bs, und, AnalyticMethod(), mkt; autodiff = FC.ADTypes.AutoFiniteDiff())
+            @test fd.OptimalParam ≈ res.OptimalParam rtol = 1e-8
             # a line search that needs many losses per iteration gets the hint about the pricing method
             rosenbrock(x) = (1 - x[1])^2 + 100 * (x[2] - x[1]^2)^2
             wrong = FC.Optim.optimize(rosenbrock, x -> [1.0, 1.0], [-1.2, 1.0], FC.Optim.LBFGS(), FC.Optim.Options(iterations = 3); inplace = false)
@@ -305,7 +313,7 @@ progress("Running the core testset")
             res = calibrate(model, und, method, mkt)
             g = ForwardDiff.gradient(p -> FC.loss(p, model, und, method, mkt), res.OptimalParam)
             @test norm(g) < 1e-9
-            # without it, NelderMead stops at its own tolerances
+            # without it, the first stage stops at its own tolerances
             @test calibrate(model, und, method, mkt; polish = false).OptimalValue >= res.OptimalValue
             # a start point that cannot be priced (a too coarse Lewis gives a negative price): the Inf result, with and
             # without the polish (#38; with it, calibrate used to throw the DomainError of the loss)
@@ -350,7 +358,7 @@ progress("Running the core testset")
             @test res.OptimalValue ≈ ref.OptimalValue rtol = 1e-6
             # a vertex of the first simplex that the grids of the start cannot price: the objective widens them, and
             # Nelder–Mead goes on (it stopped after 7 losses at the Inf vertex)
-            @test calibrate(HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), und, LewisMethod(1e-6), mkt).LossCalls > 100
+            @test calibrate(HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), und, LewisMethod(1e-6), mkt, FC.Optim.NelderMead()).LossCalls > 100
         end
 
         # The default parametrizations: the inverse of each other on valid parameters, and every variable a valid model

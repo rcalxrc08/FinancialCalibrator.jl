@@ -120,8 +120,9 @@ the characteristic exponent, the pricing method and the implied volatility.
 
 ## Levenberg–Marquardt
 
-[`calibrate`](@ref) minimises ``L`` in two stages. An Optim optimizer (`NelderMead()` by default; any other, with its
-options, as the fourth and fifth arguments) finds the basin; Levenberg–Marquardt then brings the solution to where the
+[`calibrate`](@ref) minimises ``L`` in two stages. An Optim optimizer (by default `LBFGS(linesearch = MoreThuente())`, with
+the gradients of `autodiff`, or `NelderMead()` when `autodiff` is finite differences; any other, with its options, as
+the fourth and fifth arguments) finds the basin; Levenberg–Marquardt then brings the solution to where the
 gradient of ``L`` vanishes, which an optimizer stopped by its own tolerances does not reach, and which the
 sensitivities below need. The default options stop the optimizer early (`g_tol = 1e-6`, against Optim's `1e-8`), since
 the polish converges from there in a few steps: on DAX the same optimum for every model tried, in half the time for

@@ -300,8 +300,11 @@ this benchmark (#41). For the full Jacobian, ForwardDiff or Zygote.
 Since FinancialFFT 0.10.4, which keeps the `Float32` prices free of subnormal numbers (FinancialFFT#96), `Float32` on
 the host is 2 to 4 times faster than `Float64` on the large surface (on 2026-12-01 it was 2 to 4 times slower), and
 faster than the device in either type on this laptop (NVIDIA MX150). On 99 quotes the two types cost about the same.
-`LBFGS()` is the exception: in `Float32` its line search takes 2.5 times the evaluations of the loss on Heston (77
-against 31, the same 29 iterations), so it is slower than in `Float64` (#52); `NelderMead()` is not affected.
+`LBFGS()` with its own HagerZhang line search is the exception: in `Float32` it takes 2.5 times the evaluations of the
+loss on Heston (77 against 31, the same 29 iterations), so it is slower than in `Float64` (#52). The default first stage
+uses the MoreThuente line search instead (31 evaluations in `Float32`). On the market quotes, `Float32` is fragile with
+any first stage: from 5 starts, Nelder–Mead misses Kou's optimum 5 times and Variance Gamma's once, LBFGS Kou once and
+Variance Gamma 3 times (#52); calibrate in `Float64` when the optimum matters more than the time.
 
 The gradient of the calibrated parameters on 1929 quotes went from 57 s to 1.9 s on the host (161 → 6.6 s in
 `Float32`, 0.71 s since FinancialFFT 0.10.4): the conditions linear in the quotes (#49) apply on the host only, and the device keeps the gradient at the

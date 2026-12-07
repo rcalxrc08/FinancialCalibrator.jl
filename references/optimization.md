@@ -3,7 +3,9 @@
 _Stage 04 reference._ (Layer 3 reference: stable facts, loaded only when a stage CONTEXT.md lists it.)
 
 `calibrate` builds the cache and calls `calibrate_cached`, which calls `optimal_variables_and_errors` (`OptimalValue` and
-`ModelVolatility` come from the polish's last residuals, no re-pricing; #22): Optim's `optimize` with the default
+`ModelVolatility` come from the polish's last residuals, no re-pricing; #22): Optim's `optimize`, with
+`first_stage(opt_method, autodiff)` (the default `DefaultOptimizer()` becomes `LBFGS(linesearch = MoreThuente())`, or
+`NelderMead()` with `AutoFiniteDiff()`; D-012, measured below), and the default
 options `DEFAULT_OPTIONS = Optim.Options(g_tol = 1e-6)`, which hand over to the polish (Optim's `1e-8` crawled: Kou
 2.7 s -> 1.4 s on DAX, same optimum for 7 models; `FULL_OPTIONS` with `polish = false`), and
 `autodiff` (an ADTypes backend, used by gradient optimizers), then with `polish = true` `levenberg_marquardt` on
@@ -47,6 +49,26 @@ Nelder–Mead (Kou: the same, and Nelder–Mead missed one start); LM from the s
 different point with every stage, and LBFGS once took 47975 losses. A Newton (exact Hessian) or Halley polish halves the
 steps of Gauss–Newton but is 1.9–3.6 times slower (a Hessian per step), and on Kou stops at a worse point. Numbers in
 the #32 and #33 comments; scripts were in the session scratchpad.
+
+## Measured: the default first stage (#33, #52), 2026-12-08
+
+Same harness as above, run again (FinancialCalibrator 0.4.7, FinancialFFT 0.10.4, FinancialMonteCarlo 0.10.4, Julia
+1.13.4; one process per model and float type; 5 starts, seed 33; timings of single runs after a warm-up). Median
+time, and starts ending above the best loss found for the model (relative gap > 1e-6 in Float64, > 2e-3 in Float32):
+
+| model | NM, Float64 | LBFGS HZ | LBFGS MT | NM, Float32 | LBFGS MT, Float32 |
+|:--|:--|:--|:--|:--|:--|
+| Black–Scholes | 0.017 s | 0.011 s | 0.009 s | 0.011 s | 0.107 s |
+| Merton | 0.144 s | 0.068 s | 0.071 s | 0.099 s | 0.083 s |
+| Kou | 1.06 s, 3/5 off (+10%) | 1.37 s | 1.38 s | 0.84 s, 5/5 off | 0.83 s, 1/5 off |
+| Variance Gamma | 2.04 s | 1.18 s | 1.01 s | 1.23 s, 1/5 off | 0.99 s, 3/5 off |
+| NIG | 0.88 s | 0.49 s | 0.49 s | 0.52 s | 0.38 s, 1/5 off |
+| Heston | 0.62 s | 0.21 s | 0.23 s | 0.26 s | 0.28 s |
+| mixture of 3 lognormals | 0.043 s, +2.7% | 0.017 s, up to 1216 losses | 0.018 s, at most 131 losses | 0.34 s, 5174 losses | 0.008 s |
+
+The mixture has a degenerate optimum (#27): every LBFGS start ends within 1.2e-5 of the best, Nelder–Mead 2.7% above.
+In Float32, `g_tol` scaled by `sqrt(eps(T)/eps(Float64))` (2.3e-2) misses Kou 4/5 and the mixture by 60%, and
+`g_tol = sqrt(eps(Float32))` behaves as 1e-6: neither is used. Script and log were in the session scratchpad.
 
 ## When the optimizer stops at its limit (#46)
 
