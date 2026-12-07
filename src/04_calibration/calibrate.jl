@@ -80,7 +80,13 @@ optimal_variables(args...; kwargs...) = first(optimal_variables_and_errors(args.
 # pricing of the surface, and the result of the optimizer. With the default options and no polish, Optim runs with its own tolerances (FULL_OPTIONS).
 function optimal_variables_and_errors(model, pricing_method, mktData::MarketData, cache, opt_method::Optim.AbstractOptimizer, opt_options::Optim.Options, parametrization::Parametrization; autodiff::ADTypes.AbstractADType = default_backend(), polish::Bool = true, polish_backend::ADTypes.AbstractADType = default_backend(), verbose::Bool = false)
     to_params = parametrization.to_params
-    loss_function(x::AbstractVector{<:Real}) = loss(to_params(x), model, pricing_method, mktData, cache)
+    # where the methods sized so far (a grid from a tolerance, #47) cannot price x, they are widened to x and the loss is
+    # evaluated again: an Inf vertex stops Nelder–Mead at once (Heston on DAX with LewisMethod(1e-6), 7 losses)
+    function loss_function(x::AbstractVector{<:Real})
+        value = loss(to_params(x), model, pricing_method, mktData, cache)
+        isinf(value) && resize_methods!(cache, model, to_params(primal_value.(x))) && return loss(to_params(x), model, pricing_method, mktData, cache)
+        return value
+    end
     errors(x) = vol_errors(to_params(x), model, pricing_method, mktData, cache)
     x0 = parametrization.from_params(FinancialMonteCarlo.get_parameters(model))
     options = !polish && opt_options === DEFAULT_OPTIONS ? FULL_OPTIONS : opt_options
@@ -90,6 +96,13 @@ function optimal_variables_and_errors(model, pricing_method, mktData::MarketData
     # as without it, and calibrate returns the Inf result in both cases; otherwise the polish starts from them
     e = numerical_or_nothing(errors, x)
     x, e = polish && e !== nothing ? levenberg_marquardt_and_errors(errors, x, e; backend = fixed_chunk_backend(polish_backend, model, x)) : (x, e)
+    # a method that chose its size from a tolerance at the start (#47) is checked at the optimum: where it no longer meets
+    # the tolerance it is chosen there again, and the errors computed, and polished, with the new size
+    if e !== nothing && resize_methods!(cache, model, to_params(x))
+        verbose && println("method sizes chosen again at the optimum")
+        e = numerical_or_nothing(errors, x)
+        x, e = polish && e !== nothing ? levenberg_marquardt_and_errors(errors, x, e; backend = fixed_chunk_backend(polish_backend, model, x)) : (x, e)
+    end
     if verbose
         println(result)
         println("loss after the polish: ", e === nothing ? Inf : sum(abs2, e) / 2)

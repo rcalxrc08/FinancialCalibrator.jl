@@ -69,10 +69,13 @@ Main.DocumentationFigures.settings_table()  # hide
   of 4e-5 for Variance Gamma with `CosMethod(1024)`, which the polish and [`calibrated_parameters`](@ref) would inherit.
 - **From a tolerance, no tuning.** `CosMethod(ε)` and `LewisMethod(ε)` (FinancialFFT 0.9, 0.10) choose the size of
   each maturity from a tolerance `ε` on the prices, in their units: on DAX (spot 10514) `ε = 1e-6` gives at most 4e-8 in
-  volatility at both points for every model, `ε = 1e-4` at most 4e-6 (the volatility error is about `ε` / vega). The
-  sizes are chosen again at every loss, which costs 2 to 7 ms on this surface, more than the whole loss of a fixed
-  `CosMethod(256)`: the fixed settings above stay the fast choice where they are known (FinancialCalibrator#47 would
-  choose the sizes once per calibration). The exception is Variance Gamma, whose characteristic function decays as a
+  volatility at both points for every model, `ε = 1e-4` at most 4e-6 (the volatility error is about `ε` / vega).
+  `LewisMethod(ε)` is sized once per maturity, when `calibrate` builds the cache of the loss, widened where the
+  optimizer goes beyond its grids and checked at the optimum (#47): its loss is then that of the fixed grids, 4 to 7
+  times faster than choosing them at every loss (Black–Scholes 0.27 ms, Kou 0.76 ms, Heston 1.7 ms at `ε = 1e-6`), and
+  a calibration 2 to 3 times faster. `CosMethod(ε)` still chooses its size at every loss, 2 to 7 ms on this surface,
+  more than the whole loss of a fixed `CosMethod(256)`: the fixed settings above stay the fast choice where they are
+  known. The exception is Variance Gamma, whose characteristic function decays as a
   power: at its optimum `CosMethod(1e-4)` errs by 9e-8, 40 times less than `LewisMethod(800, 16001)`, at about the same
   cost (15 ms per loss there, 4 ms at the start), with derivatives within 6e-7 of those of the reference;
   `CosMethod(1e-6)` takes 90 ms there and `LewisMethod(1e-6)` more than its `N_max` nodes.

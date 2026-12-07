@@ -7,7 +7,7 @@
 # derivative, as in the ChainRules rule.
 module FinancialCalibratorEnzymeExt
 
-using FinancialCalibrator: calibrated_variables, implicit_calibration, priceable
+using FinancialCalibrator: calibrated_variables, implicit_calibration, priceable, resize_methods!
 using EnzymeCore: Active, Annotation, BatchDuplicated, Const, Duplicated
 using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal, needs_shadow
 
@@ -46,5 +46,7 @@ end
 
 # the check of loss that the values of the parameters can be priced (#42): a Bool, run as is
 EnzymeRules.inactive(::typeof(priceable), args...) = true
+# the widening of the grids of the cache where the objective of the optimizer is Inf (#47): run as is
+EnzymeRules.inactive(::typeof(resize_methods!), args...) = true
 
 end # module

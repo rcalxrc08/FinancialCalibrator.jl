@@ -18,6 +18,9 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
 - The polish prepares its Jacobian once (`polish_backend` through DifferentiationInterface), so the solver is inferred:
   the Enzyme rules of stage 05 need it. A ForwardDiff backend without a chunk size gets the chunk from
   `FinancialMonteCarlo.parameter_count` (`fixed_chunk_backend`, #36), so the loop is inferred too.
+- Methods sized from a tolerance (#47, D-011): the objective of the optimizer widens the grids of the cache where the
+  loss is `Inf` (`resize_methods!`) and evaluates it again; after the polish they are checked at the optimum, and the
+  polish runs again if they were widened.
 
 ## Outputs
 

@@ -8,4 +8,5 @@ tuple of components, and `stateless_prices`, the same prices with the numbers of
 field-less `MixturePrice`, for the Mooncake rule on the device only, #41 group 3c), `analytic/black_scholes.jl` and `analytic/shifted_lognormal_mixture.jl` (`LogNormalMixture`, and
 `ShiftedProcess{<:Union{BlackScholesProcess, LogNormalMixture}}` through `mixture_volatilities`/`mixture_component_weights`),
 which define `analytic_price_type` and `analytic_kernel` for their model: a new closed form is those two methods; then
-`pricer.jl` (`calibration_method`).
+`pricer.jl` (`calibration_method`; `maturity_method`, `method_covers` and `method_union`, the per-maturity sizing of a
+method from a tolerance, implemented for `LewisMethod(ε)` by `ext/FinancialCalibratorFinancialFFTExt.jl`, #47, D-011).

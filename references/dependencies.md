@@ -19,5 +19,7 @@ rule for `implicit_variables` and one for `loss` (its `try`, #40): ImplicitDiffe
 AD support (CPU and GPU timings, failures) is the table in `docs/src/backends.md`: ForwardDiff, Zygote, Mooncake work
 (Mooncake also on the GPU); Mooncake as inner `x` fails on the GPU (dual numbers broadcast over a CuArray); Enzyme
 works in both modes on the host and in reverse mode on GPU quotes through `ext/FinancialCalibratorEnzymeExt.jl` (see
-Gotchas, #20, #21). Reactant is a weak dependency too (`ext/FinancialCalibratorReactantExt.jl`, D-008): no ReactantCore in `src/`. Removed as unused: DelimitedFiles (with the dead `web_retriever` and
-`WebFileInput`, #15), FFTW, Random, FinancialFFT.
+Gotchas, #20, #21). Reactant is a weak dependency too (`ext/FinancialCalibratorReactantExt.jl`, D-008): no ReactantCore in `src/`.
+FinancialFFT is a weak dependency (0.9, 0.10; `ext/FinancialCalibratorFinancialFFTExt.jl`, #47, D-011): it sizes
+`LewisMethod(ε)` once per maturity in the cache; the hard dependency was removed as unused earlier. Removed as unused:
+DelimitedFiles (with the dead `web_retriever` and `WebFileInput`, #15), FFTW, Random.

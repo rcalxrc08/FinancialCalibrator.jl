@@ -82,5 +82,5 @@ shift_from_variable(x) = -expm1(-x)
 shift_variable(α) = -log1p(-α)
 function default_parametrization(model::FinancialMonteCarlo.ShiftedProcess)
     inner = default_parametrization(model.model)
-    return Parametrization(x -> vcat(inner.to_params(@view(x[1:(end-1)])), shift_from_variable(x[end])),p -> vcat(inner.from_params(p[1:(end-1)]), shift_variable.(p[end:end])))
+    return Parametrization(x -> vcat(inner.to_params(@view(x[1:(end-1)])), shift_from_variable(x[end])), p -> vcat(inner.from_params(p[1:(end-1)]), shift_variable.(p[end:end])))
 end

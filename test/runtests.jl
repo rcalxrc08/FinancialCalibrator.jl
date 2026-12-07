@@ -320,6 +320,39 @@ progress("Running the core testset")
             @test res.OptimalValue ≈ FC.loss(res.OptimalParam, model, und, method, mkt)
         end
 
+        # LewisMethod(ε) (#47): the grid of each maturity chosen once, in the cache, at the start; the loss prices with
+        # fixed grids, the values of choosing them at every pricing, and calibrate checks them again at the optimum.
+        @testset "Method sizes from a tolerance" begin
+            progress("Method sizes from a tolerance")
+            method = LewisMethod(1e-8)
+            start = BlackScholesProcess(0.3)
+            cache = FC.loss_cache(start, und, method, mkt)
+            @test cache.methods isa Vector{<:LewisMethod{<:FinancialFFT.QuadratureGrid}}
+            @test length(cache.methods) == length(cache.active)
+            # a grid per maturity: the short maturities need the wider ones
+            @test first(cache.methods).grid.A > last(cache.methods).grid.A
+            # the values of choosing the grids at every pricing
+            p0 = FinancialMonteCarlo.get_parameters(start)
+            choosing = merge(cache, (methods = fill(method, length(cache.active)),))
+            @test vol_errors(p0, start, method, mkt, cache) == vol_errors(p0, start, method, mkt, choosing)
+            # the start parameters are covered by their own grids; at a lower volatility the characteristic function decays
+            # more slowly, and the grids are chosen again, wider
+            @test !FC.resize_methods!(deepcopy(cache), start, p0)
+            moved = deepcopy(cache)
+            @test FC.resize_methods!(moved, start, [0.15])
+            @test all(m.grid.A > c.grid.A for (m, c) in zip(moved.methods, cache.methods))
+            # widened: they cover the start too
+            @test all(FC.method_covers(m, c) for (m, c) in zip(moved.methods, cache.methods))
+            # calibrate chooses them again at its optimum: the optimum of the closed form
+            res = calibrate(start, und, method, mkt)
+            ref = calibrate(start, und, AnalyticMethod(), mkt)
+            @test res.OptimalParam ≈ ref.OptimalParam rtol = 1e-8
+            @test res.OptimalValue ≈ ref.OptimalValue rtol = 1e-6
+            # a vertex of the first simplex that the grids of the start cannot price: the objective widens them, and
+            # Nelder–Mead goes on (it stopped after 7 losses at the Inf vertex)
+            @test calibrate(HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), und, LewisMethod(1e-6), mkt).LossCalls > 100
+        end
+
         # The default parametrizations: the inverse of each other on valid parameters, and every variable a valid model
         # (the constraints between the parameters of VG, NIG and the mixtures included), so the loss is finite (#24).
         @testset "Default parametrizations" begin

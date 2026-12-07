@@ -25,6 +25,14 @@ the loss calls on Heston (#52).
 
 Reactant (D-008, 2026-11-29): the closed-form loss and its Enzyme gradient compile with Reactant (`test/reactant`, local, Linux CPU and CUDA); correct, slower than the host (`docs/src/backends.md`).
 
+#47 (2026-12-07, unreleased, D-011): `LewisMethod(ε)` sized once per maturity in `loss_cache` (`cache.methods`, the
+FinancialFFT extension, FinancialFFT now a weak dependency 0.9/0.10), widened by the objective of the optimizer where
+the loss is `Inf` and at the optimum (`resize_methods!`, `method_union`). On DAX the loss is 4-7x faster (Black–Scholes
+1.77 → 0.27 ms, Kou 4.2 → 0.76, Heston 6.7 → 1.7 at `ε = 1e-6`; Variance Gamma 1.2x at 1e-4, its 170000-node short
+maturity) and `calibrate` 2-3x (Kou 1.6 → 0.5 s, Heston 4.5 → 2.1 s; same loss calls, optimum within the tolerance;
+Kaimon session, not isolated). To do: rerun `docs/benchmarks.jl` (the settings table still has the loss times of
+choosing the grid at every loss); `CosMethod(ε)` still sizes itself at every loss.
+
 Profile (2026-12-07, host Float64, the bench scenarios, FinancialFFT 0.10.4, FinancialMonteCarlo 0.10.3): the package adds
 no hot spot of its own. The Heston (`CosMethod(1024)`, 2.9 ms) and variance gamma (`LewisMethod(100, 4001)`, 3.9 ms) losses
 spend 98% in the FinancialFFT pricer (the characteristic exponent broadcast); the SLNM loss (118 μs) spends about 60% in
@@ -60,8 +68,8 @@ the pricer, not this package; nothing new opened.
 - #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search). #51 closed as not planned (2026-12-03): the secant polish saves 30% of the Jacobians only on Heston, and stops early on Kou.
 - #25 a strike grid per maturity; #19 move `AnalyticMethod` out;
   #9 maturities in parallel. #10 closed (2026-11-27): the settings table of `docs/src/backends.md` has the tolerance forms too; ε = 1e-6 meets
-  4e-8 in volatility for every model, at 2-7 ms per loss spent choosing the sizes (#47 would choose them once); Variance
-  Gamma is best with `CosMethod(1e-4)`.
+  4e-8 in volatility for every model, at 2-7 ms per loss spent choosing the sizes (#47 chooses the Lewis ones once); Variance
+  Gamma is best with `CosMethod(1e-4)`. #47 done for `LewisMethod(ε)` (see Current focus).
 
 ## Working notes
 

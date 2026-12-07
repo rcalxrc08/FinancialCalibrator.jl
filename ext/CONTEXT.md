@@ -6,6 +6,7 @@
 |:--|:--|
 | `FinancialCalibratorCUDAExt.jl` | `calibration_method` for `CuArray` strikes: the method in `CudaMode` |
 | `FinancialCalibratorEnzymeExt.jl` | forward, augmented primal and reverse rules of `calibrated_variables`; `priceable` inactive (#42) |
+| `FinancialCalibratorFinancialFFTExt.jl` | `maturity_method` and `method_covers` for `LewisMethod(ε)`: the grid of each maturity chosen once in `loss_cache` and checked at the optimum (#47, D-011) |
 | `FinancialCalibratorForwardDiffExt.jl` | `primal_value` of a ForwardDiff dual number, for the check of `loss` that the values can be priced (#42) |
 | `FinancialCalibratorCUDAMooncakeExt.jl` | the Mooncake rule of `analytic_prices` on the device: differentiates `stateless_prices`, since Mooncake's CUDA broadcast refuses a callable with state (#41 group 3c) |
 | `FinancialCalibratorReactantExt.jl` | skips `check_prices` and `check_shift` on traced values (a traced `Bool` has no value to branch on, D-008) |

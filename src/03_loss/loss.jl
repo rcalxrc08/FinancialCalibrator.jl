@@ -29,7 +29,36 @@ function loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteC
     # the underlying of each maturity with its flat-equivalent dividend, as the rate: the pricers integrate a number, not
     # the dividend curve, at every evaluation (FinancialMonteCarlo#72)
     underlyings = [FinancialMonteCarlo.Underlying(S0, d) for d in dividends]
-    return (S0 = S0, underlyings = underlyings, quoted = quoted, strikes = quoted_strikes, smiles = smiles, is_call = is_call, zero_rates = [ZeroRate(r) for r in rates], dividends = dividends, method = calibration_method(method, strikes), active = active, flat = flat)
+    zero_rates = [ZeroRate(r) for r in rates]
+    # the method of each maturity that has quotes (in the order of active), its size chosen here if the method chooses it
+    # from a tolerance (maturity_method, #47). A vector that resize_methods! may update at the optimum: not built by
+    # mutation, so Zygote still traces this function.
+    method = calibration_method(method, strikes)
+    methods = [maturity_method(method, model, underlyings[i], zero_rates[i], smiles[i]) for i in active]
+    return (S0 = S0, underlyings = underlyings, quoted = quoted, strikes = quoted_strikes, smiles = smiles, is_call = is_call, zero_rates = zero_rates, dividends = dividends, method = method, methods = methods, active = active, flat = flat)
+end
+
+# The methods of the cache widened to meet their tolerance at the parameters `params` too, where those chosen so far do
+# not (method_covers, method_union): the parameters can move far from the start (Kou on DAX, FinancialFFT#101), and a
+# grid chosen at the start may not even price a vertex of the first simplex (Heston on DAX, LewisMethod(1e-6)). Returns
+# whether a method changed. Called by the objective of the optimizer where the loss is Inf and by the solver at the
+# optimum; never differentiated (a constant for every backend, as priceable).
+# Parameters outside the domain of the model (an Inf loss of the objective for that reason, a mixture whose weights
+# do not sum below 1) or where the size cannot be chosen (a DomainError of the tolerance): nothing changes there.
+function resize_methods!(cache, model, params)
+    changed = false
+    try
+        new_model = FinancialMonteCarlo.set_parameters!(model, params)
+        for (j, i) in enumerate(cache.active)
+            required = maturity_method(cache.method, new_model, cache.underlyings[i], cache.zero_rates[i], cache.smiles[i])
+            method_covers(cache.methods[j], required) && continue
+            cache.methods[j] = method_union(cache.methods[j], required)
+            changed = true
+        end
+    catch e
+        numerical_failure(e) || rethrow()
+    end
+    return changed
 end
 
 """
@@ -59,15 +88,20 @@ function maturity_errors(new_model, S0, cache, vols)
     # all the maturities are priced first, and the prices checked once: the check reads a reduction of the prices back to
     # the host, a synchronization of the GPU that one per maturity would repeat. Then one broadcast for the implied
     # volatilities of all the quotes
-    prices = reduce(vcat, [model_prices(new_model, cache, i) for i in cache.active])
+    prices = reduce(vcat, [active_prices(new_model, cache, j) for j in eachindex(cache.active)])
     check_prices(prices)
     flat = cache.flat
     # in bounds: the positions come from LinearIndices of the surface, whose size vol_errors has checked
     return blsimpv.(S0, flat.strikes, flat.rates, flat.maturities, prices, flat.dividends, flat.is_call) .- @inbounds(vols[flat.positions])
 end
 
-# The model prices of the quotes of maturity i that enter the loss.
-model_prices(new_model, cache, i::Integer) = vec(pricer(new_model, cache.underlyings[i], cache.zero_rates[i], cache.method, cache.smiles[i]))
+# The model prices of the quotes that enter the loss, of the j-th maturity that has quotes (cache.active[j]), with its
+# method; model_prices takes the index of the maturity.
+function active_prices(new_model, cache, j::Integer)
+    i = cache.active[j]
+    return vec(pricer(new_model, cache.underlyings[i], cache.zero_rates[i], cache.methods[j], cache.smiles[i]))
+end
+model_prices(new_model, cache, i::Integer) = active_prices(new_model, cache, findfirst(==(i), cache.active))
 
 # The checks on the differentiated path are validations (their branches are not traced, #39): named functions marked
 # @non_differentiable and called directly, not ChainRulesCore.@ignore_derivatives blocks, whose closures Zygote traces
@@ -81,6 +115,7 @@ function check_prices(prices)
 end
 ChainRulesCore.@non_differentiable check_surface_size(::Any, ::Any)
 ChainRulesCore.@non_differentiable check_prices(::Any)
+ChainRulesCore.@non_differentiable resize_methods!(::Any, ::Any, ::Any)
 
 implied_volatilities(S0, mktData::MarketData, cache, prices, i::Integer) = blsimpv.(S0, cache.strikes[i], mktData.ZeroRates[i], mktData.TimeToMaturity[i], prices, cache.dividends[i], cache.is_call[i])
 

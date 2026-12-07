@@ -6,7 +6,7 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
 
 | Load | Why |
 |:--|:--|
-| `loss.jl` | `loss_cache`, `vol_errors`, `maturity_errors`, `loss`, `numerical_failure`, `priceable` |
+| `loss.jl` | `loss_cache` (with `methods`, one per maturity with quotes), `resize_methods!`, `vol_errors`, `maturity_errors`, `active_prices`, `loss`, `numerical_failure`, `priceable` |
 | `parametrization.jl` | `Parametrization`, `default_parametrization` per model |
 | `backends.jl` | `default_backend()`: ForwardDiff when loaded, FiniteDiff otherwise |
 | `ext/FinancialCalibratorMooncakeExt.jl` | the Mooncake rule of `loss`, when changing `loss` or `loss_value` |
@@ -17,6 +17,9 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
 ## Process
 
 - `loss_cache` builds once what does not depend on the parameters, and must not mutate arrays (Zygote traces it).
+  The method of each maturity is `cache.methods[j]` for `cache.active[j]`: a method that sizes itself from a tolerance
+  is sized there once, and `resize_methods!` (called by the solver at the optimum, never differentiated) sizes it again
+  where it no longer meets its tolerance (D-011).
 - `vol_errors` is generic in the number type of the parameters and of `vols` (a keyword); it throws on invalid
   parameters; `loss` returns `Inf` only for a `DomainError`, every other exception propagates.
 - The `try` of `loss` stays out of what Zygote and Mooncake differentiate: `loss_value` is the loss without it, and the

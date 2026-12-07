@@ -23,7 +23,8 @@ vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = m
 - `MarketData{T}` holds maturities, zero rates, strikes and volatilities only. `Strikes` and `Volatility` can be GPU
   arrays (`Adapt.adapt(CuArray, mkt)`); `src/02_pricing/pricer.jl` has the `calibration_method(method, strikes)` hook (the method as
   given), which the CUDA extension (`ext/FinancialCalibratorCUDAExt.jl`) overrides for a `CuArray` with
-  `with_mode(method, CudaMode())`; `loss` and `calibrate` apply it. A method already in `CudaMode` moves host strikes to the
+  `with_mode(method, CudaMode())`; `loss` and `calibrate` apply it. A `LewisMethod(ε)` is sized once per maturity in the
+  cache of the loss (the FinancialFFT extension, #47, D-011). A method already in `CudaMode` moves host strikes to the
   device itself (`FinancialMonteCarlo.to_mode` in the pricers).
 - Floating point type is generic (`Float32` works): `MarketData`, `CalibratedData` are parametric and the signatures take
   `Real` / `AbstractVector{<:Real}`. Do not reintroduce `::Float64` annotations or Float64 literals in the pricing path.

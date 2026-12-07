@@ -119,6 +119,23 @@ the details stay in the reference each entry points to.
   `bench/results_2026-12-01.txt`. The device keeps the old conditions (#50).
 - **Status:** active
 
+## D-011 (2026-12-07, #47) A method sized from a tolerance is sized once per maturity in the cache
+
+- **Decision:** `loss_cache` keeps one method per maturity with quotes (`cache.methods`, from `maturity_method`): the
+  method as given, except `LewisMethod(ε)`, whose grid the FinancialFFT extension chooses there once, at the start
+  parameters (`quadrature_grid`), as `LewisMethod(A, N)`. After the optimizer and the polish, `resize_methods!` chooses
+  them again at the optimum where `method_covers` says the start grid is narrower or coarser than the one required
+  there, and the polish runs again with them.
+- **Why:** `LewisMethod(ε)` chose its grid at every pricing, about one and a half prices per maturity per loss (#47):
+  with fixed grids the loss is 4-7x faster on DAX (Black–Scholes, Kou, Heston; Variance Gamma 1.2x, dominated by its
+  170000-node short maturity), with the same values at the start.
+- **Consequences:** the grids are constants for every AD backend, as a fixed `LewisMethod(A, N)`. The cache is no
+  longer immutable after it is built: `resize_methods!` runs in `optimal_variables_and_errors`, so in the solver of
+  `calibrated_parameters` too, before the conditions and the byproduct of D-010 are evaluated on the same cache (never
+  inside differentiated code). `CosMethod(ε)` still sizes itself at every loss: its fixed form cannot carry the
+  truncation range a small tolerance chooses.
+- **Status:** active
+
 ## Search visibility (2026-12-02)
 
 The docs set `canonical` to https://rcalxrc08.github.io/FinancialCalibrator.jl/, so the versioned and unversioned copies of a page count as one for search

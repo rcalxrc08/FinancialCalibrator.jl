@@ -6,7 +6,7 @@ A model and a method price the smiles of one maturity.
 
 | Load | Why |
 |:--|:--|
-| `pricer.jl` | `calibration_method(method, strikes)`: the method as given; the CUDA extension switches it to `CudaMode` for `CuArray` strikes |
+| `pricer.jl` | `calibration_method(method, strikes)`: the method as given; the CUDA extension switches it to `CudaMode` for `CuArray` strikes. `maturity_method`/`method_covers`: the method of one maturity, its size fixed once when it comes from a tolerance (the FinancialFFT extension, #47, D-011) |
 | `analytic/analytic_method.jl` | `AnalyticMethod`, the generic closed-form `pricer`, `LognormalMixtureKernel`, `stateless_prices` (Mooncake on the device) |
 | `analytic/black_scholes.jl`, `analytic/shifted_lognormal_mixture.jl` | `analytic_price_type` and `analytic_kernel` per model |
 | `references/pricing.md` | what each file defines |

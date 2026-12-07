@@ -19,6 +19,13 @@ implied vol is ill-conditioned) with Black–Scholes vega at the quoted vol `>= 
 out; the one at T = 0.17, moneyness 1.75 is priced ~1e-10 by Cos and made the loss jitter at 1e-6, so no optimizer reached
 a stationary point). `ModelVolatility` of `CalibratedData` is `NaN` at the quotes left out.
 
+`cache.methods` holds the method of each maturity with quotes (`cache.methods[j]` prices `cache.active[j]`,
+`active_prices`): `maturity_method(method, model, und, zero_rate, smile)`, the method as given except for a method that
+sizes itself from a tolerance at every pricing, which is sized once here at the start parameters (`LewisMethod(ε)`
+through the FinancialFFT extension: `quadrature_grid`, then `LewisMethod(A, N)`; #47, D-011). After the optimizer and the
+polish, `resize_methods!` sizes them again at the optimum where `method_covers` says the start sizes no longer meet the
+tolerance (a Lewis grid narrower or coarser than the one required there), and the polish runs again with them.
+
 `vol_errors` returns model minus quoted vols of those quotes, maturity by maturity, generic in the number type of the
 parameters and of `vols` (a keyword, so the quotes can be dual numbers while `MarketData` stays `AbstractFloat`). It throws
 on invalid parameters and a `DomainError` on a non-positive price. `loss` is half its sum of squares (smooth also at an

@@ -19,6 +19,8 @@ using Mooncake: Mooncake, CoDual, NoRData, primal, tangent, zero_rdata, zero_fco
 # selection), so it has no derivative either; the loss and vol_errors build it when it is not passed. On the device it
 # copies the vega mask to the host, whose CUDA copy has a try/finally that Mooncake rejects (#41).
 @zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.loss_cache), Vararg}
+# the widening of the grids of the cache where the objective of the optimizer is Inf (#47): no derivative
+@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.resize_methods!), Vararg}
 
 struct NoModesConfig <: RuleConfig{Union{NoForwardsMode, NoReverseMode}} end
 

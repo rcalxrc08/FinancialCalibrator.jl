@@ -86,3 +86,12 @@ point; JET `report_opt` on the polish; before and after in interleaved processes
 | after (`AutoForwardDiff{6}`) | 40 (0) | 14.3-15.0 ms | 10462 |
 
 Same end point and loss. The 40 reports left are in Base (`show` and string handling of the error and `@debug` paths).
+
+## Methods sized from a tolerance (#47, D-011)
+
+`LewisMethod(ε)` is sized once per maturity in the cache, at the start. Where the optimizer reaches parameters that those
+grids cannot price (a negative price, `Inf` loss), the objective widens them to cover those parameters too
+(`resize_methods!`, `method_union`: the wider range at the finer spacing, so the grids only grow) and evaluates the
+loss again: without it an `Inf` vertex of the first simplex stopped Nelder–Mead after 7 losses (Heston on DAX,
+`LewisMethod(1e-6)`). After the polish the grids are checked at the optimum, and the polish runs again where they were
+widened.
