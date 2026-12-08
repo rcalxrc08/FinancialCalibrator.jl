@@ -6,7 +6,7 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
 
 | Load | Why |
 |:--|:--|
-| `loss.jl` | `loss_cache` (with `methods`, one per maturity with quotes), `resize_methods!`, `vol_errors`, `maturity_errors`, `active_prices`, `loss`, `numerical_failure`, `priceable` |
+| `loss.jl` | `loss_cache` (with `methods`, one per maturity with quotes), `resize_methods!`, `vol_errors`, `maturity_errors`, `active_prices`, `loss`, `half_squared_errors` (the closed form on the host: one scalar loop, `analytic_half_squares`, #44, D-014), `numerical_failure`, `priceable` |
 | `parametrization.jl` | `Parametrization`, `default_parametrization` per model |
 | `backends.jl` | `default_backend()`: ForwardDiff when loaded, FiniteDiff otherwise |
 | `ext/FinancialCalibratorMooncakeExt.jl` | the Mooncake rule of `loss`, when changing `loss` or `loss_value` |

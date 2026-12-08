@@ -162,3 +162,29 @@ the details stay in the reference each entry points to.
 The docs set `canonical` to https://rcalxrc08.github.io/FinancialCalibrator.jl/, so the versioned and unversioned copies of a page count as one for search
 engines, and `CITATION.cff` gives GitHub and Zenodo the citation metadata; the GitHub description, homepage and topics
 were set at the same time.
+
+## D-013 (2026-12-08, #19) The closed forms are a package of their own: FinancialClosedForms.jl
+
+- **Decision:** `AnalyticMethod`, its generic `pricer`, the kernels and models, `FinancialCalibratorCUDAMooncakeExt` (the
+  Mooncake rule on the device) and `check_shift` of the Reactant extension move to FinancialClosedForms.jl (LocalRegistry,
+  rcalxrc08/FinancialClosedForms.jl, #19 is its #1). FinancialCalibrator depends on it and re-exports `AnalyticMethod`.
+- **Why:** the closed forms are a method of FinancialMonteCarlo's `pricer` interface, not specific to calibration, and
+  the numerical packages need them as references.
+- **Consequences:** a new closed form is a PR there; the kernel's own tests (Zygote pullback, gradients) moved with it,
+  the calibration tests with `AnalyticMethod` stay here. Black and Scholes calls `blsprice` there (its D-003).
+- **Status:** active
+
+## D-014 (2026-12-08, #44) The closed-form loss on the host is one scalar loop over the quotes
+
+- **Decision:** `loss_value` and the conditions of `calibrated_parameters` go through `half_squared_errors`: for
+  `AnalyticMethod` in `SerialMode` it is one loop over the quotes (`analytic_half_squares`), with the kernel of each
+  maturity built once (`FinancialClosedForms.strike_pricer`, the prices of `pricer` bit for bit), then per quote the
+  price, `blsimpv` and the squared error accumulated by `muladd`. Any other method, the device and traced numbers
+  (`scalar_loop`, false in the Reactant extension) keep `sum(abs2, vol_errors(...)) / 2`. `vol_errors` is unchanged.
+- **Why:** no array allocated (35 → 7 allocations per loss); measured on SLNM/DAX (99 quotes) one process per backend:
+  value 64.0 → 61.5 μs, ForwardDiff 93.9 → 90.6, Enzyme forward 109.5 → 105.1, Enzyme reverse 134.2 → 128.7,
+  Mooncake 125.2 → 105.9 μs. `blsimpv` is 2/3 of the value, so the loop saves the plumbing only.
+- **Consequences:** Zygote differentiates the loop at about twice the cost (1.73 → 3.61 ms): #54. The sum is sequential,
+  so the loss differs from the broadcast form in the last bits.
+- **Status:** active
+

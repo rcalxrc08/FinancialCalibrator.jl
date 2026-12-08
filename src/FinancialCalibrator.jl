@@ -10,6 +10,8 @@ import DifferentiationInterface as DI
 using ImplicitDifferentiation: ImplicitFunction, MatrixRepresentation, DirectLinearSolver
 import FinancialMonteCarlo: pricer
 using FinancialMonteCarlo: BlackScholesProcess, LogNormalMixture, ShiftedProcess
+# the closed forms (AnalyticMethod) are a package of their own since 0.5 (#19, D-013), re-exported here
+using FinancialClosedForms: FinancialClosedForms, AnalyticMethod
 
 # Directory containing the bundled example market data.
 const DATA_DIR = normpath(joinpath(@__DIR__, "..", "data", "json"))
@@ -20,10 +22,8 @@ include("01_market_data/structs.jl")
 include("01_market_data/retriever_calibration.jl")
 include("01_market_data/cboe.jl")
 include("01_market_data/adapter_calibration.jl")
-# 02: a model and a method price the smiles (closed forms here, any FinancialMonteCarlo method otherwise)
-include("02_pricing/analytic/analytic_method.jl")
-include("02_pricing/analytic/black_scholes.jl")
-include("02_pricing/analytic/shifted_lognormal_mixture.jl")
+# 02: a model and a method price the smiles (any method of FinancialMonteCarlo's pricer interface: the closed forms of
+# FinancialClosedForms, FinancialFFT, Monte Carlo)
 include("02_pricing/pricer.jl")
 # 03: the volatility errors, their loss, the variables of the search, the default AD backend
 include("03_loss/loss.jl")

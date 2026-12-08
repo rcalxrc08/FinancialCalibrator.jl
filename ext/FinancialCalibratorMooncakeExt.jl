@@ -3,6 +3,9 @@
 # calls rules without one, and converts tangents well only for simple types (the implicit function is a struct of
 # closures). calibrated_parameters always passes its backends, so the config is never used: a config without modes
 # reaches the rrule, and the rule below moves the tangents of the quotes between Mooncake and ChainRules.
+# Upstream: ImplicitDifferentiation#239 (open, 2026-12-08) adds Mooncake frule!!/rrule!! for an ImplicitFunction called
+# on an Array; when released, the host could drop this rule and gain Mooncake forward mode for calibrated_parameters.
+# Keep the rule for the device: #239 rejects inputs that are not an Array (a CuMatrix of quotes).
 module FinancialCalibratorMooncakeExt
 
 using FinancialCalibrator

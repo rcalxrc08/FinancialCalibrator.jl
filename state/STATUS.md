@@ -5,9 +5,21 @@ an agent reads first._ Updated: 2026-12-08
 
 ## Current focus
 
-Docs (2026-12-08, branch `docs-symbolics`, for review): `closed_form.md` checks Dupire's formula at build time: the
-mixture closed form traced with Symbolics and differentiated exactly gives FinancialMonteCarlo's local variance
-(`docs/formulas.jl`, relative differences ~1e-15).
+#44 (2026-12-08, branch `closed-forms-package`, D-014): the closed-form loss on the host is one scalar loop over the
+quotes (4% faster for the value, ForwardDiff and Enzyme, 15% for Mooncake); Zygote 2x slower on it, #54. Needs
+FinancialClosedForms 0.1.1 (`strike_pricer`).
+
+Upstream to recheck: ImplicitDifferentiation#239 (open) adds native Mooncake rules (forward and reverse) for an
+`ImplicitFunction` on an `Array`; when released, drop the host rule of `implicit_variables` in the Mooncake extension
+(keep it for the device) and test Mooncake forward mode for `calibrated_parameters`.
+
+Branch `closed-forms-package` (2026-12-08, #19, D-013): the closed forms moved to FinancialClosedForms.jl
+(LocalRegistry, 0.1.0 registered 2026-12-08); `AnalyticMethod` re-exported, the CUDA+Mooncake extension and `check_shift`
+gone with them. For 0.5.0, with the default first stage (D-012).
+
+Docs (2026-12-08, merged): `closed_form.md` checks Dupire's formula at build time: the mixture closed form traced with
+Symbolics and differentiated exactly gives FinancialMonteCarlo's local variance (`docs/formulas.jl`, relative
+differences ~1e-15).
 
 0.3.0 released 2026-11-25 (LocalRegistry): FinancialMonteCarlo 0.10 and FinancialFFT 0.8, the `Underlying` is an
 argument next to the model (FinancialMonteCarlo#72, D-007). #42 closed. `test/financialfft_example.jl` follows the
@@ -70,11 +82,11 @@ the pricer, not this package; nothing new opened.
 
 ## Technical debt and enhancements
 
-- #44 SLNM loss allocations: parametrization done; next a scalar-loop loss for `AnalyticMethod` on the host (EnzymeR 147 → 110 μs, Mooncake 481 → 120 μs measured).
+- #44 SLNM loss allocations: parametrization done (4fd3176), scalar-loop loss done (D-014); #54 Zygote on the loop.
 - #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
 - #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.
 - #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search). Measured 2026-12-07 (comment 7495660440): `MoreThuente` 77 → 31 calls (535 → 253 ms, and 317 → 243 ms in Float64), a `g_tol` scaled by `sqrt(eps(T))` 156 ms; both change defaults, decide with #33. #51 closed as not planned (2026-12-03): the secant polish saves 30% of the Jacobians only on Heston, and stops early on Kou.
-- #25 a strike grid per maturity; #19 move `AnalyticMethod` out;
+- #25 a strike grid per maturity; #19 moved to FinancialClosedForms.jl as its #1 (2026-12-08);
   #9 maturities in parallel. #10 closed (2026-11-27): the settings table of `docs/src/backends.md` has the tolerance forms too; ε = 1e-6 meets
   4e-8 in volatility for every model, at 2-7 ms per loss spent choosing the sizes (#47 chooses the Lewis ones once); Variance
   Gamma is best with `CosMethod(1e-4)`. #47 done for `LewisMethod(ε)` (see Current focus).

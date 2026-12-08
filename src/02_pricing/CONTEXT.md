@@ -7,18 +7,13 @@ A model and a method price the smiles of one maturity.
 | Load | Why |
 |:--|:--|
 | `pricer.jl` | `calibration_method(method, strikes)`: the method as given; the CUDA extension switches it to `CudaMode` for `CuArray` strikes. `maturity_method`/`method_covers`: the method of one maturity, its size fixed once when it comes from a tolerance (the FinancialFFT extension, #47, D-011) |
-| `analytic/analytic_method.jl` | `AnalyticMethod`, the generic closed-form `pricer`, `LognormalMixtureKernel`, `stateless_prices` (Mooncake on the device) |
-| `analytic/black_scholes.jl`, `analytic/shifted_lognormal_mixture.jl` | `analytic_price_type` and `analytic_kernel` per model |
 | `references/pricing.md` | what each file defines |
-| `references/autodiff.md` | the kernel must stay inferred under Zygote (no branches, no `oftype`, `@generated` sums) |
+| FinancialClosedForms.jl | `AnalyticMethod` and the closed forms (a package of their own since 0.5, #19, D-013): a new closed form goes there |
 
 ## Process
 
-- There are no calibrator structs: a model/method pair is a `pricer` method. A new closed form is two methods,
-  `analytic_price_type` and `analytic_kernel`, for its model.
-- Closed forms come from FinancialToolbox (`blsprice`, `blkprice`), never written by hand.
-- Generic in the number type; the kernel is an isbits callable, so a GPU broadcast takes it. A new field of
-  `LognormalMixtureKernel` also goes into `MixturePrice`/`stateless_prices`, which Mooncake differentiates on the device.
+- There are no calibrator structs: a model/method pair is a `pricer` method of FinancialMonteCarlo's interface, from
+  FinancialClosedForms (`AnalyticMethod`, re-exported), FinancialFFT, FinancialMonteCarlo or VibratoMonteCarlo.
 
 ## Outputs
 

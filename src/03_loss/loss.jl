@@ -113,6 +113,8 @@ function check_prices(prices)
     lowest = minimum(prices)
     return lowest > 0 ? nothing : throw_domain_error(lowest, "a model price is not positive")
 end
+check_price(price) = price > 0 ? nothing : throw_domain_error(price, "a model price is not positive")
+ChainRulesCore.@non_differentiable check_price(::Any)
 ChainRulesCore.@non_differentiable check_surface_size(::Any, ::Any)
 ChainRulesCore.@non_differentiable check_prices(::Any)
 ChainRulesCore.@non_differentiable resize_methods!(::Any, ::Any, ::Any)
@@ -164,7 +166,47 @@ function loss(::Type{R}, params, model, method, mktData, cache) where {R}
 end
 
 # The loss without the try, which is what the reverse rules differentiate.
-loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(sum(abs2, vol_errors(params, model, method, mktData, cache)) / 2)
+loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_squared_errors(cache.method, params, model, method, mktData, cache, mktData.Volatility))
+
+# Half the sum of the squared volatility errors: the errors of vol_errors, then their squares. The closed form on the
+# host has a loop of its own (below).
+half_squared_errors(::Any, params, model, method, mktData, cache, vols) = sum(abs2, vol_errors(params, model, method, mktData, cache; vols = vols)) / 2
+
+# The closed form on the host, one quote at a time (#44): the kernel of each maturity once (strike_pricer of
+# FinancialClosedForms, the prices of `pricer` bit for bit), then its price, its implied volatility and the square of its
+# error, accumulated by muladd. No array is allocated: the value, ForwardDiff and Enzyme are about 4% faster than prices
+# per maturity, a vcat and one broadcast of blsimpv, Mooncake 15%; Zygote is about 2x slower on the scalar loop (#54).
+# On the device (CudaMode) and for traced numbers (the Reactant extension) the broadcast stays.
+function half_squared_errors(m::FinancialClosedForms.AnalyticMethod{FinancialMonteCarlo.SerialMode}, params, model, method, mktData, cache, vols)
+    scalar_loop(params, vols) || return half_squared_errors(nothing, params, model, method, mktData, cache, vols)
+    new_model = FinancialMonteCarlo.set_parameters!(model, params)
+    check_surface_size(vols, mktData)
+    return analytic_half_squares(new_model, cache, vols)
+end
+# Whether the arrays can be read one number at a time: not when Reactant traces them (its extension), where the loop would
+# be unrolled over the quotes and the check of each price would branch on a traced number.
+scalar_loop(params, vols) = true
+function analytic_half_squares(new_model, cache, vols)
+    flat, S0 = cache.flat, cache.S0
+    K_type = eltype(flat.strikes)
+    total = zero(promote_type(FinancialMonteCarlo.price_type(new_model), K_type, eltype(vols)))
+    k = 0
+    for i in cache.active
+        T = cache.smiles[i].T
+        price_of = FinancialClosedForms.strike_pricer(new_model, cache.underlyings[i], cache.zero_rates[i], T, K_type)
+        for _ in eachindex(cache.strikes[i])
+            k += 1
+            # in bounds: k runs over the flat quotes, maturity by maturity in the order of cache.active, and the positions
+            # come from LinearIndices of the surface, whose size is checked
+            @inbounds K, isCall, r, d, position = flat.strikes[k], flat.is_call[k], flat.rates[k], flat.dividends[k], flat.positions[k]
+            price = price_of(K, isCall)
+            check_price(price)
+            error = blsimpv(S0, K, r, T, price, d, isCall) - @inbounds(vols[position])
+            total = muladd(error, error, total)
+        end
+    end
+    return total / 2
+end
 
 # The same decision for the reverse rules, which run their own try (not differentiated, so in the catch, where rethrow()
 # keeps the backtrace).
