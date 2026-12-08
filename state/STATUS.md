@@ -5,6 +5,14 @@ an agent reads first._ Updated: 2026-12-08
 
 ## Current focus
 
+#44 (2026-12-08, branch `closed-forms-package`, D-014): the closed-form loss on the host is one scalar loop over the
+quotes (4% faster for the value, ForwardDiff and Enzyme, 15% for Mooncake); Zygote 2x slower on it, #54. Needs
+FinancialClosedForms 0.1.1 (`strike_pricer`).
+
+Upstream to recheck: ImplicitDifferentiation#239 (open) adds native Mooncake rules (forward and reverse) for an
+`ImplicitFunction` on an `Array`; when released, drop the host rule of `implicit_variables` in the Mooncake extension
+(keep it for the device) and test Mooncake forward mode for `calibrated_parameters`.
+
 Branch `closed-forms-package` (2026-12-08, #19, D-013): the closed forms moved to FinancialClosedForms.jl
 (LocalRegistry, 0.1.0 registered 2026-12-08); `AnalyticMethod` re-exported, the CUDA+Mooncake extension and `check_shift`
 gone with them. For 0.5.0, with the default first stage (D-012).
@@ -74,7 +82,7 @@ the pricer, not this package; nothing new opened.
 
 ## Technical debt and enhancements
 
-- #44 SLNM loss allocations: parametrization done; next a scalar-loop loss for `AnalyticMethod` on the host (EnzymeR 147 → 110 μs, Mooncake 481 → 120 μs measured).
+- #44 SLNM loss allocations: parametrization done (4fd3176), scalar-loop loss done (D-014); #54 Zygote on the loop.
 - #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
 - #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.
 - #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search). Measured 2026-12-07 (comment 7495660440): `MoreThuente` 77 → 31 calls (535 → 253 ms, and 317 → 243 ms in Float64), a `g_tol` scaled by `sqrt(eps(T))` 156 ms; both change defaults, decide with #33. #51 closed as not planned (2026-12-03): the secant polish saves 30% of the Jacobians only on Heston, and stops early on Kou.

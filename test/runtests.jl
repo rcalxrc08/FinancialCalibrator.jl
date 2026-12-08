@@ -281,7 +281,8 @@ progress("Running the core testset")
             @test_throws MethodError FC.loss([0.2], model, und, NoPricer(), mkt)
             # where only the derivatives fail, the values are priced: the exception propagates instead of a zero
             # gradient (#42); where the values cannot be priced, still Inf and a zero gradient
-            @test FC.loss([0.2], model, und, DerivativeFails(), mkt) == FC.loss([0.2], model, und, AnalyticMethod(), mkt)
+            # (the same prices; the closed form sums its squares in its own loop, #44)
+            @test FC.loss([0.2], model, und, DerivativeFails(), mkt) ≈ FC.loss([0.2], model, und, AnalyticMethod(), mkt) rtol = 1e-13
             @test_throws DomainError ForwardDiff.gradient(x -> FC.loss(x, model, und, DerivativeFails(), mkt), [0.2])
             @test ForwardDiff.gradient(x -> FC.loss(x, model, und, DerivativeFails(), mkt), [-0.2]) == [0.0]
             @test FC.primal_value(ForwardDiff.Dual(ForwardDiff.Dual(0.2, 1.0), 1.0)) === 0.2

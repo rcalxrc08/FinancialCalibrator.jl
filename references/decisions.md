@@ -174,3 +174,17 @@ were set at the same time.
   the calibration tests with `AnalyticMethod` stay here. Black and Scholes calls `blsprice` there (its D-003).
 - **Status:** active
 
+## D-014 (2026-12-08, #44) The closed-form loss on the host is one scalar loop over the quotes
+
+- **Decision:** `loss_value` and the conditions of `calibrated_parameters` go through `half_squared_errors`: for
+  `AnalyticMethod` in `SerialMode` it is one loop over the quotes (`analytic_half_squares`), with the kernel of each
+  maturity built once (`FinancialClosedForms.strike_pricer`, the prices of `pricer` bit for bit), then per quote the
+  price, `blsimpv` and the squared error accumulated by `muladd`. Any other method, the device and traced numbers
+  (`scalar_loop`, false in the Reactant extension) keep `sum(abs2, vol_errors(...)) / 2`. `vol_errors` is unchanged.
+- **Why:** no array allocated (35 → 7 allocations per loss); measured on SLNM/DAX (99 quotes) one process per backend:
+  value 64.0 → 61.5 μs, ForwardDiff 93.9 → 90.6, Enzyme forward 109.5 → 105.1, Enzyme reverse 134.2 → 128.7,
+  Mooncake 125.2 → 105.9 μs. `blsimpv` is 2/3 of the value, so the loop saves the plumbing only.
+- **Consequences:** Zygote differentiates the loop at about twice the cost (1.73 → 3.61 ms): #54. The sum is sequential,
+  so the loss differs from the broadcast form in the last bits.
+- **Status:** active
+

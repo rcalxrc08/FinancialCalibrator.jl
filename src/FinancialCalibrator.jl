@@ -11,7 +11,7 @@ using ImplicitDifferentiation: ImplicitFunction, MatrixRepresentation, DirectLin
 import FinancialMonteCarlo: pricer
 using FinancialMonteCarlo: BlackScholesProcess, LogNormalMixture, ShiftedProcess
 # the closed forms (AnalyticMethod) are a package of their own since 0.5 (#19, D-013), re-exported here
-using FinancialClosedForms: AnalyticMethod
+using FinancialClosedForms: FinancialClosedForms, AnalyticMethod
 
 # Directory containing the bundled example market data.
 const DATA_DIR = normpath(joinpath(@__DIR__, "..", "data", "json"))
