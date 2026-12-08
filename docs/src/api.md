@@ -61,7 +61,11 @@ cboe_snapshot
 
 ## Pricing
 
+The closed forms come from [FinancialClosedForms.jl](https://github.com/rcalxrc08/FinancialClosedForms.jl), which
+FinancialCalibrator re-exports `AnalyticMethod` from.
+
 ```@docs
+FinancialClosedForms
 AnalyticMethod
 ```
 

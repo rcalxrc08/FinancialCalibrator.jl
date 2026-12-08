@@ -1,4 +1,4 @@
-using Documenter, FinancialCalibrator, FinancialMonteCarlo
+using Documenter, FinancialCalibrator, FinancialMonteCarlo, FinancialClosedForms
 # Documenter takes the logo and the favicon from the assets: etc/ holds the only copies, and git keeps no empty folder.
 assets = mkpath(joinpath(@__DIR__, "src", "assets"))
 for asset in ("logo.png", "favicon.ico")
@@ -13,4 +13,4 @@ end
 module DocumentationFormulas
 include(joinpath(@__DIR__, "formulas.jl"))
 end
-makedocs(format = Documenter.HTML(prettyurls = get(ENV, "CI", nothing) == "true", canonical = "https://rcalxrc08.github.io/FinancialCalibrator.jl/", assets = ["assets/favicon.ico", "assets/figures.css", "assets/style.css", "assets/site.css", "assets/home.css", "assets/dark.js"], edit_link = "master", size_threshold = 400 * 1024), repo = Remotes.GitHub("rcalxrc08", "FinancialCalibrator.jl"), sitename = "FinancialCalibrator.jl", modules = [FinancialCalibrator], checkdocs = :exports, pages = ["Home" => "index.md", "Guides" => ["Calibration" => "calibration.md", "Methods, backends and arrays" => "backends.md", "Closed forms" => "closed_form.md", "Sensitivities of exotics" => "exotics.md"], "Reference" => ["API" => "api.md", "References" => "references.md"]])
+makedocs(format = Documenter.HTML(prettyurls = get(ENV, "CI", nothing) == "true", canonical = "https://rcalxrc08.github.io/FinancialCalibrator.jl/", assets = ["assets/favicon.ico", "assets/figures.css", "assets/style.css", "assets/site.css", "assets/home.css", "assets/dark.js"], edit_link = "master", size_threshold = 400 * 1024), repo = Remotes.GitHub("rcalxrc08", "FinancialCalibrator.jl"), sitename = "FinancialCalibrator.jl", modules = [FinancialCalibrator, FinancialClosedForms], checkdocs = :exports, pages = ["Home" => "index.md", "Guides" => ["Calibration" => "calibration.md", "Methods, backends and arrays" => "backends.md", "Closed forms" => "closed_form.md", "Sensitivities of exotics" => "exotics.md"], "Reference" => ["API" => "api.md", "References" => "references.md"]])
