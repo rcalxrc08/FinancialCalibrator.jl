@@ -27,9 +27,6 @@ ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 Reactant = "3c362404-f566-11ee-1572-e11a4b42c853"
 
-[sources]
-FinancialClosedForms = {path = "../FinancialClosedForms"}
-
 [extensions]
 FinancialCalibratorCUDAExt = "CUDA"
 FinancialCalibratorEnzymeExt = "EnzymeCore"
