@@ -29,3 +29,6 @@ with `actions/deploy-pages` (the Pages source of the repository must be "GitHub 
 removed. The logo and favicon are drawn by `etc/logo.jl` (Luxor, run in a temporary environment): a bird whose wings are a
 Heston vol surface, a smile fitted to quotes, loss level sets with the Levenberg–Marquardt path; `docs/make.jl` copies them
 into the assets.
+- Derived formulas are generated with Symbolics at build time (`docs/formulas.jl`, a module `DocumentationFormulas` of
+  its own in `make.jl`, called by `@eval` blocks), from the package's own functions, and each is checked numerically
+  against the package before it is shown (as in VibratoMonteCarlo.jl): no derived formula is typed by hand.

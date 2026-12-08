@@ -5,6 +5,10 @@ an agent reads first._ Updated: 2026-12-08
 
 ## Current focus
 
+Docs (2026-12-08, branch `docs-symbolics`, for review): `closed_form.md` checks Dupire's formula at build time: the
+mixture closed form traced with Symbolics and differentiated exactly gives FinancialMonteCarlo's local variance
+(`docs/formulas.jl`, relative differences ~1e-15).
+
 0.3.0 released 2026-11-25 (LocalRegistry): FinancialMonteCarlo 0.10 and FinancialFFT 0.8, the `Underlying` is an
 argument next to the model (FinancialMonteCarlo#72, D-007). #42 closed. `test/financialfft_example.jl` follows the
 FinancialFFT calibration page again at `rtol = 1e-8` (FinancialFFT#102, 2026-11-26). 0.4.3 (2026-11-27): #33, the polish stops where its Jacobian leaves the domain

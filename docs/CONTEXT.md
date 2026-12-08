@@ -5,6 +5,7 @@
 | Load | Why |
 |:--|:--|
 | `make.jl`, `figures.jl`, `home.jl`, `pages.jl` | build, figures at build time, home page, page figures |
+| `formulas.jl` | the Dupire check of `closed_form.md`: the mixture closed form traced with Symbolics, differentiated exactly and compared with FinancialMonteCarlo's `lnm_local_variance` (asserted at build time) |
 | `src/*.md` | the pages; `backends.md` holds the AD table |
 | `references/docs_design.md` | the design system shared with the other packages |
 

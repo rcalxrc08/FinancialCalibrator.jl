@@ -40,6 +40,23 @@ simulates that diffusion, so its Monte Carlo prices of European options converge
 to a few cents with 2¹⁴ Sobol paths and 50 steps), and a model calibrated here prices exotics by Monte Carlo
 consistently.
 
+The two meet in Dupire's formula: the local variance that reproduces a surface of call prices ``C(T, K)`` (here
+with no rates nor dividends) is
+
+```math
+\sigma^2(T, K) = \frac{2\, \partial_T C}{K^2\, \partial^2_K C}.
+```
+
+Applied to the closed form below, it must give the local variance of Brigo and Mercurio that FinancialMonteCarlo
+simulates. This site checks it when it is built: the mixture of two Black prices of FinancialToolbox is traced with
+a symbolic maturity and strike by [Symbolics.jl](https://github.com/JuliaSymbolics/Symbolics.jl) (checked against
+`AnalyticMethod`), differentiated exactly, and compared with the local variance of the simulation, for volatilities
+15% and 35% with weights 0.6 and 0.4:
+
+```@eval
+Main.DocumentationFormulas.dupire_check()
+```
+
 A European option on ``S`` is an option on ``A`` struck at ``\kappa = K - \alpha S_0 e^{(r - d) T}``, and the mixture
 passes through the expectation: its price is the mixture of Black prices,
 
