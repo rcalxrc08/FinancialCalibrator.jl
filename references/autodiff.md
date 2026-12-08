@@ -46,7 +46,10 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   `RuleConfig` (`rrule_via_ad`) for Zygote, and a Mooncake `rrule!!` in the extension (`@from_rrule` passes no config)
   around `build_rrule(loss_value, ...)`, which Mooncake caches per signature. The zero gradient is `zero(params)`: a
   `ZeroTangent` reaches DifferentiationInterface as `nothing`. Tested as `autodiff` of `calibrate` with `LBFGS()` on
-  DAX in `test/models_methods.jl`. A numerical failure is `Inf` only where the plain values cannot be priced either
+  DAX in `test/models_methods.jl`. Mooncake forward mode (`AutoMooncakeForward`, probed 2026-12-08, Mooncake 0.5.74, host): `loss`
+  fails (`:the_exception` is not supported in forward mode, the `try`), `vol_errors` is exact but 2.5-4x slower than
+  ForwardDiff (SLNM, VG/Lewis, Heston/Cos on DAX, #41): not supported for now; `calibrated_parameters` would get it
+  from ImplicitDifferentiation#239. A numerical failure is `Inf` only where the plain values cannot be priced either
   (`priceable`, #42): a failure of the derivatives alone propagates instead of passing as a zero gradient. `loss` runs
   that check after its `try`, not in the `catch`: arguments live into the `catch` made Enzyme ask for runtime activity
   (Heston/Cos Float32, both modes); `priceable` is `EnzymeRules.inactive`, and the dual numbers lose their partials
@@ -59,7 +62,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   can hold them (`LognormalMixtureKernel` has one per field, its tuples included, and an outer constructor sets `N`), and
   `PriceAs` converts to `promote_type(PT, typeof(price))`, since `convert(PT, dual)` made the broadcast `Union{}` (#41
   group 4; before, the gradient was `nothing` with a warning). Mooncake refuses a callable with state on the device: the
-  closed form there goes through a rule (`FinancialCalibratorCUDAMooncakeExt`) that differentiates `stateless_prices`,
+  closed form there goes through a rule (`FinancialClosedFormsCUDAMooncakeExt`, in FinancialClosedForms since D-013) that differentiates `stateless_prices`,
   the same prices with a field-less `MixturePrice{PT, N}` and the numbers of the kernel as broadcast arguments; device
   gradients match ForwardDiff on the host to 1e-14 (#41 group 3c). Not the default for every backend: Zygote's device
   broadcast infers its duals for at most 10 arguments (`Zygote.dualize`, 0.7.18), and a mixture of N components takes
