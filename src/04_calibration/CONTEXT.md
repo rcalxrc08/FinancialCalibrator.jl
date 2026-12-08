@@ -27,7 +27,8 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
 ## Outputs
 
 `calibrate(model, und, method, mkt, opt_method, opt_options; parametrization, autodiff, polish, polish_backend, min_vega)`
-returns `CalibratedData` (`OptimalParam`, `OptimalValue`, `ModelVolatility`, `NaN` at the quotes left out; `Converged`,
+returns `CalibratedData` (`OptimalParam`, `OptimalValue`, `ModelVolatility` shaped as `mkt.Volatility`, a smile per
+maturity on the host, `NaN` at the quotes left out (#25); `Converged`,
 `Iterations`, `LossCalls` of the optimizer) and warns when the optimizer stopped at its iteration or time limit
 (`warn_if_stopped_by_limit`, #46; tested in `test/runtests.jl`, "Optimizer at its limit"). Checked by
 `test/runtests.jl` (stationarity on DAX) and `test/models_methods.jl` (synthetic surfaces recovered).

@@ -45,7 +45,11 @@ function model_surface(d, strikes, maturities)
     return vols
 end
 
-rms_bp(res) = 1e4 * sqrt(2 * res.OptimalValue / count(!isnan, res.ModelVolatility))
+rms_bp(res) = 1e4 * sqrt(2 * res.OptimalValue / count(!isnan, flatview(res.ModelVolatility)))
+# A surface whose maturities have the same strikes (the DAX, the guides) as a matrix, maturities × strikes, for the
+# heatmaps: from the smiles of MarketData or CalibratedData, or from the flat quotes (a row of a Jacobian), #25.
+grid(v::AbstractVector{<:AbstractVector}) = permutedims(reduce(hcat, collect.(v)))
+grid(flat::AbstractVector{<:Real}, maturities::Integer, strikes::Integer) = permutedims(reshape(flat, strikes, maturities))
 
 # ---------- The hero: the calibrated surface and the quotes, in perspective, as an SVG of its own ----------
 
@@ -65,7 +69,7 @@ function surface_svg(theme, d, strikes, maturities, vols)
     S0 = d.und.S0
     lm = log.(strikes ./ S0)
     zlo = 0.12
-    zhi = ceil(max(maximum(filter(isfinite, vols)), maximum(d.mkt.Volatility)) / 0.02) * 0.02
+    zhi = ceil(max(maximum(filter(isfinite, vols)), maximum(flatview(d.mkt.Volatility))) / 0.02) * 0.02
     X(k) = (log(k / S0) - first(lm)) / (last(lm) - first(lm)) - 0.5
     Y(t) = (t - first(maturities)) / (last(maturities) - first(maturities)) - 0.5
     Z(s) = 0.8 * (s - zlo) / (zhi - zlo)
@@ -94,9 +98,9 @@ function surface_svg(theme, d, strikes, maturities, vols)
     end
     # the quotes: filled where they enter the loss, hollow where they are left out
     mkt, res = d.mkt, d.res
-    for i in eachindex(mkt.TimeToMaturity), j in eachindex(mkt.Strikes)
-        p = project(X(mkt.Strikes[j]), Y(mkt.TimeToMaturity[i]), Z(mkt.Volatility[i, j]))
-        used = !isnan(res.ModelVolatility[i, j])
+    for i in eachindex(mkt.TimeToMaturity), j in eachindex(mkt.Strikes[i])
+        p = project(X(mkt.Strikes[i][j]), Y(mkt.TimeToMaturity[i]), Z(mkt.Volatility[i][j]))
+        used = !isnan(res.ModelVolatility[i][j])
         dot = used ? "<circle cx=\"$(@sprintf("%.1f", p[1]))\" cy=\"$(@sprintf("%.1f", p[2]))\" r=\"5\" fill=\"$(v.marker)\" stroke=\"$(v.ring)\" stroke-width=\"1.8\"/>" : "<circle cx=\"$(@sprintf("%.1f", p[1]))\" cy=\"$(@sprintf("%.1f", p[2]))\" r=\"4.4\" fill=\"none\" stroke=\"$(v.marker)\" stroke-width=\"1.6\"/>"
         push!(items, (p[3] - 1e-3, dot))
     end
@@ -149,9 +153,10 @@ function smiles_figure(theme, d, strikes, vols)
     panels = map(eachindex(mkt.TimeToMaturity)) do i
         p = base_plot(theme; title = "T = $(tenor(mkt.TimeToMaturity[i]))", titlefontsize = 10, legend = false, ylims = (0.12, 0.34), yticks = (0.15:0.05:0.30, ["15%", "20%", "25%", "30%"]), xticks = 0.8:0.2:1.6, left_margin = 2Plots.mm, bottom_margin = 2Plots.mm)
         plot!(p, strikes ./ S0, vols[i, :]; color = v.series[1], linewidth = 2)
-        used = .!isnan.(res.ModelVolatility[i, :])
-        scatter!(p, mkt.Strikes[used] ./ S0, mkt.Volatility[i, used]; color = v.series[3], markersize = 4.5, markerstrokewidth = 0)
-        scatter!(p, mkt.Strikes[.!used] ./ S0, mkt.Volatility[i, .!used]; color = v.ring, markerstrokecolor = v.series[3], markerstrokewidth = 1.2, markersize = 4)
+        K, V = collect(mkt.Strikes[i]), collect(mkt.Volatility[i])
+        used = .!isnan.(res.ModelVolatility[i])
+        scatter!(p, K[used] ./ S0, V[used]; color = v.series[3], markersize = 4.5, markerstrokewidth = 0)
+        scatter!(p, K[.!used] ./ S0, V[.!used]; color = v.ring, markerstrokecolor = v.series[3], markerstrokewidth = 1.2, markersize = 4)
         p
     end
     return plot(panels...; layout = (3, 3), size = (960, 640), background_color = :transparent, plot_title = "Heston on the DAX: model smile (line) and quotes (dots), all nine maturities", plot_titlefontsize = 12, plot_titlefontcolor = theme.text, plot_titlelocation = :left)
@@ -160,11 +165,12 @@ end
 function error_figure(theme, d)
     v = viz(theme)
     mkt, res = d.mkt, d.res
-    e = 1e4 .* (res.ModelVolatility .- mkt.Volatility)
+    e = 1e4 .* (grid(res.ModelVolatility) .- grid(mkt.Volatility))
     m = maximum(abs, filter(isfinite, e))
-    labels = [@sprintf("%.2f", k / d.und.S0) for k in mkt.Strikes]
+    strikes = first(mkt.Strikes)
+    labels = [@sprintf("%.2f", k / d.und.S0) for k in strikes]
     p = base_plot(theme; title = "Model minus quoted volatility, in basis points (blank: quote left out of the loss)", xlabel = moneyness_label, ylabel = "maturity", size = (960, 420), colorbar_title = "bp", framestyle = :box, grid = false)
-    heatmap!(p, 1:length(mkt.Strikes), 1:length(mkt.TimeToMaturity), e; color = cgrad(v.diverging), clims = (-m, m), xticks = (1:length(labels), labels), yticks = (1:length(mkt.TimeToMaturity), tenor.(mkt.TimeToMaturity)))
+    heatmap!(p, 1:length(strikes), 1:length(mkt.TimeToMaturity), e; color = cgrad(v.diverging), clims = (-m, m), xticks = (1:length(labels), labels), yticks = (1:length(mkt.TimeToMaturity), tenor.(mkt.TimeToMaturity)))
     for i in axes(e, 1), j in axes(e, 2)
         isfinite(e[i, j]) && annotate!(p, j, i, text(string(round(Int, e[i, j])), 8, theme.text))
     end
@@ -177,13 +183,14 @@ const PARAMETER_NAMES = ["σ (vol of variance)", "σ₀ (initial vol)", "λ", "�
 function sensitivity_figure(theme, d, J)
     v = viz(theme)
     mkt, res = d.mkt, d.res
-    left_out = isnan.(res.ModelVolatility)
+    left_out = isnan.(grid(res.ModelVolatility))
+    strikes = first(mkt.Strikes)
     panels = map([5, 4, 6, 1, 2]) do k
-        s = reshape(J[k, :], size(mkt.Volatility))
+        s = grid(J[k, :], length(mkt.TimeToMaturity), length(strikes))
         s[left_out] .= NaN
         m = maximum(abs, filter(isfinite, s))
         p = base_plot(theme; title = "∂$(first(split(PARAMETER_NAMES[k])))*/∂v: $(PARAMETER_NAMES[k])", titlefontsize = 10, framestyle = :box, grid = false, left_margin = 2Plots.mm, bottom_margin = 3Plots.mm)
-        heatmap!(p, 1:length(mkt.Strikes), 1:length(mkt.TimeToMaturity), s; color = cgrad(v.diverging), clims = (-m, m), xticks = ([1, 5, 9, 12], [@sprintf("%.2f", mkt.Strikes[j] / d.und.S0) for j in (1, 5, 9, 12)]), yticks = ([1, 3, 5, 7, 9], tenor.(mkt.TimeToMaturity[[1, 3, 5, 7, 9]])), colorbar = true)
+        heatmap!(p, 1:length(strikes), 1:length(mkt.TimeToMaturity), s; color = cgrad(v.diverging), clims = (-m, m), xticks = ([1, 5, 9, 12], [@sprintf("%.2f", strikes[j] / d.und.S0) for j in (1, 5, 9, 12)]), yticks = ([1, 3, 5, 7, 9], tenor.(mkt.TimeToMaturity[[1, 3, 5, 7, 9]])), colorbar = true)
         p
     end
     note = plot(; framestyle = :none, background_color = :transparent, grid = false, ticks = false)
@@ -270,8 +277,8 @@ tile(value, unit, label; tone = "") = """<div class="fc-stat $tone"><div class="
 function hero_stats()
     d = DAX
     heston_lbfgs = only(r for r in BENCH["optimizers"] if r["model"] == "Heston" && r["optimizer"] == "LBFGS")
-    n = count(!isnan, d.res.ModelVolatility)
-    tiles = [tile(@sprintf("%.0f", rms_bp(d.res)), " bp", "RMS volatility error, Heston on $(n) DAX quotes"), tile(@sprintf("%.2f", heston_lbfgs["seconds"]), " s", "to calibrate it with LBFGS + Levenberg–Marquardt, on a laptop CPU"; tone = "is-teal"), tile("6 × $(length(d.mkt.Volatility))", "", "Jacobian ∂p*/∂v from one ForwardDiff call"; tone = "is-amber"), tile("4", "", "AD backends through the calibration: ForwardDiff, Zygote, Mooncake, Enzyme")]
+    n = count(!isnan, flatview(d.res.ModelVolatility))
+    tiles = [tile(@sprintf("%.0f", rms_bp(d.res)), " bp", "RMS volatility error, Heston on $(n) DAX quotes"), tile(@sprintf("%.2f", heston_lbfgs["seconds"]), " s", "to calibrate it with LBFGS + Levenberg–Marquardt, on a laptop CPU"; tone = "is-teal"), tile("6 × $(length(flatview(d.mkt.Volatility)))", "", "Jacobian ∂p*/∂v from one ForwardDiff call"; tone = "is-amber"), tile("4", "", "AD backends through the calibration: ForwardDiff, Zygote, Mooncake, Enzyme")]
     return HTML("<div class=\"fc-stats\">" * join(tiles) * "</div>")
 end
 
@@ -320,17 +327,17 @@ end
 
 let d = DAX, S0 = DAX.und.S0
     # the hero surface: fine in moneyness 0.8-1.75 and in maturity 2M-4Y
-    strikes = collect(range(minimum(d.mkt.Strikes), maximum(d.mkt.Strikes); length = 46))
+    strikes = collect(range(extrema(flatview(d.mkt.Strikes))...; length = 46))
     maturities = collect(range(first(d.mkt.TimeToMaturity), last(d.mkt.TimeToMaturity); length = 34))
     surface = model_surface(d, strikes, maturities)
     for (name, theme) in pairs(THEMES)
         write(joinpath(FIGURES, "hero-surface-$name.svg"), surface_svg(theme, d, strikes, maturities, surface))
     end
-    smile_strikes = collect(range(minimum(d.mkt.Strikes), maximum(d.mkt.Strikes); length = 120))
+    smile_strikes = collect(range(extrema(flatview(d.mkt.Strikes))...; length = 120))
     smiles = model_surface(d, smile_strikes, d.mkt.TimeToMaturity)
     save_themes(theme -> smiles_figure(theme, d, smile_strikes, smiles), "home-smiles")
     save_themes(theme -> error_figure(theme, d), "home-errors")
-    J = ForwardDiff.jacobian(w -> calibrated_parameters(d.model, d.und, d.method, d.mkt, w), d.mkt.Volatility)
+    J = ForwardDiff.jacobian(w -> calibrated_parameters(d.model, d.und, d.method, d.mkt, w), flatview(d.mkt.Volatility))
     save_themes(theme -> sensitivity_figure(theme, d, J), "home-sensitivities")
     p = d.res.OptimalParam
     cache = FinancialCalibrator.loss_cache(d.model, d.und, d.method, d.mkt)

@@ -5,7 +5,7 @@
 # reaches the rrule, and the rule below moves the tangents of the quotes between Mooncake and ChainRules.
 # Upstream: ImplicitDifferentiation#239 (open, 2026-12-08) adds Mooncake frule!!/rrule!! for an ImplicitFunction called
 # on an Array; when released, the host could drop this rule and gain Mooncake forward mode for calibrated_parameters.
-# Keep the rule for the device: #239 rejects inputs that are not an Array (a CuMatrix of quotes).
+# Keep the rule for the device: #239 rejects inputs that are not an Array (a CuVector of quotes).
 module FinancialCalibratorMooncakeExt
 
 using FinancialCalibrator
@@ -27,9 +27,9 @@ using Mooncake: Mooncake, CoDual, NoRData, primal, tangent, zero_rdata, zero_fco
 
 struct NoModesConfig <: RuleConfig{Union{NoForwardsMode, NoReverseMode}} end
 
-@is_primitive DefaultCtx ReverseMode Tuple{typeof(FinancialCalibrator.implicit_variables), ImplicitFunction, AbstractMatrix{<:Base.IEEEFloat}}
+@is_primitive DefaultCtx ReverseMode Tuple{typeof(FinancialCalibrator.implicit_variables), ImplicitFunction, AbstractVector{<:Base.IEEEFloat}}
 
-function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.implicit_variables)}, implicit::CoDual{<:ImplicitFunction}, vols::CoDual{<:AbstractMatrix{<:Base.IEEEFloat}})
+function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.implicit_variables)}, implicit::CoDual{<:ImplicitFunction}, vols::CoDual{<:AbstractVector{<:Base.IEEEFloat}})
     (y, z), pullback = ChainRulesCore.rrule(NoModesConfig(), primal(implicit), primal(vols))
     # the tangent of the variables, an array: Mooncake accumulates into it before calling the pullback
     ȳ = zero(y)

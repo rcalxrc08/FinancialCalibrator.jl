@@ -20,6 +20,9 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
   The method of each maturity is `cache.methods[j]` for `cache.active[j]`: a method that sizes itself from a tolerance
   is sized there once, and `resize_methods!` (called by the solver at the optimum, never differentiated) sizes it again
   where it no longer meets its tolerance (D-011).
+- The quotes are flat (`flatview(mkt.Volatility)`, maturity by maturity, #25): `cache.flat.positions` index them, from
+  the offsets of the maturities (`quote_range`). `vols` may also be shaped as the surface (`VectorOfVectors`), flattened
+  by `flat_quotes` after `check_surface_size`.
 - `vol_errors` is generic in the number type of the parameters and of `vols` (a keyword); it throws on invalid
   parameters; `loss` returns `Inf` only for a `DomainError`, every other exception propagates.
 - The `try` of `loss` stays out of what Zygote and Mooncake differentiate: `loss_value` is the loss without it, and the

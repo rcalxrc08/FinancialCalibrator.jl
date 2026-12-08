@@ -65,14 +65,88 @@ progress("Running the core testset")
         @test und isa FinancialMonteCarlo.AbstractUnderlying
         @test mkt isa MarketData
         @test und.S0 > 0
-        nT, nK = size(mkt.Volatility)
-        @test length(mkt.TimeToMaturity) == nT
-        @test length(mkt.Strikes) == nK
-        @test length(mkt.ZeroRates) == nT
+        nT = length(mkt.TimeToMaturity)
+        @test length(mkt.Strikes) == length(mkt.Volatility) == length(mkt.ZeroRates) == nT
+        # a smile per maturity (#25): on DAX every maturity has the same 12 strikes
+        @test all(length(K) == 12 for K in mkt.Strikes) && all(K == first(mkt.Strikes) for K in mkt.Strikes)
+        @test all(issorted, mkt.Strikes)
         @test all(isfinite(FC.implied_dividend(und, t)) for t in mkt.TimeToMaturity)
         @test issorted(mkt.TimeToMaturity)
         @test all(0.1 .< mkt.TimeToMaturity .< 5.0)
-        @test all(mkt.Volatility .> 0)
+        @test all(flatview(mkt.Volatility) .> 0)
+    end
+
+    # A strike grid per maturity (#25): MarketData holds a smile per maturity, its strikes and its quotes as the strikes of
+    # FinancialMonteCarlo's OptionSurface (ArraysOfArrays, one flat vector each), and the quotes enter the loss and the
+    # derivatives flat, maturity by maturity.
+    @testset "A strike grid per maturity" begin
+        progress("A strike grid per maturity")
+        S0, r, d = 100.0, 0.01, 0.02
+        und = FinancialMonteCarlo.Underlying(S0, d)
+        T = [0.25, 1.0, 2.0]
+        dates = Date(2020) .+ Day.(round.(Int, 365 .* T))
+        # the short maturity narrower (but for a strike far out of the money, of low vega), the long one wider
+        K = [[90.0, 95.0, 100.0, 105.0, 150.0], [80.0, 90.0, 100.0, 110.0, 120.0], [60.0, 70.0, 80.0, 90.0, 100.0, 110.0, 120.0, 140.0]]
+        smile(t, k) = 0.2 + 0.1 * log(k / S0)^2 / sqrt(t) - 0.02 * log(k / S0)
+        V = [smile.(t, k) for (t, k) in zip(T, K)]
+        mkt = MarketData(T, dates, fill(r, 3), K, V)
+        @test mkt isa MarketData{Float64}
+        @test mkt.Strikes[2] == K[2] && mkt.Volatility[3] == V[3]
+        @test flatview(mkt.Volatility) == reduce(vcat, V)
+        @test FC.quote_range(mkt, 2) == 6:10
+        @test MarketData(Float32.(T), dates, fill(0.01f0, 3), K, V) isa MarketData{Float64}
+        @test MarketData(Float32.(T), dates, fill(0.01f0, 3), [Float32.(k) for k in K], [Float32.(v) for v in V]) isa MarketData{Float32}
+        # one grid for every maturity, from a matrix: the layout before #25
+        grid = MarketData(T, dates, fill(r, 3), K[2], [smile(t, k) for t in T, k in K[2]])
+        @test all(k == K[2] for k in grid.Strikes) && grid.Volatility[3] == smile.(T[3], K[2])
+        # the sizes are checked
+        @test_throws DimensionMismatch MarketData(T, dates, fill(r, 3), K, V[1:2])
+        @test_throws DimensionMismatch MarketData(T, dates, fill(r, 3), K, [V[1], V[2][1:4], V[3]])
+        @test_throws DimensionMismatch MarketData(T, dates[1:2], fill(r, 3), K, V)
+        @test_throws DimensionMismatch MarketData(T, dates, fill(r, 3), K[2], ones(3, 4))
+        @test_throws ArgumentError MarketData(T, dates, fill(r, 3), [K[1], Float64[], K[3]], [V[1], Float64[], V[3]])
+        # every quote in the loss, maturity by maturity, at its position in the flat quotes
+        model = BlackScholesProcess(0.2)
+        cache = FC.loss_cache(model, und, AnalyticMethod(), mkt; min_vega = 0)
+        @test cache.flat.positions == 1:length(flatview(mkt.Volatility))
+        @test [length(s.K) for s in cache.smiles] == length.(K)
+        @test cache.flat.strikes == flatview(mkt.Strikes)
+        # the errors of a Black and Scholes surface, the same with the quotes flat or shaped as the surface; any other
+        # number of quotes is rejected
+        flat = fill(0.25, length(flatview(mkt.Volatility)))
+        bs = MarketData(T, dates, fill(r, 3), K, [fill(0.25, length(k)) for k in K])
+        e = vol_errors([0.3], model, AnalyticMethod(), bs, cache)
+        @test e ≈ fill(0.05, length(flat)) atol = 1e-12
+        @test vol_errors([0.3], model, AnalyticMethod(), mkt, cache; vols = flat) == e
+        @test vol_errors([0.3], model, AnalyticMethod(), mkt, cache; vols = bs.Volatility) == e
+        @test_throws DimensionMismatch vol_errors([0.3], model, AnalyticMethod(), mkt, cache; vols = flat[2:end])
+        @test_throws DimensionMismatch vol_errors([0.3], model, AnalyticMethod(), mkt, cache; vols = grid.Volatility)
+        # the calibration recovers it, and the model volatilities have the shape of the surface
+        res = calibrate(model, und, AnalyticMethod(), bs)
+        @test res.OptimalParam ≈ [0.25] rtol = 1e-8
+        @test length.(res.ModelVolatility) == length.(K)
+        @test flatview(res.ModelVolatility) ≈ flat rtol = 1e-8
+        # the smiles, with the quote of low vega left out: NaN there, the errors of the polish elsewhere
+        res = calibrate(model, und, AnalyticMethod(), mkt)
+        cache = FC.loss_cache(model, und, AnalyticMethod(), mkt)
+        @test cache.quoted[1] == 1:4 && isnan(res.ModelVolatility[1][5])
+        @test count(isnan, flatview(res.ModelVolatility)) == 1
+        calibrated = FinancialMonteCarlo.set_parameters!(model, res.OptimalParam)
+        @test all(res.ModelVolatility[i][cache.quoted[i]] ≈ FC.model_volatilities(calibrated, S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
+        # the derivatives of the calibrated parameters, a column per quote: on Black–Scholes every quote in the loss weighs
+        # the same, the quotes left out nothing
+        n = sum(length, cache.quoted)
+        J = ForwardDiff.jacobian(v -> calibrated_parameters(model, und, AnalyticMethod(), mkt, v), flatview(mkt.Volatility))
+        @test size(J) == (1, length(flatview(mkt.Volatility)))
+        @test J[cache.flat.positions] ≈ fill(1 / n, n) rtol = 1e-8
+        @test count(iszero, J) == length(J) - n
+        @test Zygote.gradient(v -> sum(calibrated_parameters(model, und, AnalyticMethod(), mkt, v)), flatview(mkt.Volatility))[1] ≈ vec(J) rtol = 1e-10
+        # the surface itself is flattened
+        @test calibrated_parameters(model, und, AnalyticMethod(), mkt, mkt.Volatility) == calibrated_parameters(model, und, AnalyticMethod(), mkt)
+        @test_throws DimensionMismatch calibrated_parameters(model, und, AnalyticMethod(), mkt, grid.Volatility)
+        # Adapt moves the flat vectors and keeps the offsets of the maturities
+        moved = FC.Adapt.adapt(Array, mkt)
+        @test moved.Volatility.elem_ptr === mkt.Volatility.elem_ptr && flatview(moved.Strikes) == flatview(mkt.Strikes)
     end
 
     @testset "Shifted lognormal mixture pricer" begin
@@ -151,15 +225,15 @@ progress("Running the core testset")
             model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
             method = CarrMadanMethod(400.0, 14)
             p0 = FinancialMonteCarlo.get_parameters(model)
-            prices = smile_prices(model, und, method, p0, mkt.Strikes, mkt.ZeroRates[1], mkt.TimeToMaturity[1])
-            @test length(prices) == length(mkt.Strikes)
+            prices = smile_prices(model, und, method, p0, collect(mkt.Strikes[1]), mkt.ZeroRates[1], mkt.TimeToMaturity[1])
+            @test length(prices) == length(mkt.Strikes[1])
             @test all(prices .> 0)
             loss0 = FC.loss(p0, model, und, method, mkt)
             @test loss0 < 1e4
             res = calibrate(model, und, method, mkt)
             @test res isa CalibratedData
             @test res.OptimalValue <= loss0
-            @test size(res.ModelVolatility) == size(mkt.Volatility)
+            @test length.(res.ModelVolatility) == length.(mkt.Volatility)
         end
 
         # Every AbstractMethod can calibrate (FinancialMonteCarlo 0.6): a Monte Carlo configuration, with the same seed at
@@ -168,7 +242,7 @@ progress("Running the core testset")
         @testset "Monte Carlo / Black Scholes" begin
             progress("Monte Carlo / Black Scholes")
             m, k = 4:length(mkt.TimeToMaturity), 4:9
-            near = MarketData(mkt.TimeToMaturity[m], mkt.MaturityDates[m], mkt.ZeroRates[m], mkt.Strikes[k], mkt.Volatility[m, k])
+            near = MarketData(mkt.TimeToMaturity[m], mkt.MaturityDates[m], mkt.ZeroRates[m], [mkt.Strikes[i][k] for i in m], [mkt.Volatility[i][k] for i in m])
             model = BlackScholesProcess(0.25)
             mc = MonteCarloConfiguration(2_000, 1; sampling = FinancialMonteCarlo.AntitheticMC())
             loss0 = FC.loss(FinancialMonteCarlo.get_parameters(model), model, und, mc, near)
@@ -224,9 +298,9 @@ progress("Running the core testset")
             # also with dual numbers, in the parameters and in the quotes (the derivatives of the implicit function)
             dual = ForwardDiff.Dual{Nothing}.(p0, 1.0)
             @test (@inferred FC.vol_errors(dual, model, und, CosMethod(256), mkt)) isa Vector{eltype(dual)}
-            @test (@inferred FC.vol_errors(p0, model, und, CosMethod(256), mkt; vols = ForwardDiff.Dual{Nothing}.(mkt.Volatility, 1.0))) isa Vector{eltype(dual)}
+            @test (@inferred FC.vol_errors(p0, model, und, CosMethod(256), mkt; vols = ForwardDiff.Dual{Nothing}.(flatview(mkt.Volatility), 1.0))) isa Vector{eltype(dual)}
             slnm = ShiftedProcess(LogNormalMixture((0.2, 0.25, 0.3), (0.2, 0.3)), -0.1)
-            smile = FinancialMonteCarlo.EuropeanOptionSmile(1.0, mkt.Strikes, fill(true, length(mkt.Strikes)))
+            smile = FinancialMonteCarlo.EuropeanOptionSmile(1.0, collect(mkt.Strikes[1]), fill(true, length(mkt.Strikes[1])))
             @test (@inferred pricer(slnm, und, ZeroRate(0.01), AnalyticMethod(), smile)) isa Vector{Float64}
             @test (@inferred pricer(slnm, und, ZeroRate(0.01), AnalyticMethod(), FinancialMonteCarlo.EuropeanOption(1.0, 100.0))) isa Float64
             @test (@inferred FC.loss(FinancialMonteCarlo.get_parameters(slnm), slnm, und, AnalyticMethod(), mkt)) isa Float64
@@ -254,22 +328,22 @@ progress("Running the core testset")
             progress("vol_errors")
             model = BlackScholesProcess(0.2)
             method = CosMethod(1024)
-            nT, nK = size(mkt.Volatility)
+            nquotes = length(flatview(mkt.Volatility))
             cache = FC.loss_cache(model, und, method, mkt)
             # the quotes of tiny vega are left out (9 on this surface, at the short maturities and high strikes), and none
             # with min_vega = 0
-            @test sum(length, cache.quoted) == nT * nK - 9
-            @test sum(length, FC.loss_cache(model, und, method, mkt; min_vega = 0).quoted) == nT * nK
+            @test sum(length, cache.quoted) == nquotes - 9
+            @test sum(length, FC.loss_cache(model, und, method, mkt; min_vega = 0).quoted) == nquotes
             # out of the money: puts below the forward, calls above
             @test all(!first(c) && last(c) for c in cache.is_call)
             e = vol_errors([0.2], model, method, mkt, cache)
-            quoted = reduce(vcat, [mkt.Volatility[i, q] for (i, q) in enumerate(cache.quoted)])
+            quoted = reduce(vcat, [mkt.Volatility[i][q] for (i, q) in enumerate(cache.quoted)])
             @test length(e) == length(quoted)
             # Black-Scholes prices invert to its own volatility, puts and calls alike
             @test e ≈ 0.2 .- quoted atol = 1e-12
             @test FC.loss([0.2], model, und, method, mkt) ≈ sum(abs2, e) / 2
             # derivatives with respect to the quotes: minus the selection of the quotes in the loss
-            J = ForwardDiff.jacobian(v -> vol_errors([0.2], model, method, mkt, cache; vols = reshape(v, nT, nK)), vec(mkt.Volatility))
+            J = ForwardDiff.jacobian(v -> vol_errors([0.2], model, method, mkt, cache; vols = v), flatview(mkt.Volatility))
             @test count(==(-1), J) == length(e) && count(iszero, J) == length(J) - length(e)
             @test all(==(-1), sum(J; dims = 2))
             @test count(iszero, sum(J; dims = 1)) == 9
@@ -312,11 +386,11 @@ progress("Running the core testset")
             unpriceable(polish) = calibrate(HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04), und, LewisMethod(100.0, 501), mkt; polish = polish).OptimalValue
             @test unpriceable(false) == unpriceable(true) == Inf
             # no model volatility at the quotes left out of the loss
-            @test count(isnan, res.ModelVolatility) == 9
+            @test count(isnan, flatview(res.ModelVolatility)) == 9
             # the model volatilities come from the errors of the polish: the same as pricing the surface again
             cache = FC.loss_cache(model, und, method, mkt)
             calibrated = FinancialMonteCarlo.set_parameters!(model, res.OptimalParam)
-            @test all(res.ModelVolatility[i, cache.quoted[i]] ≈ FC.model_volatilities(calibrated, und.S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
+            @test all(res.ModelVolatility[i][cache.quoted[i]] ≈ FC.model_volatilities(calibrated, und.S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
             @test res.OptimalValue ≈ FC.loss(res.OptimalParam, model, und, method, mkt)
         end
 
@@ -379,20 +453,20 @@ progress("Running the core testset")
             method = CosMethod(1024)
             n = sum(length, FC.loss_cache(model, und, method, mkt).quoted)
             @test calibrated_parameters(model, und, method, mkt) ≈ calibrate(model, und, method, mkt).OptimalParam
-            i = CartesianIndex(4, 5)
-            bump(h) = (V = mkt.Volatility .+ zero(h); V[i] += h; V)
+            i = FC.quote_range(mkt, 4)[5]
+            bump(h) = (V = flatview(mkt.Volatility) .+ zero(h); V[i] += h; V)
             ∂σ = ForwardDiff.derivative(h -> calibrated_parameters(model, und, method, mkt, bump(h)), 0.0)
             @test ∂σ ≈ [1 / n] rtol = 1e-8
             h = 1e-4
             @test ∂σ ≈ (calibrated_parameters(model, und, method, mkt, bump(h)) - calibrated_parameters(model, und, method, mkt, bump(-h))) / 2h rtol = 1e-4
-            @test_throws DimensionMismatch calibrated_parameters(model, und, method, mkt, mkt.Volatility[:, 2:end])
+            @test_throws DimensionMismatch calibrated_parameters(model, und, method, mkt, flatview(mkt.Volatility)[2:end])
         end
 
         @testset "Numerical methods agree" begin
             progress("Numerical methods agree")
             p0 = [0.2, -0.03, 0.16]
             model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
-            args = (mkt.Strikes, mkt.ZeroRates[1], mkt.TimeToMaturity[1])
+            args = (collect(mkt.Strikes[1]), mkt.ZeroRates[1], mkt.TimeToMaturity[1])
             ref = smile_prices(model, und, CarrMadanMethod(400.0, 14), p0, args...)
             for m in (CarrMadanLewisMethod(400.0, 14), CosMethod(256))
                 @test isapprox(smile_prices(model, und, m, p0, args...), ref; rtol = 1e-3)
@@ -416,12 +490,12 @@ progress("Running the core testset")
         und, mkt = adapter(raw, Float32)
         @test und.S0 isa Float32
         @test mkt isa MarketData{Float32}
-        @test eltype(mkt.Volatility) == Float32
+        @test eltype(flatview(mkt.Volatility)) == Float32
 
         model = ShiftedProcess(LogNormalMixture(ntuple(_ -> 0.2f0, 4), ntuple(_ -> 0.1f0, 3)), -0.22f0)
         p0 = FinancialMonteCarlo.get_parameters(model)
         @test eltype(p0) == Float32
-        prices = smile_prices(model, und, AnalyticMethod(), p0, mkt.Strikes, mkt.ZeroRates[1], mkt.TimeToMaturity[1])
+        prices = smile_prices(model, und, AnalyticMethod(), p0, collect(mkt.Strikes[1]), mkt.ZeroRates[1], mkt.TimeToMaturity[1])
         @test eltype(prices) == Float32
         @test FC.loss(p0, model, und, AnalyticMethod(), mkt) isa Float32
 

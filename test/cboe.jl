@@ -10,12 +10,14 @@ const FC = FinancialCalibrator
 
 # A chain of the SPX root on 12 November 2026, from Black and Scholes with a skew: the implied volatility of strike K at
 # maturity T is skew_vol(K, T), every price is quoted with a bid and an ask 1% around it, so the mid is the price and
-# put–call parity holds exactly.
+# put–call parity holds exactly. Each expiry lists its own strikes (#25): the short ones from 4500 to 5600 every 50, the
+# others from 3000 to 7500 every 100.
 const S0, RATE, DIVIDEND = 5000.0, 0.04, 0.01
 skew_vol(K, T) = 0.2 - 0.15 * log(K / S0) / sqrt(1 + T)
-function synthetic_chain(; expiries = Date.(["2026-11-20", "2026-12-18", "2027-03-19", "2027-06-17", "2027-12-17", "2028-12-15"]), strikes = 3000.0:100.0:7500.0)
+listed_strikes(expiry) = expiry < Date(2027, 6, 1) ? (4500.0:50.0:5600.0) : (3000.0:100.0:7500.0)
+function synthetic_chain(; expiries = Date.(["2026-11-20", "2026-12-18", "2027-03-19", "2027-06-17", "2027-12-17", "2028-12-15"]), strikes = listed_strikes)
     options = Dict{String, Any}[]
-    for expiry in expiries, K in strikes, isCall in (true, false)
+    for expiry in expiries, K in strikes(expiry), isCall in (true, false)
         T = Dates.value(expiry - Date(2026, 11, 12)) / 365
         σ = skew_vol(K, T)
         price = blsprice(S0, K, RATE, T, σ, DIVIDEND, isCall)
@@ -51,7 +53,9 @@ end
     @test und.S0 == S0
     # the adapter keeps the maturities between 0.1 and 5 years: four of the six expiries
     @test mkt.MaturityDates == Date.(["2027-03-19", "2027-06-17", "2027-12-17", "2028-12-15"])
-    @test mkt.Strikes ≈ collect(0.8:0.05:1.2) .* S0
+    # every expiry keeps its listed strikes within the moneyness range, 0.8 to 1.2 (#25): nothing is interpolated
+    @test mkt.Strikes[1] ≈ 4500.0:50.0:5600.0
+    @test all(K ≈ 4000.0:100.0:6000.0 for K in mkt.Strikes[2:end])
     @test all(mkt.ZeroRates .≈ RATE)
     # put–call parity on the mid prices recovers the forward, and the dividend yield
     @test all(FC.implied_dividend(und, t) ≈ DIVIDEND for t in mkt.TimeToMaturity)
@@ -61,14 +65,17 @@ end
     @test mkt.TimeToMaturity ≈ [yearfrac(Date(2026, 11, 12), d, 3) for d in mkt.MaturityDates]
     rebuilt = [S0 * exp((r - FC.implied_dividend(und, t)) * t) for (r, t) in zip(mkt.ZeroRates, mkt.TimeToMaturity)]
     @test rebuilt ≈ [S0 * exp((RATE - DIVIDEND) * Dates.value(d - Date(2026, 11, 12)) / 365) for d in mkt.MaturityDates] rtol = 1e-12
-    # the strikes of the grid are listed: the surface is the skew itself, out of the money puts below the forward and
-    # calls above it giving the same volatility
-    @test mkt.Volatility ≈ [skew_vol(K, T) for T in mkt.TimeToMaturity, K in mkt.Strikes] rtol = 1e-4
-    # another grid; a root that is not in the chain
-    @test size(adapter(retriever(id, CboeInputStrategy(moneyness = 0.9:0.1:1.1, dir = dir)))[2].Volatility) == (4, 3)
+    # the volatilities of the CBOE at the listed strikes: the skew itself, out of the money puts below the forward and calls
+    # above it giving the same volatility
+    @test all(mkt.Volatility[i] ≈ skew_vol.(mkt.Strikes[i], T) for (i, T) in enumerate(mkt.TimeToMaturity))
+    # another range, or the extremes of a grid (the moneyness of the strategies before #25)
+    narrow = adapter(retriever(id, CboeInputStrategy(moneyness = (0.9, 1.1), dir = dir)))[2]
+    @test length.(narrow.Strikes) == [21, 11, 11, 11]
+    @test CboeInputStrategy(moneyness = 0.9:0.05:1.1).moneyness == (0.9, 1.1)
+    @test_throws ArgumentError CboeInputStrategy(moneyness = (0.0, 1.1))
+    # a root that is not in the chain; a range with no listed strike
     @test_throws ArgumentError retriever(id, CboeInputStrategy(root = "SPXW", dir = dir))
-    # a grid that no expiry covers
-    @test_throws ArgumentError retriever(id, CboeInputStrategy(moneyness = 0.1:0.1:2.0, dir = dir))
+    @test_throws ArgumentError retriever(id, CboeInputStrategy(moneyness = (2.0, 3.0), dir = dir))
     # the strategy that downloads the current chain (not called: no network in the tests)
     web = CboeWebInputStrategy(rate = 0.03, dir = "chains")
     @test web.rate == 0.03 && web.index && web.dir == "chains" && web.root === nothing
@@ -87,5 +94,14 @@ end
     vols = "[" * join(["""{"referenceDate":"$ref","maturityDate":"$d","pointValue":$m,"pointType":"MONEYNESS","value":$(i / 10 + m / 100)}""" for (i, d) in enumerate(dates) for m in (0.9, 1.0, 1.1)], ",") * "]"
     und, mkt = adapter(RawMarketData(Date(2020), spot, curve, curve, vols))
     @test mkt.MaturityDates == Date.(dates[2:end])
-    @test mkt.Volatility ≈ [i / 10 + m / 100 for i = 2:5, m in (0.9, 1.0, 1.1)]
+    @test all(mkt.Volatility[i-1] ≈ [i / 10 + m / 100 for m in (0.9, 1.0, 1.1)] for i = 2:5)
+    # a surface that is not a grid (#25): every maturity keeps the moneyness points it is quoted at, in any order, and
+    # one left without a point within the thresholds (0.7 to 2) is dropped
+    moneyness = Dict(dates[2] => (1.1, 0.9), dates[3] => (0.8, 0.9, 1.0, 1.2, 1.5), dates[4] => (2.5,), dates[5] => (0.5, 1.0))
+    ragged = "[" * join(["""{"referenceDate":"$ref","maturityDate":"$d","pointValue":$m,"pointType":"MONEYNESS","value":$(i / 10 + m / 100)}""" for (i, d) in enumerate(dates) for m in get(moneyness, d, ())], ",") * "]"
+    und, mkt = adapter(RawMarketData(Date(2020), spot, curve, curve, ragged))
+    @test mkt.MaturityDates == Date.(dates[[2, 3, 5]])
+    @test mkt.Strikes ≈ [[90.0, 110.0], [80.0, 90.0, 100.0, 120.0, 150.0], [100.0]]
+    @test mkt.Volatility ≈ [[0.209, 0.211], [0.308, 0.309, 0.31, 0.312, 0.315], [0.51]]
+    @test mkt.ZeroRates ≈ fill(0.01, 3)
 end

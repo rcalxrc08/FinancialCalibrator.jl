@@ -92,8 +92,9 @@ its rules come from the implicit function theorem and not from tracing the optim
 ```julia
 using ForwardDiff, Zygote
 f(v) = calibrated_parameters(model, und, method, mkt, v)
-ForwardDiff.jacobian(f, mkt.Volatility)                    # ∂p*/∂v, forward mode
-Zygote.gradient(v -> w' * f(v), mkt.Volatility)            # wᵀ ∂p*/∂v, reverse mode (ChainRules)
+v = flatview(mkt.Volatility)                             # every quote, maturity by maturity
+ForwardDiff.jacobian(f, v)                               # ∂p*/∂v, forward mode
+Zygote.gradient(v -> w' * f(v), v)                       # wᵀ ∂p*/∂v, reverse mode (ChainRules)
 ```
 
 Mooncake has a rule of its own, in the package extension loaded with Mooncake (ImplicitDifferentiation's ChainRules
@@ -102,7 +103,7 @@ rule needs a `RuleConfig`, which `Mooncake.@from_rrule` does not pass):
 ```julia
 using Mooncake, ADTypes
 import DifferentiationInterface as DI
-DI.gradient(v -> w' * f(v), AutoMooncake(; config = nothing), mkt.Volatility)
+DI.gradient(v -> w' * f(v), AutoMooncake(; config = nothing), flatview(mkt.Volatility))
 ```
 
 ### Support
@@ -340,10 +341,10 @@ The small linear systems (the Levenberg–Marquardt step, the implicit function 
 
 ```julia
 using CUDA, Adapt
-gmkt = adapt(CuArray, mkt)                                            # strikes and volatilities on the device
+gmkt = adapt(CuArray, mkt)                                            # strikes and volatilities on the device (flat)
 calibrate(model, und, CosMethod(1024), gmkt)
 calibrated_parameters(model, und, CosMethod(1024), gmkt)
-Zygote.gradient(V -> sum(calibrated_parameters(model, und, CosMethod(1024), gmkt, V)), gmkt.Volatility)[1]   # a CuMatrix
+Zygote.gradient(v -> sum(calibrated_parameters(model, und, CosMethod(1024), gmkt, v)), flatview(gmkt.Volatility))[1]   # a CuVector
 ```
 
 Measured on a laptop GPU (NVIDIA MX150) with the DAX surface of 108 quotes, once compiled:

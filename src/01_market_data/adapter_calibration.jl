@@ -21,35 +21,42 @@ function general_adapter_strategy(SpotString::String, RfString::String, IdString
     rate_times, rates = parse_curve(JSON.parse(RfString), refDate, BasisConvention)
     dividend_times, dividends = parse_curve(JSON.parse(IdString), refDate, BasisConvention)
 
-    # The surface: one row per maturity, one column per moneyness, filled in a single pass over the points.
+    # The surface: the smile of each maturity, its own moneyness points (#25), in a single pass over the points.
     points = JSON.parse(VolaString)
-    maturities = sort!(unique(p["maturityDate"] for p in points))
-    moneyness = sort!(unique(Float64(p["pointValue"]) for p in points))
-    row = Dict(m => i for (i, m) in enumerate(maturities))
-    column = Dict(m => j for (j, m) in enumerate(moneyness))
-    vols = fill(NaN, length(maturities), length(moneyness))
+    smiles = Dict{String, Vector{Tuple{Float64, Float64}}}()
     for p in points
-        vols[row[p["maturityDate"]], column[Float64(p["pointValue"])]] = p["value"]
+        push!(get!(smiles, p["maturityDate"], Tuple{Float64, Float64}[]), (Float64(p["pointValue"]), Float64(p["value"])))
     end
-    any(isnan, vols) && throw(ArgumentError("the volatility surface does not have a quote at every maturity and moneyness"))
+    maturities = sort!(collect(keys(smiles)))
     maturityDates = Date.(maturities)
     times = [yearfrac(refDate, d, BasisConvention) for d in maturityDates]
 
-    # The maturities and the moneyness points within the thresholds, and the same rows and columns of the volatilities (#2).
-    rows = findall(t -> YfrTreshold[1] < t < YfrTreshold[2], times)
-    columns = findall(m -> MoneynessTreshold[1] < m < MoneynessTreshold[2], moneyness)
+    # The maturities within the thresholds, and in each the moneyness points within them (#2); a maturity left without
+    # a point is left out. The points of a maturity sorted by moneyness, each once.
+    rows = Int[]
+    strikes, vols = Vector{Float64}[], Vector{Float64}[]
+    for (i, m) in enumerate(maturities)
+        YfrTreshold[1] < times[i] < YfrTreshold[2] || continue
+        smile = sort!(unique(first, filter(p -> MoneynessTreshold[1] < first(p) < MoneynessTreshold[2], smiles[m])))
+        isempty(smile) && continue
+        push!(rows, i)
+        push!(strikes, first.(smile) .* S0)
+        push!(vols, last.(smile))
+    end
     TimeToMaturity = times[rows]
     # rates and dividends at the maturities of the surface: linear in the year fraction
     ZeroRates = [interpolate_linear(rate_times, rates, t) for t in TimeToMaturity]
     ImpliedDividend = [interpolate_linear(dividend_times, dividends, t) for t in TimeToMaturity]
-    return (S0, TimeToMaturity, maturityDates[rows], ZeroRates, ImpliedDividend, moneyness[columns] .* S0, vols[rows, columns])
+    return (S0, TimeToMaturity, maturityDates[rows], ZeroRates, ImpliedDividend, strikes, vols)
 end
 
 """
     adapter(raw::RawMarketData, T = Float64) -> (underlying, mkt)
 
 Parse the raw market data. Returns the `Underlying` (spot and implied dividend curve over the maturities) and the
-`MarketData` (rates, strikes and volatilities), both with floating point type `T`.
+`MarketData` (rates, and the strikes and volatilities of each maturity), both with floating point type `T`. Every
+maturity keeps the moneyness points it is quoted at: the surface does not need a quote at every maturity and moneyness
+(#25). The maturities between 0.1 and 5 years are kept, and in each the moneyness points between 0.7 and 2.
 """
 function adapter(jsonMktDataIN::RawMarketData, ::Type{T} = Float64) where {T <: AbstractFloat}
     ####Input Adapter
@@ -58,6 +65,6 @@ function adapter(jsonMktDataIN::RawMarketData, ::Type{T} = Float64) where {T <: 
 
     dividend_curve = FinancialMonteCarlo.ImpliedCurve(Vector{T}(ImpliedDividend), Vector{T}(TimeToMaturity))
     underlying = FinancialMonteCarlo.Underlying(T(S0), dividend_curve)
-    mkt = MarketData(Vector{T}(TimeToMaturity), Vector{Date}(maturityDates), Vector{T}(ZeroRates), Vector{T}(Strikes), Matrix{T}(Volatility))
+    mkt = MarketData(Vector{T}(TimeToMaturity), Vector{Date}(maturityDates), Vector{T}(ZeroRates), VectorOfVectors{T}(Strikes), VectorOfVectors{T}(Volatility))
     return underlying, mkt
 end

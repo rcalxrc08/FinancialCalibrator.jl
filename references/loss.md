@@ -38,12 +38,12 @@ any other exception propagates (#3, #24; the polish rejects the same exceptions 
 - `maturity_errors` prices all the maturities first (`model_prices`, one `reduce(vcat, ...)` of a comprehension), checks
   the prices once (`check_prices`: one reduction read back to the host, i.e. one GPU synchronization instead of one per
   maturity), then one `blsimpv` broadcast over all the quotes and one subtraction, with the strikes, rates, maturities,
-  dividends, call flags and positions in the volatility matrix of all the maturities in `cache.flat` (built once by
+  dividends, call flags and positions in the flat quotes (`flatview(mkt.Volatility)`, #25) of all the maturities in `cache.flat` (built once by
   `loss_cache`; `cache.active` are the maturities with quotes). Per-maturity cache fields stay for `calibrate` and
   `model_volatilities` (one maturity, with its own check, used by the tests). `loss_cache` must not mutate any array
   (`copyto!`, `fill!`): Zygote traces it through `implicit_calibration` when it differentiates `calibrated_parameters`
   and fails ("Mutating arrays is not supported"). The positions stay on the host; `vols[flat.positions]` is `@inbounds`
-  after `vol_errors` checks `size(vols)` on the host: the bounds check of GPUArrays is an `all` reduction read back to
+  after `vol_errors` checks the number of quotes on the host: the bounds check of GPUArrays is an `all` reduction read back to
   the host, one more sync. Measured on Heston/Lewis DAX, MX150, interleaved rounds (#23 comment): calibration 2.44 s
   (check per maturity) -> 1.81 s (one check) -> 1.64 s (+ `@inbounds`) -> 1.30 s once FinancialMonteCarlo stops
   re-validating each smile in `to_mode` (`minimum(K)` on the device, 9 syncs per loss, FinancialMonteCarlo#73); the

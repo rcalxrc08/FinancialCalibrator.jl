@@ -5,6 +5,15 @@ an agent reads first._ Updated: 2026-12-08
 
 ## Current focus
 
+#25 (2026-12-08, branch `claude/ecstatic-dirac-29vsdf`, D-015): a strike grid per maturity. `MarketData` holds a smile
+per maturity in the layout of FinancialMonteCarlo's `OptionSurface` (ArraysOfArrays `VectorOfVectors`, flat strikes and
+quotes, offsets on the host); the quotes are differentiated flat (`flatview(mkt.Volatility)`), `ModelVolatility` has
+the layout of the surface, the grid/matrix constructor stays. The adapter keeps the moneyness points of each maturity,
+the CBOE strategies the listed strikes of each expiry within `moneyness = (0.8, 1.2)` (no interpolation, #11). On DAX
+the loss and the calibration are unchanged bit for bit. Breaking, for 0.5.0. Not run here: `test/gpu.jl` (no GPU),
+`test/local/cboe_spx.jl` (the SPX chain is not in the repository; it now keeps every listed strike in range, so its
+thresholds may need a look), the docs build.
+
 #44 (2026-12-08, branch `closed-forms-package`, D-014): the closed-form loss on the host is one scalar loop over the
 quotes (4% faster for the value, ForwardDiff and Enzyme, 15% for Mooncake); Zygote 2x slower on it, #54. Needs
 FinancialClosedForms 0.1.1 (`strike_pricer`).
@@ -67,7 +76,7 @@ the pricer, not this package; nothing new opened.
 | `calibrated_parameters_function`: the implicit function built once, its solver remembers the last quotes (ForwardDiff chunks run one calibration: 45 quotes 1.044 → 0.439 s) | `master`, 0.4.5 | #48 | released |
 | Conditions linear in the quotes, B = -J₀ᵀ S (D-010): gradients 2-3x, Jacobians 2.5-8.5x, 1929-quote gradient 30x faster on the host; the device keeps the old conditions | `master`, 0.4.6 | #49 | released; device: #50 |
 | Default first stage: `LBFGS(linesearch = MoreThuente())` when `autodiff` is not finite differences, `NelderMead()` otherwise (D-012, measured 2026-12-08 in `references/optimization.md`); `g_tol` scaled in Float32 rejected | `master`, unreleased | #33, #52 | release (0.5.0: the default changes end points) |
-| Loss on a surface (one call for all maturities) | — | FinancialMonteCarlo#83 | the surface type in FinancialMonteCarlo (ArraysOfArrays), then the loss here |
+| Loss on a surface (one call for all maturities) | — | FinancialMonteCarlo#83 | `MarketData` has the layout of `OptionSurface` since #25: price the surface in one call where a method specializes it (the loss keeps a method and an underlying per maturity) |
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
 | Enzyme `parmsRemoved` | `master` | #41 group 2 | toy reproducer for Enzyme |
 | Groups 6 and 7 | `master` | #41 | 7 waits for Enzyme#4108 (primal wrong too, comment 7167307470); 6: recheck once #4108 is fixed, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
@@ -86,7 +95,7 @@ the pricer, not this package; nothing new opened.
 - #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
 - #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.
 - #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search). Measured 2026-12-07 (comment 7495660440): `MoreThuente` 77 → 31 calls (535 → 253 ms, and 317 → 243 ms in Float64), a `g_tol` scaled by `sqrt(eps(T))` 156 ms; both change defaults, decide with #33. #51 closed as not planned (2026-12-03): the secant polish saves 30% of the Jacobians only on Heston, and stops early on Kou.
-- #25 a strike grid per maturity; #19 moved to FinancialClosedForms.jl as its #1 (2026-12-08);
+- #25 a strike grid per maturity: done on `claude/ecstatic-dirac-29vsdf` (D-015); #19 moved to FinancialClosedForms.jl as its #1 (2026-12-08);
   #9 maturities in parallel. #10 closed (2026-11-27): the settings table of `docs/src/backends.md` has the tolerance forms too; ε = 1e-6 meets
   4e-8 in volatility for every model, at 2-7 ms per loss spent choosing the sizes (#47 chooses the Lewis ones once); Variance
   Gamma is best with `CosMethod(1e-4)`. #47 done for `LewisMethod(ε)` (see Current focus).

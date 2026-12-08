@@ -55,6 +55,7 @@ variables = Parametrization(x -> [exp(x[1]), exp(x[2]), zero(x[1]), exp(x[3]), t
                             p -> [log(p[1]), log(p[2]), log(p[4]), atanh(p[5]), log(p[6])])
 start = HestonProcess(0.3, 0.25, 0.0, 1.0, -0.3, 0.06)
 calibrated(w) = calibrated_parameters(start, underlying, method, mkt, w; parametrization = variables, min_vega = 0)
+quotes = flatview(mkt.Volatility)   # every quote, maturity by maturity
 nothing # hide
 ```
 
@@ -78,7 +79,7 @@ position = AmericanOption(1.0, 95.0, false) - 0.5 * AsianFixedStrikeOption(1.0, 
 mc = MonteCarloConfiguration(20_000, 50)
 price(p) = pricer(FinancialMonteCarlo.set_parameters!(start, p), underlying, zero_rate, mc, position)
 value(w) = price(calibrated(w))
-value(vols)
+value(quotes)
 ```
 
 The configuration reseeds its generator at every pricing, so `value` is a deterministic function of the quotes: its
@@ -86,11 +87,11 @@ derivative is the pathwise derivative of the estimator on fixed paths. One gradi
 quote, through the simulation, the regressions of the American option and the calibration:
 
 ```@example exotics
-∂V_∂v = ForwardDiff.gradient(value, vols)
+∂V_∂v = ForwardDiff.gradient(value, quotes)
 ```
 
-The matrix has the shape of the surface: ``\partial V^* / \partial v`` for every maturity (rows) and strike (columns).
-Its sum is the sensitivity to a parallel shift of the whole surface:
+``\partial V^* / \partial v`` for every quote, maturity by maturity (the figure puts them back on the grid of the
+surface: maturities in rows, strikes in columns). Its sum is the sensitivity to a parallel shift of the whole surface:
 
 ```@example exotics
 (parallel_shift = sum(∂V_∂v), largest = maximum(abs, ∂V_∂v))
@@ -106,9 +107,9 @@ The chain rule, written out, gives the same numbers: the sensitivities of the pr
 calibrated point, times those of the parameters to the quotes.
 
 ```@example exotics
-p = calibrated(vols)
-∂p_∂v = ForwardDiff.jacobian(calibrated, vols)
-maximum(abs, vec(∂V_∂v) - transpose(∂p_∂v) * ForwardDiff.gradient(price, p))
+p = calibrated(quotes)
+∂p_∂v = ForwardDiff.jacobian(calibrated, quotes)
+maximum(abs, ∂V_∂v - transpose(∂p_∂v) * ForwardDiff.gradient(price, p))
 ```
 
 The test suite also checks the gradient of an Asian option against recalibrating and repricing with a quote moved

@@ -95,7 +95,7 @@ both with the closed form:
 using FinancialCalibrator, FinancialMonteCarlo
 
 underlying, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-rms(res) = sqrt(2 * res.OptimalValue / count(!isnan, res.ModelVolatility))
+rms(res) = sqrt(2 * res.OptimalValue / count(!isnan, flatview(res.ModelVolatility)))
 
 bs = calibrate(BlackScholesProcess(0.2), underlying, AnalyticMethod(), mkt)
 slnm = calibrate(ShiftedProcess(LogNormalMixture((0.1, 0.2, 0.35), (0.3, 0.4)), -0.1), underlying, AnalyticMethod(), mkt)

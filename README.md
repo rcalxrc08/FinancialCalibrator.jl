@@ -41,15 +41,15 @@ und, mkt = adapter(retriever(id, CboeWebInputStrategy(rate = 0.04, dir = "market
 und, mkt = adapter(retriever(id, CboeInputStrategy(rate = 0.04, dir = "market_data")))     # the saved chain, offline
 ```
 
-The forward and the dividends of every expiry are implied by put–call parity, and the out of the money implied
-volatilities are resampled on a moneyness grid.
+The forward and the dividends of every expiry are implied by put–call parity, and every expiry keeps the out of the
+money implied volatilities of its own listed strikes (within a moneyness range): `MarketData` holds a smile per maturity.
 
 ## Sensitivities to the quotes
 
 ```julia
 using ForwardDiff
-f(V) = calibrated_parameters(model, und, LewisMethod(400.0, 8001), mkt, V)   # the calibration, as a function of the quotes
-ForwardDiff.jacobian(f, mkt.Volatility)                                  # ∂p*/∂v; Zygote and Mooncake work too
+f(v) = calibrated_parameters(model, und, LewisMethod(400.0, 8001), mkt, v)   # the calibration, as a function of the quotes
+ForwardDiff.jacobian(f, flatview(mkt.Volatility))                        # ∂p*/∂v, a column per quote; Zygote and Mooncake work too
 ```
 
 The sensitivity of any contract priced with the calibrated model, to every quote, is one gradient of the composition;

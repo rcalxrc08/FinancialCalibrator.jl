@@ -15,5 +15,5 @@ Zygote outside, `x = AutoMooncake` is also exact (3.9e-16) but 160 s against 22 
 with Lewis to ~1e-3. **Not with `CosMethod` on VG/NIG**: FinancialFFT holds the Cos truncation range constant under AD,
 and where the series converges slowly (small T/κ) its derivatives are not those of its values (FinancialFFT#64), so the
 optimizer stops at |∇L| ~ 1e-3 and the implicit derivatives are wrong. Use Lewis or Carr-Madan-Lewis there.
-On the GPU (quotes as `CuArray`) `calibrate`, the ForwardDiff derivative and the Zygote gradient (a `CuMatrix`) of
+On the GPU (quotes as `CuArray`) `calibrate`, the ForwardDiff derivative and the Zygote gradient (a `CuVector`, the flat quotes) of
 `calibrated_parameters` work and match the host (BS 1e-13, VG/Lewis 1e-7); timings in `docs/src/backends.md`.

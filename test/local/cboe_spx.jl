@@ -15,11 +15,12 @@ const SPX_DIR = joinpath(@__DIR__, "..", "..", "data", "json", "cboe", "2026-11-
 @testset "SPX from the CBOE (local)" begin
     und, mkt = adapter(retriever(CalibrationID("SPX", "12Nov2026", "USD"), CboeInputStrategy(rate = 0.04, dir = SPX_DIR)))
     @test und.S0 ≈ 7625.79
-    @test size(mkt.Volatility, 2) == 9
-    @test size(mkt.Volatility, 1) >= 10
-    @test all(0.05 .< mkt.Volatility .< 0.6)
-    # the skew of an equity index
-    @test all(mkt.Volatility[:, 1] .> mkt.Volatility[:, 5])
+    # every expiry with its listed strikes between 0.8 and 1.2 of the spot (#25)
+    @test length(mkt.Volatility) >= 10
+    @test all(0.8 * und.S0 .<= flatview(mkt.Strikes) .<= 1.2 * und.S0)
+    @test all(0.05 .< flatview(mkt.Volatility) .< 0.6)
+    # the skew of an equity index: the lowest strike above the strike nearest to the spot
+    @test all(first(v) > v[argmin(abs.(K .- und.S0))] for (K, v) in zip(mkt.Strikes, mkt.Volatility))
 
     # NIG, NormalInverseGaussianProcess(σ, θ, κ), with σ and κ positive; Lewis, whose derivatives are those of its
     # prices (not Cos for NIG, FinancialFFT#64)
@@ -27,7 +28,7 @@ const SPX_DIR = joinpath(@__DIR__, "..", "..", "data", "json", "cboe", "2026-11-
     start = NormalInverseGaussianProcess(0.15, -0.1, 0.5)
     method = LewisMethod(400.0, 40001)
     res = calibrate(start, und, method, mkt; parametrization = variables)
-    rms = sqrt(2 * res.OptimalValue / count(!isnan, res.ModelVolatility))
+    rms = sqrt(2 * res.OptimalValue / count(!isnan, flatview(res.ModelVolatility)))
     @info "NIG on the SPX surface" parameters = res.OptimalParam rms
     @test rms < 0.02
     # the calibration ends where the gradient of the loss vanishes
@@ -36,8 +37,8 @@ const SPX_DIR = joinpath(@__DIR__, "..", "..", "data", "json", "cboe", "2026-11-
 
     # the sensitivity of the calibrated parameters to one quote, by the implicit function theorem, against recalibrating
     calibrated(V) = calibrated_parameters(start, und, method, mkt, V; parametrization = variables)
-    i = CartesianIndex(3, 5)
-    bump(h) = (V = mkt.Volatility .+ zero(h); V[i] += h; V)
+    i = FinancialCalibrator.quote_range(mkt, 3)[5]
+    bump(h) = (V = flatview(mkt.Volatility) .+ zero(h); V[i] += h; V)
     ∂p = ForwardDiff.derivative(h -> calibrated(bump(h)), 0.0)
     # 1e-4: smaller bumps are below the stopping tolerance of the recalibrations (1e-6 is off by 2%)
     h = 1e-4

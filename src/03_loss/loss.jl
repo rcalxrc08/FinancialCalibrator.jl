@@ -9,22 +9,27 @@
 # priced 1e-10, keeps the loss from being smooth at the 1e-6 level).
 function loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData; min_vega::Real = 1e-3)
     S0 = und.S0
-    maturities, rates, strikes = mktData.TimeToMaturity, mktData.ZeroRates, mktData.Strikes
+    maturities, rates = mktData.TimeToMaturity, mktData.ZeroRates
+    # the strikes of all the maturities, flat; those of maturity i at quote_range(mktData, i) (#25)
+    strikes = flatview(mktData.Strikes)
     dividends = [implied_dividend(und, t) for t in maturities]
-    # the indices of the quotes kept, on the host; the strikes and the call flags live where the strikes live
-    quoted = [findall(Array(blsvega.(S0, strikes, rates[i], maturities[i], @view(mktData.Volatility[i, :]), dividends[i]) .>= min_vega * S0)) for i in eachindex(maturities)]
-    quoted_strikes = [strikes[q] for q in quoted]
+    # the indices of the quotes kept within their maturity, on the host; the strikes and the call flags live where the
+    # strikes live
+    quoted = [findall(Array(blsvega.(S0, mktData.Strikes[i], rates[i], maturities[i], mktData.Volatility[i], dividends[i]) .>= min_vega * S0)) for i in eachindex(maturities)]
+    # the position of each quote kept in the flat quotes, flatview(mktData.Volatility), maturity by maturity
+    quote_positions = [quote_range(mktData, i)[quoted[i]] for i in eachindex(maturities)]
+    quoted_strikes = [strikes[p] for p in quote_positions]
     is_call = [k .>= S0 * exp((r - d) * t) for (k, t, r, d) in zip(quoted_strikes, maturities, rates, dividends)]
     smiles = [FinancialMonteCarlo.EuropeanOptionSmile(t, k, c) for (t, k, c) in zip(maturities, quoted_strikes, is_call)]
     # the maturities that have quotes, and the quotes of all of them in one array each (strikes, rates, maturities, dividends,
-    # call flags, and the position of each quote in the matrix of volatilities), so that the implied volatilities of all the
+    # call flags, and the position of each quote in the flat quotes), so that the implied volatilities of all the
     # maturities are one broadcast and their errors one subtraction, without concatenating them
     # Nothing here mutates an array: Zygote traces loss_cache when it differentiates calibrated_parameters (through
     # implicit_calibration) and rejects any copyto!/fill!, even of constants. The positions stay on the host: indexing
-    # the surface with them moves them to the device, without a bounds check there (see maturity_errors).
+    # the quotes with them moves them to the device, without a bounds check there (see maturity_errors).
     active = [i for i in eachindex(quoted) if !isempty(quoted[i])]
     repeated(values) = reduce(vcat, [zero(quoted_strikes[i]) .+ values[i] for i in active])
-    positions = reduce(vcat, [vec(LinearIndices(mktData.Volatility)[i, quoted[i]]) for i in active])
+    positions = reduce(vcat, quote_positions[active])
     flat = (strikes = reduce(vcat, quoted_strikes[active]), rates = repeated(rates), maturities = repeated(maturities), dividends = repeated(dividends), is_call = reduce(vcat, is_call[active]), positions = positions)
     # the underlying of each maturity with its flat-equivalent dividend, as the rate: the pricers integrate a number, not
     # the dividend curve, at every evaluation (FinancialMonteCarlo#72)
@@ -62,24 +67,25 @@ function resize_methods!(cache, model, params)
 end
 
 """
-    vol_errors(params, model, und, method, mktData, cache = loss_cache(model, und, method, mktData); vols = mktData.Volatility)
-    vol_errors(params, model, method, mktData, cache; vols = mktData.Volatility)
+    vol_errors(params, model, und, method, mktData, cache = loss_cache(model, und, method, mktData); vols = flatview(mktData.Volatility))
+    vol_errors(params, model, method, mktData, cache; vols = flatview(mktData.Volatility))
 
 Model implied volatilities minus the quoted ones, for the parameters `params` of `model` on the underlying `und` (spot
 and dividends; with a cache, those it was built with): one entry per quote that enters
-the loss (see `loss_cache`: out of the money options, vega at least `min_vega * S0`), maturity by maturity. Generic in the
-number type of `params` and of `vols`, so that it can be differentiated with respect to both. Throws on invalid
-parameters, and a `DomainError` on a price that is not positive.
+the loss (see `loss_cache`: out of the money options, vega at least `min_vega * S0`), maturity by maturity. `vols` are
+the quoted volatilities, flat as `flatview(mktData.Volatility)` (every quote, maturity by maturity), or shaped as
+`mktData.Volatility`. Generic in the number type of `params` and of `vols`, so that it can be differentiated with respect
+to both. Throws on invalid parameters, and a `DomainError` on a price that is not positive.
 """
-vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData); vols::AbstractMatrix{<:Number} = mktData.Volatility) = vol_errors(params, model, method, mktData, cache; vols = vols)
-function vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractMatrix{<:Number} = mktData.Volatility)
+vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData); vols::AbstractVector = flatview(mktData.Volatility)) = vol_errors(params, model, method, mktData, cache; vols = vols)
+function vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractVector = flatview(mktData.Volatility))
     # set_parameters! returns a new model, it does not mutate `model` (inferred since FinancialMonteCarlo 0.7; the loop
     # over the maturities stays a function of its own, a barrier should a model's type not be inferred).
     new_model = FinancialMonteCarlo.set_parameters!(model, params)
-    # the positions of the quotes in the cache index the surface of mktData: checked here on the sizes, on the host, so that
+    # the positions of the quotes in the cache index the quotes of mktData: checked here on the sizes, on the host, so that
     # maturity_errors reads them without a bounds check, which on the GPU is a reduction read back to the host (a sync)
     check_surface_size(vols, mktData)
-    return maturity_errors(new_model, cache.S0, cache, vols)
+    return maturity_errors(new_model, cache.S0, cache, flat_quotes(vols))
 end
 
 # The comprehension over the maturities is inferred with dual numbers (tested with `@inferred`): the pricer of a maturity
@@ -91,7 +97,7 @@ function maturity_errors(new_model, S0, cache, vols)
     prices = reduce(vcat, [active_prices(new_model, cache, j) for j in eachindex(cache.active)])
     check_prices(prices)
     flat = cache.flat
-    # in bounds: the positions come from LinearIndices of the surface, whose size vol_errors has checked
+    # in bounds: the positions come from the offsets of the maturities of the surface, whose size vol_errors has checked
     return blsimpv.(S0, flat.strikes, flat.rates, flat.maturities, prices, flat.dividends, flat.is_call) .- @inbounds(vols[flat.positions])
 end
 
@@ -106,9 +112,14 @@ model_prices(new_model, cache, i::Integer) = active_prices(new_model, cache, fin
 # The checks on the differentiated path are validations (their branches are not traced, #39): named functions marked
 # @non_differentiable and called directly, not ChainRulesCore.@ignore_derivatives blocks, whose closures Zygote traces
 # (~11 μs each, FinancialMonteCarlo#80, #85; #43). The throws are out of line (Enzyme, EnzymeAD/Enzyme.jl#4053).
-@noinline throw_dimension_mismatch(vols, mktData) = throw(DimensionMismatch("vols is $(size(vols)), the surface of mktData $(size(mktData.Volatility))"))
+@noinline throw_dimension_mismatch(vols, mktData) = throw(DimensionMismatch("vols has $(length(vols)) quotes, the surface of mktData $(length(flatview(mktData.Volatility)))"))
+@noinline throw_layout_mismatch(vols, mktData) = throw(DimensionMismatch("vols has $(quote_counts(vols)) quotes per maturity, the surface of mktData $(quote_counts(mktData.Volatility))"))
 @noinline throw_domain_error(value, msg) = throw(DomainError(value, msg))
-check_surface_size(vols, mktData) = size(vols) == size(mktData.Volatility) ? nothing : throw_dimension_mismatch(vols, mktData)
+# The quotes: flat (every quote of the surface, maturity by maturity), or shaped as the surface, a smile per maturity.
+check_surface_size(vols::AbstractVector, mktData) = length(vols) == length(flatview(mktData.Volatility)) ? nothing : throw_dimension_mismatch(vols, mktData)
+check_surface_size(vols::VectorOfVectors, mktData) = vols.elem_ptr == mktData.Volatility.elem_ptr ? nothing : throw_layout_mismatch(vols, mktData)
+flat_quotes(vols::AbstractVector) = vols
+flat_quotes(vols::VectorOfVectors) = flatview(vols)
 function check_prices(prices)
     lowest = minimum(prices)
     return lowest > 0 ? nothing : throw_domain_error(lowest, "a model price is not positive")
@@ -166,7 +177,7 @@ function loss(::Type{R}, params, model, method, mktData, cache) where {R}
 end
 
 # The loss without the try, which is what the reverse rules differentiate.
-loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_squared_errors(cache.method, params, model, method, mktData, cache, mktData.Volatility))
+loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_squared_errors(cache.method, params, model, method, mktData, cache, flatview(mktData.Volatility)))
 
 # Half the sum of the squared volatility errors: the errors of vol_errors, then their squares. The closed form on the
 # host has a loop of its own (below).
@@ -181,7 +192,7 @@ function half_squared_errors(m::FinancialClosedForms.AnalyticMethod{FinancialMon
     scalar_loop(params, vols) || return half_squared_errors(nothing, params, model, method, mktData, cache, vols)
     new_model = FinancialMonteCarlo.set_parameters!(model, params)
     check_surface_size(vols, mktData)
-    return analytic_half_squares(new_model, cache, vols)
+    return analytic_half_squares(new_model, cache, flat_quotes(vols))
 end
 # Whether the arrays can be read one number at a time: not when Reactant traces them (its extension), where the loop would
 # be unrolled over the quotes and the check of each price would branch on a traced number.
@@ -197,7 +208,7 @@ function analytic_half_squares(new_model, cache, vols)
         for _ in eachindex(cache.strikes[i])
             k += 1
             # in bounds: k runs over the flat quotes, maturity by maturity in the order of cache.active, and the positions
-            # come from LinearIndices of the surface, whose size is checked
+            # come from the offsets of the maturities of the surface, whose size is checked
             @inbounds K, isCall, r, d, position = flat.strikes[k], flat.is_call[k], flat.rates[k], flat.dividends[k], flat.positions[k]
             price = price_of(K, isCall)
             check_price(price)
