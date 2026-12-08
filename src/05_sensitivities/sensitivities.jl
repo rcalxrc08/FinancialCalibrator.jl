@@ -144,7 +144,7 @@ objects, ForwardDiff when it is loaded and finite differences otherwise by defau
 ForwardDiff everywhere suits a model with few parameters. With a reverse mode outer backend and many quotes, `x` is the
 one to change: the pullback needs ``(\\partial_v \\nabla_x L)^\\top w``, which forward mode gets one direction per quote.
 """
-function calibrated_parameters(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, vols::AbstractVector = flatview(mktData.Volatility), opt_method::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, opt_options::Optim.Options = DEFAULT_OPTIONS; parametrization::Parametrization = default_parametrization(model), autodiff::ADTypes.AbstractADType = default_backend(), polish_backend::ADTypes.AbstractADType = default_backend(), conditions_backend::ADTypes.AbstractADType = default_backend(), implicit_backends::NamedTuple{(:x, :y)} = (x = default_backend(), y = default_backend()), min_vega::Real = 1e-3)
+function calibrated_parameters(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, vols::AbstractVector = flat_values(mktData.Volatility), opt_method::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, opt_options::Optim.Options = DEFAULT_OPTIONS; parametrization::Parametrization = default_parametrization(model), autodiff::ADTypes.AbstractADType = default_backend(), polish_backend::ADTypes.AbstractADType = default_backend(), conditions_backend::ADTypes.AbstractADType = default_backend(), implicit_backends::NamedTuple{(:x, :y)} = (x = default_backend(), y = default_backend()), min_vega::Real = 1e-3)
     check_surface_size(vols, mktData)
     # the variables at the solution, with the rules of ImplicitDifferentiation; the parameters follow by the chain rule
     return parametrization.to_params(calibrated_variables(flat_quotes(vols), model, und, pricing_method, mktData, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, implicit_backends, min_vega))
@@ -189,7 +189,7 @@ calibrated_variables(vols::AbstractVector{<:Real}, setup::Vararg{Any, N}) where 
 # Mooncake gives a zero derivative: Mooncake would otherwise differentiate the setup, copies from the GPU included.
 function implicit_calibration(model, und, pricing_method, mktData, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, implicit_backends, min_vega)
     cache = loss_cache(model, und, pricing_method, mktData; min_vega = min_vega)
-    V = typeof(flatview(mktData.Volatility))
+    V = typeof(flat_values(mktData.Volatility))
     X = typeof(parametrization.from_params(FinancialMonteCarlo.get_parameters(model)))
     # the byproduct of #49 for quotes on the host; on the device the conditions keep the gradient at the current quotes
     Q = V <: Array ? LinearQuotes{V, X, Matrix{eltype(X)}, typeof(cache.flat.positions)} : Nothing

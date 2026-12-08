@@ -74,9 +74,16 @@ function validate_market_data(TimeToMaturity, MaturityDates, ZeroRates, Strikes,
     (length(MaturityDates) == n && length(ZeroRates) == n && length(Strikes) == n) || throw(DimensionMismatch("MarketData needs one maturity date, zero rate and smile per maturity: $n maturities, $(length(MaturityDates)) dates, $(length(ZeroRates)) rates, $(length(Strikes)) smiles"))
     Strikes.elem_ptr == Volatility.elem_ptr || throw(DimensionMismatch("the strikes and the volatilities of MarketData must have the same number of quotes per maturity: $(quote_counts(Strikes)) and $(quote_counts(Volatility))"))
     all(>(0), diff(Strikes.elem_ptr)) || throw(ArgumentError("every maturity of MarketData must have at least one quote: $(quote_counts(Strikes))"))
+    (exact_storage(Strikes) && exact_storage(Volatility)) || throw(ArgumentError("the strikes and the volatilities of MarketData must store their quotes only (a VectorOfVectors built from vectors of vectors)"))
     return nothing
 end
 quote_counts(v::VectorOfVectors) = diff(v.elem_ptr)
+exact_storage(v::VectorOfVectors) = first(v.elem_ptr) == firstindex(v.data) && last(v.elem_ptr) == lastindex(v.data) + 1
+
+# The flat strikes or quotes of MarketData: the storage of the VectorOfVectors, which its constructor checks to hold the
+# quotes only. ArraysOfArrays' flatview is the same vector, but typed as a Union with a view of it (its storage may be
+# longer): the solver of calibrated_parameters would not be inferred, which Enzyme's rules need.
+flat_values(v::VectorOfVectors) = v.data
 
 # The floating point type is the promotion of the types of all the numeric inputs.
 function MarketData(TimeToMaturity::AbstractVector{<:Real}, MaturityDates::AbstractVector{Date}, ZeroRates::AbstractVector{<:Real}, Strikes::AbstractVector{<:AbstractVector{<:Real}}, Volatility::AbstractVector{<:AbstractVector{<:Real}})
@@ -95,7 +102,7 @@ quote_range(mktData::MarketData, i::Integer) = mktData.Volatility.elem_ptr[i]:(m
 # their flat vector.
 with_surface_layout(mktData::MarketData, flat::AbstractVector) = VectorOfArrays(flat, mktData.Volatility.elem_ptr, mktData.Volatility.kernel_size, ArraysOfArrays.no_consistency_checks)
 # The same market data with the quotes `vols`, flat, converted to the array type of its quotes.
-with_volatilities(mktData::MarketData, vols::AbstractVector{<:Real}) = MarketData(mktData.TimeToMaturity, mktData.MaturityDates, mktData.ZeroRates, mktData.Strikes, with_surface_layout(mktData, convert(typeof(flatview(mktData.Volatility)), vols)))
+with_volatilities(mktData::MarketData, vols::AbstractVector{<:Real}) = MarketData(mktData.TimeToMaturity, mktData.MaturityDates, mktData.ZeroRates, mktData.Strikes, with_surface_layout(mktData, convert(typeof(flat_values(mktData.Volatility)), vols)))
 
 Base.eltype(::Type{<:MarketData{T}}) where {T} = T
 Base.eltype(::MarketData{T}) where {T} = T
@@ -107,4 +114,4 @@ implied_dividend(underlying::FinancialMonteCarlo.AbstractUnderlying, mat::Real) 
 # The flat strikes and quotes move to the device; the maturities and the offsets stay on the host, as in
 # FinancialMonteCarlo's OptionSurface: ArraysOfArrays' own adapt_structure moves the offsets too, and every Strikes[i]
 # would read them back from the device.
-Adapt.adapt_structure(to, m::MarketData) = MarketData(m.TimeToMaturity, m.MaturityDates, m.ZeroRates, with_surface_layout(m, Adapt.adapt(to, flatview(m.Strikes))), with_surface_layout(m, Adapt.adapt(to, flatview(m.Volatility))))
+Adapt.adapt_structure(to, m::MarketData) = MarketData(m.TimeToMaturity, m.MaturityDates, m.ZeroRates, with_surface_layout(m, Adapt.adapt(to, flat_values(m.Strikes))), with_surface_layout(m, Adapt.adapt(to, flat_values(m.Volatility))))

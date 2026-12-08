@@ -144,6 +144,12 @@ progress("Running the core testset")
         # the surface itself is flattened
         @test calibrated_parameters(model, und, AnalyticMethod(), mkt, mkt.Volatility) == calibrated_parameters(model, und, AnalyticMethod(), mkt)
         @test_throws DimensionMismatch calibrated_parameters(model, und, AnalyticMethod(), mkt, grid.Volatility)
+        # the implicit function is inferred (Enzyme's rules need it): ArraysOfArrays' flatview is a Union, the package reads
+        # the storage of the quotes, which MarketData checks to hold the quotes only
+        setup = (model, und, AnalyticMethod(), mkt, FC.DEFAULT_OPTIMIZER, FC.DEFAULT_OPTIONS, default_parametrization(model), FC.default_backend(), FC.default_backend(), FC.default_backend(), (x = FC.default_backend(), y = FC.default_backend()), 1e-3)
+        @test only(Base.return_types(FC.calibrated_variables, (Vector{Float64}, typeof.(setup)...))) == Vector{Float64}
+        longer = FC.VectorOfArrays(zeros(30), mkt.Volatility.elem_ptr, mkt.Volatility.kernel_size, FC.ArraysOfArrays.no_consistency_checks)
+        @test_throws ArgumentError MarketData(mkt.TimeToMaturity, mkt.MaturityDates, mkt.ZeroRates, mkt.Strikes, longer)
         # Adapt moves the flat vectors and keeps the offsets of the maturities
         moved = FC.Adapt.adapt(Array, mkt)
         @test moved.Volatility.elem_ptr === mkt.Volatility.elem_ptr && flatview(moved.Strikes) == flatview(mkt.Strikes)

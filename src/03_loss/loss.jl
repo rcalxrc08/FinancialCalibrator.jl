@@ -11,7 +11,7 @@ function loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteC
     S0 = und.S0
     maturities, rates = mktData.TimeToMaturity, mktData.ZeroRates
     # the strikes of all the maturities, flat; those of maturity i at quote_range(mktData, i) (#25)
-    strikes = flatview(mktData.Strikes)
+    strikes = flat_values(mktData.Strikes)
     dividends = [implied_dividend(und, t) for t in maturities]
     # the indices of the quotes kept within their maturity, on the host; the strikes and the call flags live where the
     # strikes live
@@ -77,8 +77,8 @@ the quoted volatilities, flat as `flatview(mktData.Volatility)` (every quote, ma
 `mktData.Volatility`. Generic in the number type of `params` and of `vols`, so that it can be differentiated with respect
 to both. Throws on invalid parameters, and a `DomainError` on a price that is not positive.
 """
-vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData); vols::AbstractVector = flatview(mktData.Volatility)) = vol_errors(params, model, method, mktData, cache; vols = vols)
-function vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractVector = flatview(mktData.Volatility))
+vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData); vols::AbstractVector = flat_values(mktData.Volatility)) = vol_errors(params, model, method, mktData, cache; vols = vols)
+function vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractVector = flat_values(mktData.Volatility))
     # set_parameters! returns a new model, it does not mutate `model` (inferred since FinancialMonteCarlo 0.7; the loop
     # over the maturities stays a function of its own, a barrier should a model's type not be inferred).
     new_model = FinancialMonteCarlo.set_parameters!(model, params)
@@ -112,11 +112,11 @@ model_prices(new_model, cache, i::Integer) = active_prices(new_model, cache, fin
 # The checks on the differentiated path are validations (their branches are not traced, #39): named functions marked
 # @non_differentiable and called directly, not ChainRulesCore.@ignore_derivatives blocks, whose closures Zygote traces
 # (~11 μs each, FinancialMonteCarlo#80, #85; #43). The throws are out of line (Enzyme, EnzymeAD/Enzyme.jl#4053).
-@noinline throw_dimension_mismatch(vols, mktData) = throw(DimensionMismatch("vols has $(length(vols)) quotes, the surface of mktData $(length(flatview(mktData.Volatility)))"))
+@noinline throw_dimension_mismatch(vols, mktData) = throw(DimensionMismatch("vols has $(length(vols)) quotes, the surface of mktData $(length(flat_values(mktData.Volatility)))"))
 @noinline throw_layout_mismatch(vols, mktData) = throw(DimensionMismatch("vols has $(quote_counts(vols)) quotes per maturity, the surface of mktData $(quote_counts(mktData.Volatility))"))
 @noinline throw_domain_error(value, msg) = throw(DomainError(value, msg))
 # The quotes: flat (every quote of the surface, maturity by maturity), or shaped as the surface, a smile per maturity.
-check_surface_size(vols::AbstractVector, mktData) = length(vols) == length(flatview(mktData.Volatility)) ? nothing : throw_dimension_mismatch(vols, mktData)
+check_surface_size(vols::AbstractVector, mktData) = length(vols) == length(flat_values(mktData.Volatility)) ? nothing : throw_dimension_mismatch(vols, mktData)
 check_surface_size(vols::VectorOfVectors, mktData) = vols.elem_ptr == mktData.Volatility.elem_ptr ? nothing : throw_layout_mismatch(vols, mktData)
 flat_quotes(vols::AbstractVector) = vols
 flat_quotes(vols::VectorOfVectors) = flatview(vols)
@@ -177,7 +177,7 @@ function loss(::Type{R}, params, model, method, mktData, cache) where {R}
 end
 
 # The loss without the try, which is what the reverse rules differentiate.
-loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_squared_errors(cache.method, params, model, method, mktData, cache, flatview(mktData.Volatility)))
+loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_squared_errors(cache.method, params, model, method, mktData, cache, flat_values(mktData.Volatility)))
 
 # Half the sum of the squared volatility errors: the errors of vol_errors, then their squares. The closed form on the
 # host has a loop of its own (below).

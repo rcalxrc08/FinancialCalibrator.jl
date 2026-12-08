@@ -59,13 +59,13 @@ function calibrate_cached(model::FinancialMonteCarlo.BaseProcess, pricing_method
     converged, iterations, loss_calls = Optim.converged(result), Optim.iterations(result), Optim.f_calls(result)
     OptimalParameters = parametrization.to_params(x)
     # shaped as the surface, on the host: a smile per maturity (#25), NaN at the quotes left out
-    ModelVolatility = VectorOfArrays(fill(T(NaN), length(flatview(mktData.Volatility))), copy(mktData.Volatility.elem_ptr), copy(mktData.Volatility.kernel_size), ArraysOfArrays.no_consistency_checks)
+    ModelVolatility = VectorOfArrays(fill(T(NaN), length(flat_values(mktData.Volatility))), copy(mktData.Volatility.elem_ptr), copy(mktData.Volatility.kernel_size), ArraysOfArrays.no_consistency_checks)
     e === nothing && return CalibratedData(OptimalParameters, T(Inf), ModelVolatility, converged, iterations, loss_calls)
     # the value and the model volatilities from the errors at the optimum, which the polish has already computed: the
     # surface is not priced again (#22). The errors are maturity by maturity, in the order of the positions of the
     # cache in the flat quotes.
     positions = cache.flat.positions
-    flatview(ModelVolatility)[positions] = Array(flatview(mktData.Volatility)[positions]) .+ Array(e)
+    flat_values(ModelVolatility)[positions] = Array(flat_values(mktData.Volatility)[positions]) .+ Array(e)
     return CalibratedData(OptimalParameters, T(sum(abs2, e) / 2), ModelVolatility, converged, iterations, loss_calls)
 end
 
