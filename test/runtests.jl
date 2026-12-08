@@ -116,16 +116,7 @@ progress("Running the core testset")
         # these closed forms: a calibrated mixture prices exotics by Monte Carlo consistently (#30)
         sobol = MonteCarloConfiguration(2^14, 50; sampling = FinancialMonteCarlo.SobolMC())
         @test pricer(model, und, zr, sobol, calls) ≈ pc atol = 0.05
-        # the kernel is straight code for Zygote (#39): no branch, no tuple `map`, no `oftype`, so its pullback is inferred
-        # (an uninferred one made the gradient 33 times slower); the gradient against ForwardDiff, also where κ ≤ 0
-        for (m, K) in ((model, 100.0), (up, 10.0)), isCall in (true, false)
-            k = FC.analytic_kernel(m, S0, r, 0.03, T)
-            price_of(k) = k(K, isCall)
-            @test !occursin("Any", string(only(Base.return_types(Zygote.pullback, Tuple{typeof(price_of), typeof(k)}))))
-            g = Zygote.gradient(price_of, k)[1]
-            fd = ForwardDiff.gradient(x -> FC.LognormalMixtureKernel(x[1], x[2], (x[3], x[4]), (x[5], x[6]), r, T)(K, isCall), [k.F, k.shift, k.σ..., k.w...])
-            @test [g.F, g.shift, g.σ..., g.w...] ≈ fd rtol = 1e-12
-        end
+        # the kernel itself (Zygote pullback inferred, gradients against ForwardDiff) is tested in FinancialClosedForms
     end
 
     @testset "Black and Scholes, closed form" begin

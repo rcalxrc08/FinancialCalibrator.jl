@@ -162,3 +162,15 @@ the details stay in the reference each entry points to.
 The docs set `canonical` to https://rcalxrc08.github.io/FinancialCalibrator.jl/, so the versioned and unversioned copies of a page count as one for search
 engines, and `CITATION.cff` gives GitHub and Zenodo the citation metadata; the GitHub description, homepage and topics
 were set at the same time.
+
+## D-013 (2026-12-08, #19) The closed forms are a package of their own: FinancialClosedForms.jl
+
+- **Decision:** `AnalyticMethod`, its generic `pricer`, the kernels and models, `FinancialCalibratorCUDAMooncakeExt` (the
+  Mooncake rule on the device) and `check_shift` of the Reactant extension move to FinancialClosedForms.jl (LocalRegistry,
+  rcalxrc08/FinancialClosedForms.jl, #19 is its #1). FinancialCalibrator depends on it and re-exports `AnalyticMethod`.
+- **Why:** the closed forms are a method of FinancialMonteCarlo's `pricer` interface, not specific to calibration, and
+  the numerical packages need them as references.
+- **Consequences:** a new closed form is a PR there; the kernel's own tests (Zygote pullback, gradients) moved with it,
+  the calibration tests with `AnalyticMethod` stay here. Black and Scholes calls `blsprice` there (its D-003).
+- **Status:** active
+

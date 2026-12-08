@@ -118,8 +118,10 @@ slnm.OptimalParam
 
 ## Other closed forms
 
-A model gets a closed form by two methods, `FinancialCalibrator.analytic_price_type(model)` (the number type of its
-prices) and `FinancialCalibrator.analytic_kernel(model, S0, r, d, T)` (a callable `(K, isCall) -> price`, an isbits
+The closed forms live in [FinancialClosedForms.jl](https://github.com/rcalxrc08/FinancialClosedForms.jl), which
+FinancialCalibrator re-exports `AnalyticMethod` from. A model gets a closed form there by two methods,
+`FinancialClosedForms.analytic_price_type(model)` (the number type of its prices) and
+`FinancialClosedForms.analytic_kernel(model, S0, r, d, T)` (a callable `(K, isCall) -> price`, an isbits
 struct so that a GPU broadcast captures it); `pricer(model, und, zero_rate, AnalyticMethod(), smile)` does the rest, on the
 host or on the device.
 
