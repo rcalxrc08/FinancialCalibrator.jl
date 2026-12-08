@@ -5,7 +5,7 @@ an agent reads first._ Updated: 2026-12-08
 
 ## Current focus
 
-#25 (2026-12-08, branch `claude/ecstatic-dirac-29vsdf`, D-015): a strike grid per maturity. `MarketData` holds a smile
+#25 (2026-12-08, branch `strike-grid-per-maturity`, D-015): a strike grid per maturity. `MarketData` holds a smile
 per maturity in the layout of FinancialMonteCarlo's `OptionSurface` (ArraysOfArrays `VectorOfVectors`, flat strikes and
 quotes, offsets on the host); the quotes are differentiated flat (`flatview(mkt.Volatility)`), `ModelVolatility` has
 the layout of the surface, the grid/matrix constructor stays. The adapter keeps the moneyness points of each maturity,
@@ -95,7 +95,7 @@ the pricer, not this package; nothing new opened.
 - #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
 - #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.
 - #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search). Measured 2026-12-07 (comment 7495660440): `MoreThuente` 77 → 31 calls (535 → 253 ms, and 317 → 243 ms in Float64), a `g_tol` scaled by `sqrt(eps(T))` 156 ms; both change defaults, decide with #33. #51 closed as not planned (2026-12-03): the secant polish saves 30% of the Jacobians only on Heston, and stops early on Kou.
-- #25 a strike grid per maturity: done on `claude/ecstatic-dirac-29vsdf` (D-015); #19 moved to FinancialClosedForms.jl as its #1 (2026-12-08);
+- #25 a strike grid per maturity: done on `strike-grid-per-maturity` (D-015); #19 moved to FinancialClosedForms.jl as its #1 (2026-12-08);
   #9 maturities in parallel. #10 closed (2026-11-27): the settings table of `docs/src/backends.md` has the tolerance forms too; ε = 1e-6 meets
   4e-8 in volatility for every model, at 2-7 ms per loss spent choosing the sizes (#47 chooses the Lewis ones once); Variance
   Gamma is best with `CosMethod(1e-4)`. #47 done for `LewisMethod(ε)` (see Current focus).
