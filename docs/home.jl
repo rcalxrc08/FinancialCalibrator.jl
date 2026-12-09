@@ -46,10 +46,6 @@ function model_surface(d, strikes, maturities)
 end
 
 rms_bp(res) = 1e4 * sqrt(2 * res.OptimalValue / count(!isnan, flatview(res.ModelVolatility)))
-# A surface whose maturities have the same strikes (the DAX, the guides) as a matrix, maturities × strikes, for the
-# heatmaps: from the smiles of MarketData or CalibratedData, or from the flat quotes (a row of a Jacobian), #25.
-grid(v::AbstractVector{<:AbstractVector}) = permutedims(reduce(hcat, collect.(v)))
-grid(flat::AbstractVector{<:Real}, maturities::Integer, strikes::Integer) = permutedims(reshape(flat, strikes, maturities))
 
 # ---------- The hero: the calibrated surface and the quotes, in perspective, as an SVG of its own ----------
 

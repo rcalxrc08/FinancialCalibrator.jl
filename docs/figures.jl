@@ -60,6 +60,11 @@ function exotic_figure(theme, (maturities, strikes, sensitivities))
     return p
 end
 
+# A surface whose maturities have the same strikes (the DAX, the guides) as a matrix, maturities × strikes, for the
+# heatmaps: from the smiles of MarketData or CalibratedData, or from the flat quotes (a row of a Jacobian), #25. Defined
+# before its first use below, not in home.jl: there Plots.grid was called instead.
+grid(v::AbstractVector{<:AbstractVector}) = permutedims(reduce(hcat, collect.(v)))
+grid(flat::AbstractVector{<:Real}, maturities::Integer, strikes::Integer) = permutedims(reshape(flat, strikes, maturities))
 # up to the implicit derivatives: pages.jl draws them, and the singular values of the page, from the same module
 const CALIBRATION_PAGE = page_module("calibration.md", "calibration", :∂p_∂v)
 let calibration = CALIBRATION_PAGE

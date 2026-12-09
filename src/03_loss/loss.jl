@@ -11,7 +11,7 @@ function loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteC
     S0 = und.S0
     maturities, rates = mktData.TimeToMaturity, mktData.ZeroRates
     # the strikes of all the maturities, flat; those of maturity i at quote_range(mktData, i) (#25)
-    strikes = flat_values(mktData.Strikes)
+    strikes = quoted_strike_values(mktData)
     dividends = [implied_dividend(und, t) for t in maturities]
     # the indices of the quotes kept within their maturity, on the host; the strikes and the call flags live where the
     # strikes live
@@ -77,8 +77,8 @@ the quoted volatilities, flat as `flatview(mktData.Volatility)` (every quote, ma
 `mktData.Volatility`. Generic in the number type of `params` and of `vols`, so that it can be differentiated with respect
 to both. Throws on invalid parameters, and a `DomainError` on a price that is not positive.
 """
-vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData); vols::AbstractVector = flat_values(mktData.Volatility)) = vol_errors(params, model, method, mktData, cache; vols = vols)
-vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractVector = flat_values(mktData.Volatility)) = quote_errors(params, model, method, mktData, cache, vols)
+vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData); vols::AbstractVector = quoted_volatilities(mktData)) = vol_errors(params, model, method, mktData, cache; vols = vols)
+vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractVector = quoted_volatilities(mktData)) = quote_errors(params, model, method, mktData, cache, vols)
 
 # vol_errors with the quotes as a positional argument: what the package differentiates (the loss, the polish, the
 # conditions). Zygote differentiates the lowering of a keyword call as well: a keyword is 5x slower than a positional
@@ -144,6 +144,15 @@ check_price(price) = price > 0 ? nothing : throw_domain_error(price, "a model pr
 ChainRulesCore.@non_differentiable check_price(::Any)
 ChainRulesCore.@non_differentiable check_surface_size(::Any, ::Any)
 ChainRulesCore.@non_differentiable check_prices(::Any)
+# The quotes and the strikes of the surface as flat vectors, as data: the loss and vol_errors are functions of the
+# parameters, and a derivative with respect to the quotes passes them explicitly (`vols`, the conditions of
+# calibrated_parameters); the strikes are never differentiated. No derivative, so that Zygote does not project a cotangent
+# onto the VectorOfVectors: on the device that projection is an ArraysOfArrays kernel taking a type argument, which CUDA
+# refuses (the GPU test of the Zygote gradient, #25; loss builds its cache inside the differentiated function).
+quoted_volatilities(mktData) = flat_values(mktData.Volatility)
+quoted_strike_values(mktData) = flat_values(mktData.Strikes)
+ChainRulesCore.@non_differentiable quoted_volatilities(::Any)
+ChainRulesCore.@non_differentiable quoted_strike_values(::Any)
 ChainRulesCore.@non_differentiable resize_methods!(::Any, ::Any, ::Any)
 
 implied_volatilities(S0, mktData::MarketData, cache, prices, i::Integer) = blsimpv.(S0, cache.strikes[i], mktData.ZeroRates[i], mktData.TimeToMaturity[i], prices, cache.dividends[i], cache.is_call[i])
@@ -193,7 +202,7 @@ function loss(::Type{R}, params, model, method, mktData, cache) where {R}
 end
 
 # The loss without the try, which is what the reverse rules differentiate.
-loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_squared_errors(cache.method, params, model, method, mktData, cache, flat_values(mktData.Volatility)))
+loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_squared_errors(cache.method, params, model, method, mktData, cache, quoted_volatilities(mktData)))
 
 # Half the sum of the squared volatility errors: the errors of vol_errors, then their squares. The closed form on the
 # host has a loop of its own (below).
@@ -204,10 +213,6 @@ half_squared_errors(::Any, params, model, method, mktData, cache, vols) = sum(ab
 # error, accumulated by muladd. No array is allocated: the value, ForwardDiff and Enzyme are about 4% faster than prices
 # per maturity, a vcat and one broadcast of blsimpv, Mooncake 15%; Zygote is about 2x slower on the scalar loop (#54).
 # On the device (CudaMode) and for traced numbers (the Reactant extension) the broadcast stays.
-function half_squared_errors(m::FinancialClosedForms.AnalyticMethod{FinancialMonteCarlo.SerialMode}, params, model, method, mktData, cache, vols::VectorOfVectors)
-    check_surface_size(vols, mktData)
-    return half_squared_errors(m, params, model, method, mktData, cache, flatview(vols))
-end
 function half_squared_errors(m::FinancialClosedForms.AnalyticMethod{FinancialMonteCarlo.SerialMode}, params, model, method, mktData, cache, vols)
     scalar_loop(params, vols) || return half_squared_errors(nothing, params, model, method, mktData, cache, vols)
     new_model = FinancialMonteCarlo.set_parameters!(model, params)
@@ -260,7 +265,7 @@ end
 # a Bool, nothing to differentiate.
 function priceable(params, model, method, mktData, cache)
     try
-        quote_errors(primal_value.(params), model, method, mktData, cache, flat_values(mktData.Volatility))
+        quote_errors(primal_value.(params), model, method, mktData, cache, quoted_volatilities(mktData))
         return true
     catch e
         numerical_failure(e) || rethrow()

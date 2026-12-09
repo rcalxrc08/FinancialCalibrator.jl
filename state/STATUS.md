@@ -13,7 +13,7 @@ Enzyme runs `priceable` through `invokelatest` (group 7: a `DomainError` instead
 a regression of #25: the Enzyme Jacobian of `vol_errors` on the Fourier methods needed runtime activity (the identity
 `flat_quotes` returned the constant quotes), now tested with Enzyme `calibrate` on Heston/Cos. Upstream, filed:
 FinancialFFT#111 (Mooncake with the Clenshaw rrules, Lewis 1.8x; allocations, GC 8% of a Fourier loss),
-PatternVectors#28 (`materialize_mixture` not specialized). To report: Zygote's pullback regenerated for a
+PatternVectors#28 (`materialize_mixture` not specialized; fixed on PatternVectors main 2fed9e6, 2026-12-09). To report: Zygote's pullback regenerated for a
 `UnionAll`-typed keyword (toy in `references/autodiff.md`).
 
 #25 (2026-12-08, branch `strike-grid-per-maturity`, D-015): a strike grid per maturity. `MarketData` holds a smile
@@ -21,9 +21,10 @@ per maturity in the layout of FinancialMonteCarlo's `OptionSurface` (ArraysOfArr
 quotes, offsets on the host); the quotes are differentiated flat (`flatview(mkt.Volatility)`), `ModelVolatility` has
 the layout of the surface, the grid/matrix constructor stays. The adapter keeps the moneyness points of each maturity,
 the CBOE strategies the listed strikes of each expiry within `moneyness = (0.8, 1.2)` (no interpolation, #11). On DAX
-the loss and the calibration are unchanged bit for bit. Breaking, for 0.5.0. Not run here: `test/gpu.jl` (no GPU),
-`test/local/cboe_spx.jl` (the SPX chain is not in the repository; it now keeps every listed strike in range, so its
-thresholds may need a look), the docs build.
+the loss and the calibration are unchanged bit for bit. Breaking, for 0.5.0. Run locally 2026-12-09 (PR #58): `test/gpu.jl`
+after making the flat quotes and strikes non-differentiable (Zygote projected onto the device `VectorOfVectors`),
+`test/local/cboe_spx.jl` (8/8), the docs build (the `grid` helper of the heatmaps moved before its first use in
+`docs/figures.jl`, which otherwise called `Plots.grid`).
 
 #44 (2026-12-08, branch `closed-forms-package`, D-014): the closed-form loss on the host is one scalar loop over the
 quotes (4% faster for the value, ForwardDiff and Enzyme, 15% for Mooncake); Zygote 2x slower on it, #54. Needs
