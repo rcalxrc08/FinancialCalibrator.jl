@@ -24,6 +24,14 @@ function synthetic_market(true_model, method; S0 = 100.0, r = 0.01, d = 0.0, T =
     return MarketData(T, dates, fill(r, length(T)), strikes, vols)
 end
 
+# The Enzyme Jacobian of vol_errors on a Fourier method (#41): the data are constants of the module, as in a script.
+# Enzyme sees captured globals as constant memory, which #25 broke (the flat quotes returned by an identity function
+# needed runtime activity); the locals of a testset do not show it.
+const HESTON_ERRORS = let (und, mkt) = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy())), model = HestonProcess(0.25, 0.25, 0.0, 1.0, -0.5, 0.05)
+    (model = model, mkt = mkt, cache = FC.loss_cache(model, und, CosMethod(1024), mkt))
+end
+heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON_ERRORS.mkt, HESTON_ERRORS.cache)
+
 @testset "Models and methods" begin
     progress("Models and methods")
     und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
@@ -202,10 +210,51 @@ end
             @test DI.gradient(mixture_loss, backend, p) ≈ reference rtol = 1e-12
             @test DI.value_and_gradient(bs_loss, backend, [-0.2]) == (Inf, [0.0])
             @test_throws MethodError DI.gradient(x -> FC.loss(x, bs, und, NoPricer(), mkt), backend, [0.2])
+            # Mooncake keeps the rule of the loss and reuses it (#41): the same gradient again, after the failures above
+            @test DI.gradient(mixture_loss, backend, p) ≈ reference rtol = 1e-12
             @test isfinite(calibrate(model, und, AnalyticMethod(), mkt, LBFGS(); autodiff = backend).OptimalValue)
             synthetic = calibrate(model, und, AnalyticMethod(), smkt, LBFGS(); autodiff = backend)
             @test synthetic.OptimalValue < 1e-20
             @test synthetic.OptimalParam ≈ FinancialMonteCarlo.get_parameters(truth) rtol = 1e-8
         end
+    end
+
+    # Enzyme on Heston with CosMethod (#41): as autodiff of calibrate since FinancialFFT 0.6.3 (group 1, the Cos nodes
+    # were a float range); in Float32 Enzyme computes sqrt and inv of a ComplexF32 wrong, values included
+    # (EnzymeAD/Enzyme.jl#4108, group 7): the gradient of the loss must then be right or throw, never a zero gradient
+    # from an Inf loss at a point that can be priced (the Enzyme rules of priceable, #42).
+    @testset "Enzyme on Heston / Cos (#41)" begin
+        progress("Enzyme on Heston / Cos (#41)")
+        method = CosMethod(1024)
+        truth = HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04)
+        start = HestonProcess(0.25, 0.25, 0.0, 1.0, -0.5, 0.05)
+        hmkt = let c = FC.loss_cache(truth, und, method, mkt), v = copy(flatview(mkt.Volatility))
+            v[c.flat.positions] .= FC.vol_errors(FinancialMonteCarlo.get_parameters(truth), truth, method, mkt, c; vols = zero(v))
+            MarketData(mkt.TimeToMaturity, mkt.MaturityDates, mkt.ZeroRates, mkt.Strikes, [v[FC.quote_range(mkt, i)] for i in eachindex(mkt.Volatility)])
+        end
+        # the Jacobian of vol_errors with the quotes of the market as the default, in both modes (HESTON_ERRORS above)
+        p0 = FinancialMonteCarlo.get_parameters(HESTON_ERRORS.model)
+        J = ForwardDiff.jacobian(heston_errors, p0)
+        @testset "vol_errors Jacobian, $mode" for mode in (Enzyme.Forward, Enzyme.Reverse)
+            @test DI.jacobian(heston_errors, AutoEnzyme(; mode = mode, function_annotation = Enzyme.Const), p0) ≈ J rtol = 1e-10
+        end
+        res = calibrate(start, und, method, hmkt, LBFGS(); autodiff = AutoEnzyme(; mode = Enzyme.Forward, function_annotation = Enzyme.Const))
+        @test res.OptimalValue < 1e-20
+        @test res.OptimalParam ≈ FinancialMonteCarlo.get_parameters(truth) rtol = 1e-6
+        # Float32 on a flat dividend
+        und32 = Underlying(Float32(und.S0), Float32(FC.implied_dividend(und, 1.0)))
+        mkt32 = MarketData(Float32.(hmkt.TimeToMaturity), hmkt.MaturityDates, Float32.(hmkt.ZeroRates), [Float32.(k) for k in hmkt.Strikes], [Float32.(v) for v in hmkt.Volatility])
+        start32 = HestonProcess(0.25f0, 0.25f0, 0.0f0, 1.0f0, -0.5f0, 0.05f0)
+        cache32 = FC.loss_cache(start32, und32, method, mkt32)
+        p32 = FinancialMonteCarlo.get_parameters(start32)
+        loss32(x) = FC.loss(x, start32, method, mkt32, cache32)
+        reference = ForwardDiff.gradient(loss32, p32)
+        gradient32 = try
+            DI.gradient(loss32, AutoEnzyme(; mode = Enzyme.Reverse, function_annotation = Enzyme.Const), p32)
+        catch e
+            e isa DomainError || rethrow()
+            nothing
+        end
+        @test isnothing(gradient32) || isapprox(gradient32, reference; rtol = 1e-3)
     end
 end

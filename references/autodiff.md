@@ -39,12 +39,19 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   minimum, fresh processes interleaved): 1838 / 2211 μs with the blocks, 1504 / 1616 μs without; value and
   ForwardDiff unchanged. Enzyme and Mooncake are indifferent to the pattern (FinancialMonteCarlo#85). Which backends differentiate `vol_errors` and `loss` (checked 2026-11-19, DAX, mixture with
   `AnalyticMethod` and VG with Lewis, against ForwardDiff, one process each): every backend both. Heston/Cos fails
-  with Enzyme as `autodiff` of `calibrate` (#41, group 1). Zygote and Mooncake
+  with Enzyme as `autodiff` of `calibrate` (#41, group 1; fixed by FinancialFFT 0.6.3, tested in `test/models_methods.jl`
+  since 2026-12-08). Zygote and Mooncake
   cannot differentiate a `catch` (Zygote "pop_exception" where it runs, Mooncake rejects the `try` in reverse mode), so
   `loss(::Type{R}, ...)` has rules that run the `try` themselves around the reverse pass of `loss_value` (the loss
   without it), `Inf` with a zero gradient on a `numerical_failure` (#40, fixed 2026-11-20): a ChainRules `rrule` with a
   `RuleConfig` (`rrule_via_ad`) for Zygote, and a Mooncake `rrule!!` in the extension (`@from_rrule` passes no config)
-  around `build_rrule(loss_value, ...)`, which Mooncake caches per signature. The zero gradient is `zero(params)`: a
+  around a rule of `loss_value` taken from a pool per signature (#41, 2026-12-08): `build_rrule` caches the code but
+  returns a copy whose inner `LazyDerivedRule`s start unbuilt and whose stacks start empty, so a rule built at every call
+  compiled its inner rules again each time (opaque closures, 60% of the Mooncake gradient of the Heston/Cos loss). A rule
+  is taken out of the pool for a call and given back once its pullback has run (not reentrant while a pullback is
+  pending, not shared between threads), never after a forward pass that threw. Mooncake loss gradient on DAX, before →
+  after (bench, this branch, a loaded 4-core container): SLNM 101 → 57 μs, VG/Lewis 37 → 18 ms, Heston/Cos 32 → 10 ms
+  (on master, unloaded: VG 48 → 12 ms, Heston 63.6 → 10.2 ms). The zero gradient is `zero(params)`: a
   `ZeroTangent` reaches DifferentiationInterface as `nothing`. Tested as `autodiff` of `calibrate` with `LBFGS()` on
   DAX in `test/models_methods.jl`. Mooncake forward mode (`AutoMooncakeForward`, probed 2026-12-08, Mooncake 0.5.74, host): `loss`
   fails (`:the_exception` is not supported in forward mode, the `try`), `vol_errors` is exact but 2.5-4x slower than
@@ -52,11 +59,15 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   from ImplicitDifferentiation#239. A numerical failure is `Inf` only where the plain values cannot be priced either
   (`priceable`, #42): a failure of the derivatives alone propagates instead of passing as a zero gradient. `loss` runs
   that check after its `try`, not in the `catch`: arguments live into the `catch` made Enzyme ask for runtime activity
-  (Heston/Cos Float32, both modes); `priceable` is `EnzymeRules.inactive`, and the dual numbers lose their partials
-  through `primal_value` (a method per dual type, the ForwardDiff extension). It cannot catch Enzyme's Float32 Heston
-  failure (#41 group 7): there the primal itself is wrong inside the differentiated code, `sqrt`/`inv` of a `ComplexF32`
-  return garbage values (EnzymeAD/Enzyme.jl#4108, comment 7167307470), the prices are `NaN` and `check_prices` throws on
-  values, so `Inf` and a zero gradient remain until #4108 is fixed. Zygote on `vol_errors` needed `analytic_prices` without `.=` into `similar`: one allocating broadcast through the
+  (Heston/Cos Float32, both modes); the dual numbers lose their partials through `primal_value` (a method per dual
+  type, the ForwardDiff extension). Under Enzyme `priceable` has forward and reverse rules that call it through
+  `Base.invokelatest` (#41 group 7, 2026-12-08): Enzyme compiles an `inactive` call, and the body of a rule, into its own
+  module, where `sqrt`/`inv` of a `ComplexF32` return wrong values (EnzymeAD/Enzyme.jl#4108, values too: a probe saw
+  `sqrt(0.5f0 + 0.1f0im)` as `0 + 40002im` inside an inactive call). There `priceable` said "cannot be priced" (prices
+  `NaN`) at parameters that can be, and `loss` returned `Inf` with a zero gradient, silently (relative error 1 in the
+  bench). The dynamic call runs Julia's own compiled code: `priceable` is `true`, and `loss` throws the `DomainError` of
+  the derivatives, as #42 intends, until #4108 is fixed (bench `heston host32 A EnzymeF/EnzymeR`: `FAIL DomainError`
+  instead of `err 1e+00`; test "Enzyme on Heston / Cos (#41)"). Zygote on `vol_errors` needed `analytic_prices` without `.=` into `similar`: one allocating broadcast through the
   isbits callable `PriceAs{PT}`, a closure over `PT` is not isbits and a GPU broadcast refuses it. On the device Zygote (0.7.18) differentiates the
   fields of a broadcast callable by rebuilding it with dual numbers: only fields typed by a bare, unbounded type parameter
   can hold them (`LognormalMixtureKernel` has one per field, its tuples included, and an outer constructor sets `N`), and
@@ -102,6 +113,23 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   code on purpose). Benchmark Zygote with interpolated arguments and no splatting: literal arguments constant-fold the
   whole gradient (2.6 ns), and `@btime gradient($f, $(args)...)` splats at run time (`jl_f__apply_iterate`, boxed
   Float64s, microseconds that are the harness's). Gradients identical for calls and puts.
+- **Enzyme and functions that return their argument** (#41, 2026-12-08). The flat quotes went through `flat_quotes`,
+  the identity on a flat vector (#25). Enzyme compiled it as a call (`@inline` did not change that) that returns the
+  quotes, and when those are the constant data of the market (the default of `vol_errors`, in a closure over globals,
+  as in `bench/` or a script) it could not prove the returned memory inactive: the `vol_errors` Jacobian on Lewis and
+  Cos asked for runtime activity in both modes (the closed form, and every loss gradient, were fine). `quote_errors`
+  and `half_squared_errors` now dispatch on the layout instead (D-016). Tested with module-level `const` data in
+  `test/models_methods.jl`: the locals of a testset do not show it.
+- **Zygote and keyword arguments** (#41, 2026-12-08). Zygote differentiates the lowering of a keyword call. A keyword
+  typed by a `UnionAll` (`vols::AbstractMatrix{<:Number}`, the keyword of `vol_errors` before #25) builds the type at
+  run time, a call with `DataType` arguments whose pullback Zygote generates again at every call (`_pullback_generator`,
+  IRTools reflection): 60% of the Zygote gradient of the mixture's loss. A toy `f(x; v::AbstractVector{<:Number} = x)`:
+  318 μs per gradient, `v::AbstractVector` 4.8 μs, positional `f(x, v)` 1 μs. The package differentiates
+  `quote_errors(params, model, method, mktData, cache, vols)` (positional); `vol_errors` is its keyword front end. No
+  keyword on the differentiated path, and no `UnionAll`-typed keyword anywhere a backend may differentiate. With #54
+  (the ChainRules rule of `half_squared_errors` for `AnalyticMethod{SerialMode}` sends Zygote to the broadcast form,
+  `rrule_via_ad` on `half_squared_errors(nothing, ...)`), the Zygote loss gradient of the mixture went 1.66 → 0.93 ms on
+  this branch (2.07 → 1.37 ms on master, where the keyword was the `UnionAll` one).
 - **Zygote: one uninferred pullback makes the whole gradient dynamic.** Besides branches, two constructs did it in the
   mixture kernel (#39): `sum(map(closure, w, σ))` over tuples (7.5 μs vs 0.9 μs unrolled, pullback not inferred with the kernel's closure over
   `F`, `κ` and `blkprice`; a minimal tuple `map` is inferred, so the cause is not pinned down)

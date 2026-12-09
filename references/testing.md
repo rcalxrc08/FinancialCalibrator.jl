@@ -5,7 +5,9 @@ _What each test file covers and how long it takes._ (Layer 3 reference: stable f
 `test/runtests.jl` (data, closed form, calibration, `vol_errors` and the quotes left out, stationarity on DAX,
 `calibrated_parameters` on DAX against 1/n and recalibration, Float32), `test/models_methods.jl` (models × methods grid,
 calibration of synthetic surfaces, and the full Jacobian of `calibrated_parameters` against -H⁻¹∂ᵥ∇ₚL and recalibration
-for BS/Cos and VG/Lewis, and its Zygote gradient against Jᵀw and with a lazy cotangent; Zygote is a test-only
+for BS/Cos and VG/Lewis, and its Zygote gradient against Jᵀw and with a lazy cotangent; Enzyme on Heston/Cos: the
+`vol_errors` Jacobian in both modes, `calibrate` with Enzyme forward as `autodiff`, and in `Float32` a gradient that is
+right or a `DomainError`, never a silent zero (#41, D-016); Zygote is a test-only
 dependency), `test/financialfft_example.jl` (the calibration page of FinancialFFT run verbatim, Heston by hand-written
 Levenberg–Marquardt and H⁻¹Jᵀ, against `calibrate` and the ForwardDiff Jacobian of `calibrated_parameters` with the same
 `Parametrization`: parameters 1e-8, sensitivities 1e-6; and the gradient of a Monte Carlo Asian option through the

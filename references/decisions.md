@@ -209,3 +209,27 @@ were set at the same time.
   in it (many more quotes than the 9-point grid). ArraysOfArrays is a direct dependency (it already was one of
   FinancialMonteCarlo). On DAX, a grid, the loss and the calibration are unchanged bit for bit.
 - **Status:** active
+
+## D-016 (2026-12-08, #41, #54) What a backend sees of the loss: positional calls, reused Mooncake rules, priceable outside Enzyme, no identity on the quotes
+
+- **Decision:** (1) the package differentiates `quote_errors(params, model, method, mktData, cache, vols)`, positional;
+  `vol_errors` is its keyword front end, and no keyword is typed by a `UnionAll`. (2) The Mooncake rule of `loss` takes
+  the derived rule of `loss_value` from a pool per signature and gives it back after its pullback, instead of calling
+  `build_rrule` at every call. (3) Under Zygote the closed-form loss takes the broadcast form (a ChainRules `rrule` of
+  `half_squared_errors` for `AnalyticMethod{SerialMode}`); Enzyme, Mooncake and ForwardDiff keep the scalar loop (D-014).
+  (4) Under Enzyme `priceable` runs through `Base.invokelatest` in forward and reverse rules, not as `inactive`.
+  (5) No function on the differentiated path returns the quotes unchanged: the layout of the surface is dispatched on
+  (`quote_errors` and `half_squared_errors` have a method for `VectorOfVectors` that flattens and calls the flat one).
+- **Why:** (1) Zygote regenerated a pullback at every call for the `UnionAll` keyword (60% of its mixture gradient); a
+  plain keyword still costs it 5x a positional argument (toy). (2) `build_rrule` returns a copy with unbuilt inner rules:
+  Mooncake compiled them again at every call (Heston/Cos gradient 64 → 10 ms on master). (3) #54: Zygote is 2x slower on
+  the loop. (4) Enzyme compiles inactive calls and rule bodies into its module, where EnzymeAD/Enzyme.jl#4108 corrupts
+  `ComplexF32` values: `priceable` was wrong there and the Float32 Heston gradient a silent zero (#41 group 7).
+  (5) Enzyme keeps such an identity (`flat_quotes`, #25) as a call that returns the constant quotes of the market, which
+  it cannot prove inactive: the Enzyme Jacobian of `vol_errors` on the Fourier methods needed runtime activity (`@inline`
+  did not help).
+- **Consequences:** a new function on the differentiated path takes its data positionally; a new reverse rule that
+  wraps a derived Mooncake rule reuses it the same way (not reentrant while its pullback is pending, so one per pending
+  call). With Enzyme, Float32 Fourier pricing of Heston raises a `DomainError` until #4108 is fixed, instead of a zero
+  gradient. Measurements in `references/autodiff.md`.
+- **Status:** active

@@ -98,7 +98,7 @@ function optimal_variables_and_errors(model, pricing_method, mktData::MarketData
         isinf(value) && resize_methods!(cache, model, to_params(primal_value.(x))) && return loss(to_params(x), model, pricing_method, mktData, cache)
         return value
     end
-    errors(x) = vol_errors(to_params(x), model, pricing_method, mktData, cache)
+    errors(x) = quote_errors(to_params(x), model, pricing_method, mktData, cache, flat_values(mktData.Volatility))
     x0 = parametrization.from_params(FinancialMonteCarlo.get_parameters(model))
     options = !polish && opt_options === DEFAULT_OPTIONS ? FULL_OPTIONS : opt_options
     result = optimize(loss_function, x0, first_stage(opt_method, autodiff), options; autodiff = autodiff)

@@ -52,7 +52,7 @@ end
 linear_quotes(::Type{Nothing}, _, _, _) = nothing
 function linear_quotes(::Type{Q}, s, v0, x) where {Q <: LinearQuotes}
     to_params = s.parametrization.to_params
-    errors(y) = vol_errors(to_params(y), s.model, s.method, s.mktData, s.cache; vols = v0)
+    errors(y) = quote_errors(to_params(y), s.model, s.method, s.mktData, s.cache, v0)
     J = DI.jacobian(errors, fixed_chunk_backend(s.polish_backend, s.model, x), x)
     # the same function as the conditions, at the same point: bit for bit what they would compute
     g0 = loss_gradient(s.model, s.method, s.mktData, s.cache, s.parametrization, s.conditions_backend, v0, x)

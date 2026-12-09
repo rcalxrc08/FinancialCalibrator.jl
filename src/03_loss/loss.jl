@@ -78,14 +78,30 @@ the quoted volatilities, flat as `flatview(mktData.Volatility)` (every quote, ma
 to both. Throws on invalid parameters, and a `DomainError` on a price that is not positive.
 """
 vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData); vols::AbstractVector = flat_values(mktData.Volatility)) = vol_errors(params, model, method, mktData, cache; vols = vols)
-function vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractVector = flat_values(mktData.Volatility))
+vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractVector = flat_values(mktData.Volatility)) = quote_errors(params, model, method, mktData, cache, vols)
+
+# vol_errors with the quotes as a positional argument: what the package differentiates (the loss, the polish, the
+# conditions). Zygote differentiates the lowering of a keyword call as well: a keyword is 5x slower than a positional
+# argument (a toy `f(x; v::AbstractVector = x)`: 4.8 μs, `f(x, v)`: 1 μs), and one typed by a UnionAll
+# (`v::AbstractVector{<:Number}`, the keyword of vol_errors before #25) builds the type at run time, a call with DataType
+# arguments whose pullback Zygote generates again at every call (IRTools reflection, 318 μs; 60% of the Zygote gradient
+# of the mixture's loss, 2026-12-08, #41).
+# Quotes shaped as the surface are checked against its layout and flattened here, once; flat quotes go on as they are.
+# Not through an identity function (flat_quotes): Enzyme compiles it as a call that returns the quotes, and when they are
+# the constant data of the market (vol_errors with its default, captured in a closure) it cannot prove that returned
+# memory inactive: the Jacobian of vol_errors on the Fourier methods needed runtime activity (#41, a regression of #25).
+function quote_errors(params, model, method, mktData, cache, vols::VectorOfVectors)
+    check_surface_size(vols, mktData)
+    return quote_errors(params, model, method, mktData, cache, flatview(vols))
+end
+function quote_errors(params, model, method, mktData, cache, vols)
     # set_parameters! returns a new model, it does not mutate `model` (inferred since FinancialMonteCarlo 0.7; the loop
     # over the maturities stays a function of its own, a barrier should a model's type not be inferred).
     new_model = FinancialMonteCarlo.set_parameters!(model, params)
     # the positions of the quotes in the cache index the quotes of mktData: checked here on the sizes, on the host, so that
     # maturity_errors reads them without a bounds check, which on the GPU is a reduction read back to the host (a sync)
     check_surface_size(vols, mktData)
-    return maturity_errors(new_model, cache.S0, cache, flat_quotes(vols))
+    return maturity_errors(new_model, cache.S0, cache, vols)
 end
 
 # The comprehension over the maturities is inferred with dual numbers (tested with `@inferred`): the pricer of a maturity
@@ -181,18 +197,30 @@ loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_
 
 # Half the sum of the squared volatility errors: the errors of vol_errors, then their squares. The closed form on the
 # host has a loop of its own (below).
-half_squared_errors(::Any, params, model, method, mktData, cache, vols) = sum(abs2, vol_errors(params, model, method, mktData, cache; vols = vols)) / 2
+half_squared_errors(::Any, params, model, method, mktData, cache, vols) = sum(abs2, quote_errors(params, model, method, mktData, cache, vols)) / 2
 
 # The closed form on the host, one quote at a time (#44): the kernel of each maturity once (strike_pricer of
 # FinancialClosedForms, the prices of `pricer` bit for bit), then its price, its implied volatility and the square of its
 # error, accumulated by muladd. No array is allocated: the value, ForwardDiff and Enzyme are about 4% faster than prices
 # per maturity, a vcat and one broadcast of blsimpv, Mooncake 15%; Zygote is about 2x slower on the scalar loop (#54).
 # On the device (CudaMode) and for traced numbers (the Reactant extension) the broadcast stays.
+function half_squared_errors(m::FinancialClosedForms.AnalyticMethod{FinancialMonteCarlo.SerialMode}, params, model, method, mktData, cache, vols::VectorOfVectors)
+    check_surface_size(vols, mktData)
+    return half_squared_errors(m, params, model, method, mktData, cache, flatview(vols))
+end
 function half_squared_errors(m::FinancialClosedForms.AnalyticMethod{FinancialMonteCarlo.SerialMode}, params, model, method, mktData, cache, vols)
     scalar_loop(params, vols) || return half_squared_errors(nothing, params, model, method, mktData, cache, vols)
     new_model = FinancialMonteCarlo.set_parameters!(model, params)
     check_surface_size(vols, mktData)
-    return analytic_half_squares(new_model, cache, flat_quotes(vols))
+    return analytic_half_squares(new_model, cache, vols)
+end
+# Zygote differentiates the scalar loop at twice the cost of the broadcast (a pullback per scalar operation, #54): it
+# takes the broadcast form, through this rule. Enzyme and Mooncake do not read ChainRules rules here and keep the loop
+# (faster for them, #44); ForwardDiff runs it as is.
+function ChainRulesCore.rrule(config::ChainRulesCore.RuleConfig{>:ChainRulesCore.HasReverseMode}, ::typeof(half_squared_errors), m::FinancialClosedForms.AnalyticMethod{FinancialMonteCarlo.SerialMode}, args...)
+    value, pullback = ChainRulesCore.rrule_via_ad(config, half_squared_errors, nothing, args...)
+    broadcast_pullback(Δ) = (ChainRulesCore.NoTangent(), ChainRulesCore.NoTangent(), Base.tail(Base.tail(pullback(Δ)))...)
+    return value, broadcast_pullback
 end
 # Whether the arrays can be read one number at a time: not when Reactant traces them (its extension), where the loop would
 # be unrolled over the quotes and the check of each price would branch on a traced number.
@@ -232,7 +260,7 @@ end
 # a Bool, nothing to differentiate.
 function priceable(params, model, method, mktData, cache)
     try
-        vol_errors(primal_value.(params), model, method, mktData, cache)
+        quote_errors(primal_value.(params), model, method, mktData, cache, flat_values(mktData.Volatility))
         return true
     catch e
         numerical_failure(e) || rethrow()
