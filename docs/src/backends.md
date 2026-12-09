@@ -92,8 +92,9 @@ its rules come from the implicit function theorem and not from tracing the optim
 ```julia
 using ForwardDiff, Zygote
 f(v) = calibrated_parameters(model, und, method, mkt, v)
-ForwardDiff.jacobian(f, mkt.Volatility)                    # ∂p*/∂v, forward mode
-Zygote.gradient(v -> w' * f(v), mkt.Volatility)            # wᵀ ∂p*/∂v, reverse mode (ChainRules)
+v = flatview(mkt.Volatility)                             # every quote, maturity by maturity
+ForwardDiff.jacobian(f, v)                               # ∂p*/∂v, forward mode
+Zygote.gradient(v -> w' * f(v), v)                       # wᵀ ∂p*/∂v, reverse mode (ChainRules)
 ```
 
 Mooncake has a rule of its own, in the package extension loaded with Mooncake (ImplicitDifferentiation's ChainRules
@@ -102,7 +103,7 @@ rule needs a `RuleConfig`, which `Mooncake.@from_rrule` does not pass):
 ```julia
 using Mooncake, ADTypes
 import DifferentiationInterface as DI
-DI.gradient(v -> w' * f(v), AutoMooncake(; config = nothing), mkt.Volatility)
+DI.gradient(v -> w' * f(v), AutoMooncake(; config = nothing), flatview(mkt.Volatility))
 ```
 
 ### Support
@@ -208,8 +209,29 @@ Enzyme needs no runtime activity with FinancialMonteCarlo 0.9 or later, whose cu
 `Enzyme.autodiff` directly, pass the model, the market data and the cache of `loss_cache` as `Const` arguments: captured in
 a closure annotated `Const`, they make Enzyme ask for runtime activity on any underlying. Every backend works as the
 `autodiff` of a gradient optimizer such as `LBFGS()` on the mixture and on Variance Gamma, whose line search on DAX
-reaches parameters that cannot be priced. On Heston with `CosMethod`, Enzyme does not (`EnzymeNoDerivativeError`,
-FinancialCalibrator.jl#41).
+reaches parameters that cannot be priced, and so does Enzyme on Heston with `CosMethod` since FinancialFFT 0.6.3
+(FinancialCalibrator.jl#41, tested).
+
+**Enzyme with `Float32` Fourier pricing of Heston is not supported** until
+[EnzymeAD/Enzyme.jl#4108](https://github.com/EnzymeAD/Enzyme.jl/issues/4108) is fixed: inside the code Enzyme compiles,
+`sqrt` and `inv` of a `ComplexF32` return wrong values, the derivatives and the prices with them. The loss then
+throws the `DomainError` of the prices rather than return a wrong gradient. Use ForwardDiff, or `Float64`, there.
+Variance Gamma with Lewis and the closed forms are right in `Float32` under Enzyme.
+
+Zygote and Mooncake were slower here than they need be, for reasons of the package (FinancialCalibrator.jl#41,
+2026-12-08). Zygote differentiated the keyword call of `vol_errors`, and a keyword typed `AbstractMatrix{<:Number}`
+made it generate a pullback again at every call; on the closed form it also differentiated a scalar loop
+(FinancialCalibrator.jl#54). Mooncake built the rule of the loss at every call. The loss gradient on DAX (99 quotes, a
+loaded 4-core container, before → after):
+
+| | Mixture | VG | Heston |
+|:--|--:|--:|--:|
+| Mooncake | 101 → 57 μs | 37 → 18 ms | 32 → 10 ms |
+| Zygote | 1.66 → 0.93 ms | 8.9 → 9.1 ms | 12.4 → 9.9 ms |
+| ForwardDiff, for scale | 46 μs | 2.9 ms | 4.7 ms |
+
+FinancialFFT can make Mooncake faster still, by importing its rules for the Clenshaw sums (VG 10 → 5.7 ms in an
+isolated process, FinancialFFT.jl#111).
 
 Zygote is correct but slow here: a gradient of `vol_errors` costs 1.6 ms on the mixture (ForwardDiff 0.11 ms) and 16 ms
 with Lewis (ForwardDiff 2.7 ms), with FinancialMonteCarlo 0.9 (laptop, i7-8550U). With 0.8 the mixture took 7.7 ms, most
@@ -242,20 +264,31 @@ combination that fails; FinancialCalibrator.jl#41 explains each one.
 | Zygote | 1.5 ms | 20 ms | 26 ms | 72 ms | 1.1 s | 1.0 s |
 | Mooncake | 0.40 ms | 69 ms | 58 ms | 12 ms | 1.8 s | 2.8 s |
 
-A gradient in 3 to 5 parameters is what forward mode is for. Reverse mode builds the Jacobian of `vol_errors` one quote
-at a time, 100 to 300 times slower. In `calibrate` (`LBFGS()`):
+A gradient in 3 to 5 parameters is what forward mode is for. ForwardDiff carries all the partial derivatives in one
+pass (the chunk is the number of parameters): each operation of the pricer does its work on 4 to 6 numbers instead of
+one, in registers, and nothing is stored. On DAX that costs 1.5 to 3 values of the loss. Reverse mode has to record
+the pass (a tape, or Mooncake's stacks) and then run it backwards. That costs 3 to 6 values with Enzyme, more with
+Zygote and Mooncake, whatever the number of parameters, and it pays back only from some tens of parameters. The
+derivative of the implied volatility is a rule in every backend (FinancialToolbox), so no backend differentiates
+the volatility solver. Enzyme forward does what ForwardDiff does, on the compiled code (no dual-number structs), and
+is up to a third faster on the Fourier methods. Reverse mode wins where the inputs are many: outside, on
+[`calibrated_parameters`](@ref), whose inputs are the quotes. Reverse mode also builds the Jacobian of `vol_errors`
+one quote at a time, 100 to 300 times slower. In `calibrate` (`LBFGS()`):
 
 | `autodiff` / `polish_backend` | Mixture | VG | Heston |
 |:--|--:|--:|--:|
 | ForwardDiff / ForwardDiff (the default) | 4.6 ms | 0.34 s | 0.43 s |
-| Enzyme forward / ForwardDiff | 4.8 ms | 0.21 s | ✗ |
-| Enzyme forward / Enzyme forward | 5.0 ms | 0.26 s | ✗ |
+| Enzyme forward / ForwardDiff | 4.8 ms | 0.21 s | 0.19 s⁷ |
+| Enzyme forward / Enzyme forward | 5.0 ms | 0.26 s | 0.22 s⁷ |
 | ForwardDiff / Enzyme forward | 5.1 ms | 0.24 s | 0.38 s |
-| Enzyme reverse / ForwardDiff | 6.2 ms | 0.32 s | ✗ |
+| Enzyme reverse / ForwardDiff | 6.2 ms | 0.32 s | 0.32 s⁷ |
 | Zygote / ForwardDiff | 0.16 s | 0.53 s | 0.61 s |
 | Mooncake / ForwardDiff | 33 ms | 2.7 s | 3.0 s |
 | ForwardDiff / Enzyme reverse, Zygote, Mooncake | 19 ms to 0.81 s | 7.6 to 20 s | 4.8 to 13 s |
 | `NelderMead()`, ForwardDiff polish | 6.9 ms | 0.71 s | 0.68 s |
+
+⁷ Measured 2026-12-08 on another machine (a 4-core cloud container, FinancialFFT 0.10.5), where ForwardDiff / ForwardDiff
+took 0.35 s; until FinancialFFT 0.6.3 these failed (FinancialCalibrator.jl#41 group 1).
 
 Enzyme forward saves up to a third on the Fourier methods, but the default stays ForwardDiff: it compiles in
 milliseconds and works on every model.
@@ -340,10 +373,10 @@ The small linear systems (the Levenberg–Marquardt step, the implicit function 
 
 ```julia
 using CUDA, Adapt
-gmkt = adapt(CuArray, mkt)                                            # strikes and volatilities on the device
+gmkt = adapt(CuArray, mkt)                                            # strikes and volatilities on the device (flat)
 calibrate(model, und, CosMethod(1024), gmkt)
 calibrated_parameters(model, und, CosMethod(1024), gmkt)
-Zygote.gradient(V -> sum(calibrated_parameters(model, und, CosMethod(1024), gmkt, V)), gmkt.Volatility)[1]   # a CuMatrix
+Zygote.gradient(v -> sum(calibrated_parameters(model, und, CosMethod(1024), gmkt, v)), flatview(gmkt.Volatility))[1]   # a CuVector
 ```
 
 Measured on a laptop GPU (NVIDIA MX150) with the DAX surface of 108 quotes, once compiled:

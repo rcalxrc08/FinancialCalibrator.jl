@@ -9,7 +9,7 @@
 using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff, Optim, Statistics, TOML, Dates
 
 median_time(f; runs = 5) = (f(); median([@elapsed(f()) for _ = 1:runs]))
-rmse_bp(res) = 1e4 * sqrt(2 * res.OptimalValue / count(!isnan, res.ModelVolatility))
+rmse_bp(res) = 1e4 * sqrt(2 * res.OptimalValue / count(!isnan, flatview(res.ModelVolatility)))
 
 und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
 

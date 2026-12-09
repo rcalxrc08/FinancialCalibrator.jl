@@ -5,7 +5,7 @@
 # reaches the rrule, and the rule below moves the tangents of the quotes between Mooncake and ChainRules.
 # Upstream: ImplicitDifferentiation#239 (open, 2026-12-08) adds Mooncake frule!!/rrule!! for an ImplicitFunction called
 # on an Array; when released, the host could drop this rule and gain Mooncake forward mode for calibrated_parameters.
-# Keep the rule for the device: #239 rejects inputs that are not an Array (a CuMatrix of quotes).
+# Keep the rule for the device: #239 rejects inputs that are not an Array (a CuVector of quotes).
 module FinancialCalibratorMooncakeExt
 
 using FinancialCalibrator
@@ -27,9 +27,9 @@ using Mooncake: Mooncake, CoDual, NoRData, primal, tangent, zero_rdata, zero_fco
 
 struct NoModesConfig <: RuleConfig{Union{NoForwardsMode, NoReverseMode}} end
 
-@is_primitive DefaultCtx ReverseMode Tuple{typeof(FinancialCalibrator.implicit_variables), ImplicitFunction, AbstractMatrix{<:Base.IEEEFloat}}
+@is_primitive DefaultCtx ReverseMode Tuple{typeof(FinancialCalibrator.implicit_variables), ImplicitFunction, AbstractVector{<:Base.IEEEFloat}}
 
-function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.implicit_variables)}, implicit::CoDual{<:ImplicitFunction}, vols::CoDual{<:AbstractMatrix{<:Base.IEEEFloat}})
+function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.implicit_variables)}, implicit::CoDual{<:ImplicitFunction}, vols::CoDual{<:AbstractVector{<:Base.IEEEFloat}})
     (y, z), pullback = ChainRulesCore.rrule(NoModesConfig(), primal(implicit), primal(vols))
     # the tangent of the variables, an array: Mooncake accumulates into it before calling the pullback
     ȳ = zero(y)
@@ -44,23 +44,51 @@ function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.implicit_variables
 end
 
 # The loss: Mooncake rejects the try/catch of loss in reverse mode (#40), so this rule runs the try itself around the
-# rule Mooncake derives for the loss without it (built once per signature: build_rrule caches it and returns a copy).
-# Where the forward pass throws a numerical failure the loss is Inf with a zero gradient, as with ForwardDiff and Enzyme,
-# and as the ChainRules rrule gives Zygote (which Mooncake.@from_rrule cannot call: it needs a RuleConfig).
+# rule Mooncake derives for the loss without it. Where the forward pass throws a numerical failure the loss is Inf with
+# a zero gradient, as with ForwardDiff and Enzyme, and as the ChainRules rrule gives Zygote (which Mooncake.@from_rrule
+# cannot call: it needs a RuleConfig).
+# The derived rules are kept and reused (#41): build_rrule caches the code but returns a copy, whose inner rules
+# (LazyDerivedRule, e.g. that of maturity_errors) start unbuilt and whose stacks start empty, so a rule built at every
+# call compiled its inner rules again each time (opaque closures, 60% of the Mooncake gradient of the Heston/Cos loss,
+# 2026-12-08). A rule is not reentrant while its pullback is pending (its stacks hold that call's state), nor safe
+# across threads: each call takes one out of the pool of its signature, or builds one, and gives it back once its
+# pullback has run. A rule whose forward pass threw is not given back.
+const LOSS_RULES = Dict{Any, Vector{Any}}()
+const LOSS_RULES_LOCK = ReentrantLock()
+
+function take_loss_rule(sig, R, args)
+    rule = lock(LOSS_RULES_LOCK) do
+        pool = get(LOSS_RULES, sig, nothing)
+        return isnothing(pool) || isempty(pool) ? nothing : pop!(pool)
+    end
+    return isnothing(rule) ? build_rrule(FinancialCalibrator.loss_value, R, args...) : rule
+end
+give_back_loss_rule(sig, rule) = lock(() -> push!(get!(Vector{Any}, LOSS_RULES, sig), rule), LOSS_RULES_LOCK)
+
 @is_primitive DefaultCtx ReverseMode Tuple{typeof(FinancialCalibrator.loss), Type, AbstractVector{<:Real}, Vararg}
 
 function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.loss)}, R::CoDual, args::Vararg{CoDual, N}) where {N}
-    loss_value = FinancialCalibrator.loss_value
-    rule = build_rrule(loss_value, primal(R), map(primal, args)...)
+    primals = map(primal, args)
+    sig = Tuple{typeof(FinancialCalibrator.loss_value), Type{primal(R)}, map(typeof, primals)...}
+    rule = take_loss_rule(sig, primal(R), primals)
     try
-        value, value_pullback = rule(zero_fcodual(loss_value), R, args...)
-        loss_pullback(dy) = (NoRData(), Base.tail(value_pullback(dy))...)
-        return value, loss_pullback
+        return loss_rule_call(rule, sig, R, args)
     catch e
-        value = FinancialCalibrator.failed_loss(primal(R), e, map(primal, args)...)
+        value = FinancialCalibrator.failed_loss(primal(R), e, primals...)
         failure_pullback(_) = (NoRData(), NoRData(), map(a -> zero_rdata(primal(a)), args)...)
         return zero_fcodual(value), failure_pullback
     end
+end
+
+# a function barrier: the rule comes out of the pool untyped
+function loss_rule_call(rule, sig, R, args)
+    value, value_pullback = rule(zero_fcodual(FinancialCalibrator.loss_value), R, args...)
+    function loss_pullback(dy)
+        rdata = value_pullback(dy)
+        give_back_loss_rule(sig, rule)
+        return (NoRData(), Base.tail(rdata)...)
+    end
+    return value, loss_pullback
 end
 
 # reduce(vcat, prices) in maturity_errors: the cotangent of each array is a view of the cotangent of the concatenation,

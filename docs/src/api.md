@@ -40,8 +40,8 @@ FinancialCalibrator.loss
 
 [`retriever`](@ref) reads the raw data of a calibration and [`adapter`](@ref) turns it into the `Underlying` of the
 models and the [`MarketData`](@ref). Besides the bundled DAX surface, [`CboeInputStrategy`](@ref) reads a saved CBOE
-option chain, implies the forward and the dividends from put–call parity, and resamples the out of the money
-volatilities on a moneyness grid; [`CboeWebInputStrategy`](@ref) downloads the current chain and can save it:
+option chain, implies the forward and the dividends from put–call parity, and keeps the out of the money volatilities
+of every expiry at its own listed strikes; [`CboeWebInputStrategy`](@ref) downloads the current chain and can save it:
 
 ```julia
 id = CalibrationID("SPX", today(), "USD")

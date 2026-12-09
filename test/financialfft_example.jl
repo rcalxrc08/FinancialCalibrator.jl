@@ -64,9 +64,10 @@ using Dates
 
     # ---- the same with FinancialCalibrator ----
     nT, nK = length(maturities), length(strikes)
-    # the quotes are a matrix, one row per maturity: the page's vector runs maturity by maturity
-    as_surface(w) = permutedims(reshape(w, nK, nT))
-    mkt = MarketData(maturities, [Date(2026) + Day(round(Int, 365 * T)) for T in maturities], fill(r, nT), strikes, as_surface(v))
+    # the page's quotes run maturity by maturity, as the flat quotes of MarketData (flatview(mkt.Volatility)); its
+    # strikes are a grid, the same for every maturity: the surface from a matrix, one row per maturity
+    mkt = MarketData(maturities, [Date(2026) + Day(round(Int, 365 * T)) for T in maturities], fill(r, nT), strikes, permutedims(reshape(v, nK, nT)))
+    @test flatview(mkt.Volatility) == v
     # HestonProcess(σ, σ₀, λ, κ, ρ, θ): the page's variables, with λ = 0
     variables = Parametrization(y -> [exp(y[1]), exp(y[2]), zero(y[1]), exp(y[3]), tanh(y[4]), exp(y[5])], q -> [log(q[1]), log(q[2]), log(q[4]), atanh(q[5]), log(q[6])])
     start = HestonProcess(0.3, 0.25, 0.0, 1.0, -0.3, 0.06)
@@ -80,11 +81,11 @@ using Dates
     @test model_params(res.OptimalParam) ≈ p rtol = 1e-8
     # the root mean square error of the page, about 6 basis points of volatility
     @test sqrt(2 * res.OptimalValue / length(v)) ≈ sqrt(sum(abs2, vol_errors_page(x, v)) / length(v)) rtol = 1e-6
-    @test res.ModelVolatility ≈ as_surface(implied_vols(model_prices(p))) rtol = 1e-8
+    @test flatview(res.ModelVolatility) ≈ implied_vols(model_prices(p)) rtol = 1e-8
 
     # ∂p*/∂v by ForwardDiff through calibrated_parameters, nothing assembled by hand; the quoted prices move the
     # quoted volatilities by 1/vega
-    calibrated(w) = calibrated_parameters(start, und, method, mkt, as_surface(w); parametrization = variables, min_vega = 0)
+    calibrated(w) = calibrated_parameters(start, und, method, mkt, w; parametrization = variables, min_vega = 0)
     ∂p_∂v = ForwardDiff.jacobian(calibrated, v)
     @test all(iszero, ∂p_∂v[3, :])
     @test model_params(∂p_∂v) ./ transpose(vegas) ≈ ∂p_∂m rtol = 1e-6

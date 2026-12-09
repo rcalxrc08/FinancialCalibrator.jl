@@ -9,9 +9,9 @@ The public API:
 ```julia
 und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()), Float64)  # last argument: float type
 calibrate(model, und, pricing_method, mkt, opt_method = LBFGS(linesearch = MoreThuente()), opt_options = Optim.Options(g_tol = 1e-6); parametrization = Parametrization(), autodiff = AutoForwardDiff(), polish = true, polish_backend = AutoForwardDiff(), min_vega = 1e-3, verbose = false)  # NelderMead() by default if autodiff is AutoFiniteDiff()
-calibrated_parameters(model, und, pricing_method, mkt, vols = mkt.Volatility, opt_method, opt_options; parametrization, autodiff, polish_backend, conditions_backend, implicit_backends = (x = ..., y = ...), min_vega)  # differentiable in vols
+calibrated_parameters(model, und, pricing_method, mkt, vols = flatview(mkt.Volatility), opt_method, opt_options; parametrization, autodiff, polish_backend, conditions_backend, implicit_backends = (x = ..., y = ...), min_vega)  # differentiable in vols, the flat quotes
 Parametrization(to_params, from_params)   # the variables of the search: x -> model parameters, and its inverse
-vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = mkt.Volatility)                       # residuals of the loss
+vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = flatview(mkt.Volatility))             # residuals of the loss
 ```
 
 - `model` is a FinancialMonteCarlo process built on the `Underlying` that `adapter` returns. **Spot and dividends live
@@ -20,8 +20,14 @@ vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = m
   FinancialFFT method (`CarrMadanMethod`, `CarrMadanLewisMethod`, `LewisMethod`, `CosMethod`) is numerical,
   `AnalyticMethod(; mode)` is closed form (`BlackScholesProcess`, `LogNormalMixture` with tuple parameters, and `ShiftedProcess` of either: the displaced diffusion and the shifted lognormal mixture; it has a `mode` field like every method). There are no calibrator structs: add a model/method
   pair by adding a `pricer` method.
-- `MarketData{T}` holds maturities, zero rates, strikes and volatilities only. `Strikes` and `Volatility` can be GPU
-  arrays (`Adapt.adapt(CuArray, mkt)`); `src/02_pricing/pricer.jl` has the `calibration_method(method, strikes)` hook (the method as
+- `MarketData{T}` holds maturities, zero rates, strikes and volatilities only, a smile per maturity with its own strikes
+  (#25, D-015): `Strikes` and `Volatility` are ArraysOfArrays `VectorOfVectors`, the layout of FinancialMonteCarlo's
+  `OptionSurface` (`mkt.Strikes[i]` the view of maturity `i`, `flatview` every quote, maturity by maturity). The
+  quotes are differentiated flat: `vols` of `vol_errors`, `calibrated_parameters` and its function is
+  `flatview(mkt.Volatility)` (a surface is flattened), a Jacobian has a column per quote, and
+  `CalibratedData.ModelVolatility` has the layout of `mkt.Volatility`. `MarketData(T, dates, rates, strikes::Vector,
+  vols::Matrix)` builds a grid (the same strikes for every maturity). `flatview` is re-exported. The flat vectors can be GPU
+  arrays (`Adapt.adapt(CuArray, mkt)`, the offsets stay on the host); `src/02_pricing/pricer.jl` has the `calibration_method(method, strikes)` hook (the method as
   given), which the CUDA extension (`ext/FinancialCalibratorCUDAExt.jl`) overrides for a `CuArray` with
   `with_mode(method, CudaMode())`; `loss` and `calibrate` apply it. A `LewisMethod(ε)` is sized once per maturity in the
   cache of the loss (the FinancialFFT extension, #47, D-011). A method already in `CudaMode` moves host strikes to the

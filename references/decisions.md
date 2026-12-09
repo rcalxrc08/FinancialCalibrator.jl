@@ -188,3 +188,48 @@ were set at the same time.
   so the loss differs from the broadcast form in the last bits.
 - **Status:** active
 
+
+## D-015 (2026-12-08, #25) A smile per maturity: MarketData in the layout of FinancialMonteCarlo's OptionSurface
+
+- **Decision:** `MarketData` holds the strikes and the volatilities of each maturity as ArraysOfArrays `VectorOfVectors`
+  (one flat vector each, `Strikes[i]` the view of maturity `i`, the offsets checked equal), as FinancialMonteCarlo
+  stores the strikes of an `OptionSurface` (FinancialMonteCarlo#83). The quotes enter the loss and the derivatives flat,
+  `flatview(mkt.Volatility)`, maturity by maturity: `vols` of `vol_errors`, `calibrated_parameters` and its function is
+  that vector (a surface is flattened), `CalibratedData.ModelVolatility` has the layout of `mkt.Volatility`.
+  `MarketData(T, dates, rates, strikes::Vector, vols::Matrix)` still builds a grid. The adapter keeps the moneyness
+  points of each maturity, and the CBOE strategies the listed strikes of each expiry within a moneyness range.
+- **Why:** a market lists its own strikes for each expiry, and short expiries cover a narrower range than long ones:
+  the grid made the CBOE strategies interpolate onto a common moneyness grid and drop the expiries that did not cover
+  it, and the adapter reject a surface with a missing point. A flat vector is the natural input for AD (no reshape, no
+  NaN padding) and one array on the GPU (the offsets stay on the host, Adapt moves the flat vectors only); the layout is
+  FinancialMonteCarlo's, so that the loss can later price the whole surface in one call (FinancialMonteCarlo#83).
+- **Consequences:** breaking (0.5.0): a Jacobian with respect to the quotes has a column per quote, maturity by
+  maturity, instead of the column-major order of a matrix; `mkt.Volatility[i][j]` replaces `mkt.Volatility[i, j]`;
+  the `moneyness` of the CBOE strategies is a range, `(0.8, 1.2)` by default, and a CBOE surface has every listed strike
+  in it (many more quotes than the 9-point grid). ArraysOfArrays is a direct dependency (it already was one of
+  FinancialMonteCarlo). On DAX, a grid, the loss and the calibration are unchanged bit for bit.
+- **Status:** active
+
+## D-016 (2026-12-08, #41, #54) What a backend sees of the loss: positional calls, reused Mooncake rules, priceable outside Enzyme, no identity on the quotes
+
+- **Decision:** (1) the package differentiates `quote_errors(params, model, method, mktData, cache, vols)`, positional;
+  `vol_errors` is its keyword front end, and no keyword is typed by a `UnionAll`. (2) The Mooncake rule of `loss` takes
+  the derived rule of `loss_value` from a pool per signature and gives it back after its pullback, instead of calling
+  `build_rrule` at every call. (3) Under Zygote the closed-form loss takes the broadcast form (a ChainRules `rrule` of
+  `half_squared_errors` for `AnalyticMethod{SerialMode}`); Enzyme, Mooncake and ForwardDiff keep the scalar loop (D-014).
+  (4) Under Enzyme `priceable` runs through `Base.invokelatest` in forward and reverse rules, not as `inactive`.
+  (5) No function on the differentiated path returns the quotes unchanged: the layout of the surface is dispatched on
+  (`quote_errors` and `half_squared_errors` have a method for `VectorOfVectors` that flattens and calls the flat one).
+- **Why:** (1) Zygote regenerated a pullback at every call for the `UnionAll` keyword (60% of its mixture gradient); a
+  plain keyword still costs it 5x a positional argument (toy). (2) `build_rrule` returns a copy with unbuilt inner rules:
+  Mooncake compiled them again at every call (Heston/Cos gradient 64 → 10 ms on master). (3) #54: Zygote is 2x slower on
+  the loop. (4) Enzyme compiles inactive calls and rule bodies into its module, where EnzymeAD/Enzyme.jl#4108 corrupts
+  `ComplexF32` values: `priceable` was wrong there and the Float32 Heston gradient a silent zero (#41 group 7).
+  (5) Enzyme keeps such an identity (`flat_quotes`, #25) as a call that returns the constant quotes of the market, which
+  it cannot prove inactive: the Enzyme Jacobian of `vol_errors` on the Fourier methods needed runtime activity (`@inline`
+  did not help).
+- **Consequences:** a new function on the differentiated path takes its data positionally; a new reverse rule that
+  wraps a derived Mooncake rule reuses it the same way (not reentrant while its pullback is pending, so one per pending
+  call). With Enzyme, Float32 Fourier pricing of Heston raises a `DomainError` until #4108 is fixed, instead of a zero
+  gradient. Measurements in `references/autodiff.md`.
+- **Status:** active

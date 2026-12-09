@@ -10,6 +10,8 @@ import DifferentiationInterface as DI
 using ImplicitDifferentiation: ImplicitFunction, MatrixRepresentation, DirectLinearSolver
 import FinancialMonteCarlo: pricer
 using FinancialMonteCarlo: BlackScholesProcess, LogNormalMixture, ShiftedProcess
+# a smile per maturity in one flat vector, the layout of FinancialMonteCarlo's OptionSurface (#25); flatview re-exported
+using ArraysOfArrays: ArraysOfArrays, VectorOfVectors, VectorOfArrays, flatview
 # the closed forms (AnalyticMethod) are a package of their own since 0.5 (#19, D-013), re-exported here
 using FinancialClosedForms: FinancialClosedForms, AnalyticMethod
 
@@ -36,6 +38,6 @@ include("04_calibration/calibrate.jl")
 include("05_sensitivities/sensitivities.jl")
 
 export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters, calibrated_parameters_function
-export AnalyticMethod, CalibratedData, MarketData, RawMarketData, Parametrization, default_parametrization, vol_errors
+export AnalyticMethod, CalibratedData, MarketData, RawMarketData, Parametrization, default_parametrization, vol_errors, flatview
 
 end # module

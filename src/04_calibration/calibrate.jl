@@ -30,8 +30,8 @@ Calibrate the parameters of `model` to the implied volatility surface in `mktDat
 `AnalyticMethod()` for models with a closed form, a `MonteCarloConfiguration` or a VibratoMonteCarlo method. Its execution
 mode moves to `CudaMode` when the strikes of `mktData` are on the GPU. Only out of the money options are priced: puts
 below the forward, calls above it; and only the quotes whose Black–Scholes vega at the quoted volatility is at least
-`min_vega * S0`, whose prices are well above the accuracy of a numerical method. `ModelVolatility` is `NaN` at the quotes
-left out.
+`min_vega * S0`, whose prices are well above the accuracy of a numerical method. `ModelVolatility` is shaped as
+`mktData.Volatility`, a smile per maturity, and `NaN` at the quotes left out.
 
 The loss (`FinancialCalibrator.loss`), half the sum of the squared volatility errors, is minimized with the Optim
 optimizer `opt_method` (by default `LBFGS(linesearch = MoreThuente())`, with gradients from `autodiff`, or `NelderMead()`
@@ -58,18 +58,14 @@ function calibrate_cached(model::FinancialMonteCarlo.BaseProcess, pricing_method
     warn_if_stopped_by_limit(result)
     converged, iterations, loss_calls = Optim.converged(result), Optim.iterations(result), Optim.f_calls(result)
     OptimalParameters = parametrization.to_params(x)
-    ModelVolatility = fill(T(NaN), length(mktData.TimeToMaturity), length(mktData.Strikes))
+    # shaped as the surface, on the host: a smile per maturity (#25), NaN at the quotes left out
+    ModelVolatility = VectorOfArrays(fill(T(NaN), length(flat_values(mktData.Volatility))), copy(mktData.Volatility.elem_ptr), copy(mktData.Volatility.kernel_size), ArraysOfArrays.no_consistency_checks)
     e === nothing && return CalibratedData(OptimalParameters, T(Inf), ModelVolatility, converged, iterations, loss_calls)
     # the value and the model volatilities from the errors at the optimum, which the polish has already computed: the
-    # surface is not priced again (#22). The errors are maturity by maturity, in the order of the quotes of the cache.
-    e = Array(e)
-    offset = 0
-    for i in eachindex(cache.quoted)
-        q = cache.quoted[i]
-        isempty(q) && continue
-        ModelVolatility[i, q] = Array(mktData.Volatility[i, q]) .+ e[(offset+1):(offset+length(q))]
-        offset += length(q)
-    end
+    # surface is not priced again (#22). The errors are maturity by maturity, in the order of the positions of the
+    # cache in the flat quotes.
+    positions = cache.flat.positions
+    flat_values(ModelVolatility)[positions] = Array(flat_values(mktData.Volatility)[positions]) .+ Array(e)
     return CalibratedData(OptimalParameters, T(sum(abs2, e) / 2), ModelVolatility, converged, iterations, loss_calls)
 end
 
@@ -102,7 +98,7 @@ function optimal_variables_and_errors(model, pricing_method, mktData::MarketData
         isinf(value) && resize_methods!(cache, model, to_params(primal_value.(x))) && return loss(to_params(x), model, pricing_method, mktData, cache)
         return value
     end
-    errors(x) = vol_errors(to_params(x), model, pricing_method, mktData, cache)
+    errors(x) = quote_errors(to_params(x), model, pricing_method, mktData, cache, flat_values(mktData.Volatility))
     x0 = parametrization.from_params(FinancialMonteCarlo.get_parameters(model))
     options = !polish && opt_options === DEFAULT_OPTIONS ? FULL_OPTIONS : opt_options
     result = optimize(loss_function, x0, first_stage(opt_method, autodiff), options; autodiff = autodiff)

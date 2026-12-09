@@ -39,27 +39,70 @@ struct RawMarketData
 end
 
 """
-    MarketData
+    MarketData(TimeToMaturity, MaturityDates, ZeroRates, Strikes::Vector{<:Vector}, Volatility::Vector{<:Vector})
+    MarketData(TimeToMaturity, MaturityDates, ZeroRates, strikes::Vector, Volatility::Matrix)
 
-Market quotes of a calibration: maturities, zero rates, strikes and the implied volatility surface
-(`Volatility[i, j]` is the volatility of maturity `i` and strike `j`). Spot and dividends are not part of it: they belong
-to the `Underlying` that `adapter` returns next to it, which the model to calibrate is built on.
-`Strikes` and `Volatility` can live on any array type, e.g. on the GPU: `Adapt.adapt(CuArray, mkt)` moves them to the
-device (the per-maturity vectors stay on the host).
+Market quotes of a calibration: maturities, zero rates, and one smile per maturity, its strikes and their implied
+volatilities: `Strikes[i][j]` is the `j`-th strike of maturity `i` and `Volatility[i][j]` its volatility (#25). Every
+maturity has its own strikes, as listed by the market (short maturities cover a narrower range than long ones); the
+second form, a strike grid and a matrix (`Volatility[i, j]` the volatility of maturity `i` and strike `j`), gives every
+maturity the same strikes. Spot and dividends are not part of it: they belong to the `Underlying` that `adapter`
+returns next to it, which the model to calibrate is built on.
+
+`Strikes` and `Volatility` are stored as FinancialMonteCarlo stores the strikes of an `OptionSurface`: one flat vector
+each (ArraysOfArrays' `VectorOfVectors`), `mkt.Strikes[i]` the view of maturity `i`. `flatview(mkt.Volatility)` is
+every quote, maturity by maturity: the input of [`vol_errors`](@ref) and [`calibrated_parameters`](@ref), which
+differentiate with respect to it. The flat vectors can live on any array type, e.g. on the GPU:
+`Adapt.adapt(CuArray, mkt)` moves them to the device (the per-maturity vectors and the offsets of the maturities stay
+on the host).
 """
-struct MarketData{T <: AbstractFloat, V <: AbstractVector{T}, M <: AbstractMatrix{T}}
+struct MarketData{T <: AbstractFloat, K <: VectorOfVectors{T}, V <: VectorOfVectors{T}}
     TimeToMaturity::Vector{T}
     MaturityDates::Vector{Date}
     ZeroRates::Vector{T}
-    Strikes::V
-    Volatility::M
+    Strikes::K
+    Volatility::V
+    function MarketData(TimeToMaturity::Vector{T}, MaturityDates::Vector{Date}, ZeroRates::Vector{T}, Strikes::K, Volatility::V) where {T <: AbstractFloat, K <: VectorOfVectors{T}, V <: VectorOfVectors{T}}
+        validate_market_data(TimeToMaturity, MaturityDates, ZeroRates, Strikes, Volatility)
+        return new{T, K, V}(TimeToMaturity, MaturityDates, ZeroRates, Strikes, Volatility)
+    end
 end
 
-# The floating point type is the promotion of the types of all the numeric inputs.
-function MarketData(TimeToMaturity::AbstractVector{<:Real}, MaturityDates::AbstractVector{Date}, ZeroRates::AbstractVector{<:Real}, Strikes::AbstractVector{<:Real}, Volatility::AbstractMatrix{<:Real})
-    T = float(promote_type(eltype(TimeToMaturity), eltype(ZeroRates), eltype(Strikes), eltype(Volatility)))
-    return MarketData(Vector{T}(TimeToMaturity), Vector{Date}(MaturityDates), Vector{T}(ZeroRates), Vector{T}(Strikes), Matrix{T}(Volatility))
+# The sizes only, read on the host (the offsets of the maturities stay there on the GPU): no quote is read.
+function validate_market_data(TimeToMaturity, MaturityDates, ZeroRates, Strikes, Volatility)
+    n = length(TimeToMaturity)
+    (length(MaturityDates) == n && length(ZeroRates) == n && length(Strikes) == n) || throw(DimensionMismatch("MarketData needs one maturity date, zero rate and smile per maturity: $n maturities, $(length(MaturityDates)) dates, $(length(ZeroRates)) rates, $(length(Strikes)) smiles"))
+    Strikes.elem_ptr == Volatility.elem_ptr || throw(DimensionMismatch("the strikes and the volatilities of MarketData must have the same number of quotes per maturity: $(quote_counts(Strikes)) and $(quote_counts(Volatility))"))
+    all(>(0), diff(Strikes.elem_ptr)) || throw(ArgumentError("every maturity of MarketData must have at least one quote: $(quote_counts(Strikes))"))
+    (exact_storage(Strikes) && exact_storage(Volatility)) || throw(ArgumentError("the strikes and the volatilities of MarketData must store their quotes only (a VectorOfVectors built from vectors of vectors)"))
+    return nothing
 end
+quote_counts(v::VectorOfVectors) = diff(v.elem_ptr)
+exact_storage(v::VectorOfVectors) = first(v.elem_ptr) == firstindex(v.data) && last(v.elem_ptr) == lastindex(v.data) + 1
+
+# The flat strikes or quotes of MarketData: the storage of the VectorOfVectors, which its constructor checks to hold the
+# quotes only. ArraysOfArrays' flatview is the same vector, but typed as a Union with a view of it (its storage may be
+# longer): the solver of calibrated_parameters would not be inferred, which Enzyme's rules need.
+flat_values(v::VectorOfVectors) = v.data
+
+# The floating point type is the promotion of the types of all the numeric inputs.
+function MarketData(TimeToMaturity::AbstractVector{<:Real}, MaturityDates::AbstractVector{Date}, ZeroRates::AbstractVector{<:Real}, Strikes::AbstractVector{<:AbstractVector{<:Real}}, Volatility::AbstractVector{<:AbstractVector{<:Real}})
+    T = float(promote_type(eltype(TimeToMaturity), eltype(ZeroRates), eltype(eltype(Strikes)), eltype(eltype(Volatility))))
+    return MarketData(Vector{T}(TimeToMaturity), Vector{Date}(MaturityDates), Vector{T}(ZeroRates), VectorOfVectors{T}(Strikes), VectorOfVectors{T}(Volatility))
+end
+# One strike grid for every maturity: `Volatility[i, j]` is the volatility of maturity `i` and strike `j`.
+function MarketData(TimeToMaturity::AbstractVector{<:Real}, MaturityDates::AbstractVector{Date}, ZeroRates::AbstractVector{<:Real}, Strikes::AbstractVector{<:Real}, Volatility::AbstractMatrix{<:Real})
+    size(Volatility) == (length(TimeToMaturity), length(Strikes)) || throw(DimensionMismatch("a volatility matrix of MarketData is maturities × strikes, $(length(TimeToMaturity)) × $(length(Strikes)), not $(size(Volatility))"))
+    return MarketData(TimeToMaturity, MaturityDates, ZeroRates, [Strikes for _ in axes(Volatility, 1)], [Volatility[i, :] for i in axes(Volatility, 1)])
+end
+
+# The positions of the quotes of maturity i in the flat vector of the quotes, flatview(mktData.Volatility).
+quote_range(mktData::MarketData, i::Integer) = mktData.Volatility.elem_ptr[i]:(mktData.Volatility.elem_ptr[i+1]-1)
+# The quotes, or strikes, in the layout of the surface of mktData (the offsets of its maturities, on the host) from
+# their flat vector.
+with_surface_layout(mktData::MarketData, flat::AbstractVector) = VectorOfArrays(flat, mktData.Volatility.elem_ptr, mktData.Volatility.kernel_size, ArraysOfArrays.no_consistency_checks)
+# The same market data with the quotes `vols`, flat, converted to the array type of its quotes.
+with_volatilities(mktData::MarketData, vols::AbstractVector{<:Real}) = MarketData(mktData.TimeToMaturity, mktData.MaturityDates, mktData.ZeroRates, mktData.Strikes, with_surface_layout(mktData, convert(typeof(flat_values(mktData.Volatility)), vols)))
 
 Base.eltype(::Type{<:MarketData{T}}) where {T} = T
 Base.eltype(::MarketData{T}) where {T} = T
@@ -68,4 +111,7 @@ Base.eltype(::MarketData{T}) where {T} = T
 # prices are inverted consistently.
 implied_dividend(underlying::FinancialMonteCarlo.AbstractUnderlying, mat::Real) = FinancialMonteCarlo.integral(underlying.d, mat) / mat
 
-Adapt.adapt_structure(to, m::MarketData) = MarketData(m.TimeToMaturity, m.MaturityDates, m.ZeroRates, Adapt.adapt(to, m.Strikes), Adapt.adapt(to, m.Volatility))
+# The flat strikes and quotes move to the device; the maturities and the offsets stay on the host, as in
+# FinancialMonteCarlo's OptionSurface: ArraysOfArrays' own adapt_structure moves the offsets too, and every Strikes[i]
+# would read them back from the device.
+Adapt.adapt_structure(to, m::MarketData) = MarketData(m.TimeToMaturity, m.MaturityDates, m.ZeroRates, with_surface_layout(m, Adapt.adapt(to, flat_values(m.Strikes))), with_surface_layout(m, Adapt.adapt(to, flat_values(m.Volatility))))

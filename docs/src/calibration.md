@@ -31,7 +31,8 @@ same sensitivities.</p>
 The market quotes prices ``m_1, \dots, m_n`` of European options with strikes ``K_i`` and maturities ``T_i``: here 13
 strikes on each of four maturities, out of the money (puts below the forward, calls above it), whose prices hold no
 intrinsic value. Their implied volatilities ``v_i`` invert the formula of Black and Scholes ``C_{bs}``:
-``C_{bs}(S_0, K_i, r, T_i, v_i, d) = m_i``. [`MarketData`](@ref) holds them as a matrix, one row per maturity.
+``C_{bs}(S_0, K_i, r, T_i, v_i, d) = m_i``. [`MarketData`](@ref) holds them maturity by maturity, each maturity with
+its own strikes; here they are a grid, given as a matrix with one row per maturity.
 
 A model with parameters ``p`` gives the prices ``C_i(p)``, computed with the `pricer` of FinancialMonteCarlo by any
 pricing method, one smile per maturity. Their implied volatilities ``\sigma_i(p)`` are the model volatilities, and the
@@ -199,11 +200,13 @@ builds them from the solver and the conditions ``g = 0``): a method for ForwardD
 reverse rule. The whole ``6 \times n`` Jacobian is one call:
 
 ```@example calibration
-∂p_∂v = ForwardDiff.jacobian(w -> calibrated_parameters(start, underlying, method, mkt, w; parametrization = variables, min_vega = 0), vols)
+v = flatview(mkt.Volatility)   # the quotes, maturity by maturity
+∂p_∂v = ForwardDiff.jacobian(w -> calibrated_parameters(start, underlying, method, mkt, w; parametrization = variables, min_vega = 0), v)
 size(∂p_∂v)
 ```
 
-Its columns follow the entries of `vols` (column major: maturity first). Row by row, on the grid of the quotes:
+Its columns follow the quotes, maturity by maturity: the strikes of the first maturity, then those of the second, and
+so on. Row by row, on the grid of the quotes:
 
 ![The sensitivity of each calibrated parameter to each quote](assets/figures/implicit-light.svg)![The sensitivity of each calibrated parameter to each quote](assets/figures/implicit-dark.svg)
 
@@ -219,11 +222,11 @@ A check on one quote, the put with strike 85 at one year, against moving its vol
 recalibrating:
 
 ```@example calibration
-i = CartesianIndex(3, 4)
-bump(h) = (w = copy(vols); w[i] += h; w)
+i = 2 * length(strikes) + 4   # the fourth strike of the third maturity
+bump(h) = (w = copy(v); w[i] += h; w)
 recalibrate(h) = calibrated_parameters(start, underlying, method, mkt, bump(h); parametrization = variables, min_vega = 0)
 h = 1e-4
-(implicit = ∂p_∂v[:, LinearIndices(vols)[i]], recalibrated = (recalibrate(h) - recalibrate(-h)) / 2h)
+(implicit = ∂p_∂v[:, i], recalibrated = (recalibrate(h) - recalibrate(-h)) / 2h)
 ```
 
 The implicit derivatives match the recalibration to the accuracy of the finite difference, and cost one solve and one

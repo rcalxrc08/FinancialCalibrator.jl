@@ -60,14 +60,20 @@ function exotic_figure(theme, (maturities, strikes, sensitivities))
     return p
 end
 
+# A surface whose maturities have the same strikes (the DAX, the guides) as a matrix, maturities × strikes, for the
+# heatmaps: from the smiles of MarketData or CalibratedData, or from the flat quotes (a row of a Jacobian), #25. Defined
+# before its first use below, not in home.jl: there Plots.grid was called instead.
+grid(v::AbstractVector{<:AbstractVector}) = permutedims(reduce(hcat, collect.(v)))
+grid(flat::AbstractVector{<:Real}, maturities::Integer, strikes::Integer) = permutedims(reshape(flat, strikes, maturities))
 # up to the implicit derivatives: pages.jl draws them, and the singular values of the page, from the same module
 const CALIBRATION_PAGE = page_module("calibration.md", "calibration", :∂p_∂v)
 let calibration = CALIBRATION_PAGE
-    data = Base.invokelatest(() -> (calibration.maturities, calibration.strikes, calibration.mkt.Volatility, calibration.res.ModelVolatility))
+    data = Base.invokelatest(() -> (calibration.maturities, calibration.strikes, grid(calibration.mkt.Volatility), grid(calibration.res.ModelVolatility)))
     save_themes(theme -> calibration_figure(theme, data), "calibration")
 end
 let exotics = page_module("exotics.md", "exotics", :∂V_∂v)
-    data = Base.invokelatest(() -> (exotics.maturities, exotics.strikes, exotics.∂V_∂v))
+    # one sensitivity per quote, maturity by maturity: on the grid of the page for the heatmap
+    data = Base.invokelatest(() -> (exotics.maturities, exotics.strikes, grid(exotics.∂V_∂v, length(exotics.maturities), length(exotics.strikes))))
     save_themes(theme -> exotic_figure(theme, data), "exotic")
 end
 # The figures and the numbers of the home page

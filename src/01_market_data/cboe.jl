@@ -5,7 +5,7 @@
 # tests stay offline. `cboe_snapshot` only saves.
 
 """
-    CboeInputStrategy(; rate = 0.04, moneyness = 0.8:0.05:1.2, root = nothing, dir = DATA_DIR)
+    CboeInputStrategy(; rate = 0.04, moneyness = (0.8, 1.2), root = nothing, dir = DATA_DIR)
 
 Input strategy of [`retriever`](@ref) for an option chain of the CBOE delayed quotes, saved by [`cboe_snapshot`](@ref)
 as `CboeOptions_<underlying><ddMonyyyy>.json` in `dir`. The chain becomes the inputs of [`adapter`](@ref):
@@ -15,23 +15,30 @@ as `CboeOptions_<underlying><ddMonyyyy>.json` in `dir`. The chain becomes the in
 - the forward and the dividend yield of every expiry, implied by put–call parity: ``F = K + e^{rT} (C - P)`` from the
   mid prices of the strikes nearest to the spot, and ``q = r - \\log(F / S_0) / T``;
 - the implied volatilities of the CBOE (`iv`) of the out of the money options (puts below the forward, calls above),
-  with a positive bid and an implied volatility between 0.1% and 500%, interpolated linearly in moneyness ``K / S_0`` on
-  the grid `moneyness`. The expiries whose quotes do not cover the grid are left out, so that every maturity has the
-  same strikes.
+  with a positive bid and an implied volatility between 0.1% and 500%, at their listed strikes whose moneyness
+  ``K / S_0`` is within `moneyness`, `(low, high)` (or a range, of which the extremes count). Every expiry keeps its own
+  strikes (#25): nothing is interpolated, and an expiry is left out only if it has no strike in the range.
 
 `root` selects the option root of the chain (`"SPX"`, the monthly options of the S&P 500, or `"SPXW"`, the weeklies);
 by default it is the underlying of the `CalibrationID`.
 """
-struct CboeInputStrategy{R <: Real, M <: AbstractVector{<:Real}} <: InputType
+struct CboeInputStrategy{R <: Real, M <: Tuple{Real, Real}} <: InputType
     rate::R
     moneyness::M
     root::Union{Nothing, String}
     dir::String
 end
-CboeInputStrategy(; rate::Real = 0.04, moneyness::AbstractVector{<:Real} = 0.8:0.05:1.2, root::Union{Nothing, String} = nothing, dir::AbstractString = DATA_DIR) = CboeInputStrategy(rate, moneyness, root, String(dir))
+CboeInputStrategy(; rate::Real = 0.04, moneyness::Union{Tuple{Real, Real}, AbstractVector{<:Real}} = (0.8, 1.2), root::Union{Nothing, String} = nothing, dir::AbstractString = DATA_DIR) = CboeInputStrategy(rate, moneyness_range(moneyness), root, String(dir))
+# The range of moneyness of the quotes kept: (low, high), or the extremes of a grid (the moneyness grid of the strategies
+# before #25, onto which the quotes were interpolated).
+function moneyness_range(moneyness)
+    low, high = extrema(moneyness)
+    0 < low < high || throw(ArgumentError("the moneyness range of a CBOE strategy is (low, high) with 0 < low < high, not $moneyness"))
+    return (low, high)
+end
 
 """
-    CboeWebInputStrategy(; rate = 0.04, moneyness = 0.8:0.05:1.2, root = nothing, index = true, dir = nothing)
+    CboeWebInputStrategy(; rate = 0.04, moneyness = (0.8, 1.2), root = nothing, index = true, dir = nothing)
 
 Input strategy of [`retriever`](@ref) that downloads the current option chain of the underlying of the
 `CalibrationID` from the CBOE delayed quotes (an index, `index = true`, such as `"SPX"`, is requested as `_SPX`), and
@@ -45,14 +52,14 @@ id = CalibrationID("SPX", today(), "USD")
 und, mkt = adapter(retriever(id, CboeWebInputStrategy(dir = "market_data")))
 ```
 """
-struct CboeWebInputStrategy{R <: Real, M <: AbstractVector{<:Real}} <: InputType
+struct CboeWebInputStrategy{R <: Real, M <: Tuple{Real, Real}} <: InputType
     rate::R
     moneyness::M
     root::Union{Nothing, String}
     index::Bool
     dir::Union{Nothing, String}
 end
-CboeWebInputStrategy(; rate::Real = 0.04, moneyness::AbstractVector{<:Real} = 0.8:0.05:1.2, root::Union{Nothing, String} = nothing, index::Bool = true, dir::Union{Nothing, AbstractString} = nothing) = CboeWebInputStrategy(rate, moneyness, root, index, dir === nothing ? nothing : String(dir))
+CboeWebInputStrategy(; rate::Real = 0.04, moneyness::Union{Tuple{Real, Real}, AbstractVector{<:Real}} = (0.8, 1.2), root::Union{Nothing, String} = nothing, index::Bool = true, dir::Union{Nothing, AbstractString} = nothing) = CboeWebInputStrategy(rate, moneyness_range(moneyness), root, index, dir === nothing ? nothing : String(dir))
 
 cboe_file(underlying, refDate::AbstractString, dir) = joinpath(dir, "CboeOptions_" * underlying * refDate * ".json")
 
@@ -132,21 +139,11 @@ function parity_forward(quotes, S0, r, T; strikes = 6)
     return median(forwards)
 end
 
-# Linear interpolation of (x, y), x increasing, at the points of grid, or nothing if grid is not within the range of x.
-function interpolate_on(x, y, grid)
-    (isempty(x) || first(grid) < first(x) || last(grid) > last(x)) && return nothing
-    return map(grid) do g
-        j = clamp(searchsortedlast(x, g), 1, length(x) - 1)
-        t = (g - x[j]) / (x[j+1] - x[j])
-        return (1 - t) * y[j] + t * y[j+1]
-    end
-end
-
 # The CBOE quotes implied volatilities on ACT/365 year fractions: the times of the parity forwards and of the dividend
 # yields too, and the adapter reads them back with the same basis (#28).
 const CBOE_BASIS = 3
 
-function cboe_raw_market_data(chain, root, r, grid)
+function cboe_raw_market_data(chain, root, r, moneyness)
     refDate = cboe_reference_date(chain)
     S0 = Float64(chain["data"]["current_price"])
     ref = string(refDate)
@@ -156,16 +153,16 @@ function cboe_raw_market_data(chain, root, r, grid)
         T > 0 || continue
         F = parity_forward(quotes, S0, r, T)
         (F === nothing || F <= 0) && continue
-        # out of the money, a strike once (the call and the put of the forward strike would both qualify)
-        otm = sort(unique(q -> q.strike, [q for q in quotes if q.isCall == (q.strike >= F)]), by = q -> q.strike)
-        smile = interpolate_on([q.strike / S0 for q in otm], [q.iv for q in otm], grid)
-        smile === nothing && continue
+        # out of the money, within the range of moneyness, a strike once (the call and the put of the forward strike would
+        # both qualify), at the strikes listed for the expiry (#25)
+        otm = sort(unique(q -> q.strike, [q for q in quotes if q.isCall == (q.strike >= F) && moneyness[1] <= q.strike / S0 <= moneyness[2]]), by = q -> q.strike)
+        isempty(otm) && continue
         maturity = string(expiry)
         push!(rates, Dict("referenceDate" => ref, "maturityDate" => maturity, "value" => r))
         push!(dividends, Dict("referenceDate" => ref, "maturityDate" => maturity, "value" => r - log(F / S0) / T))
-        append!(vols, [Dict("referenceDate" => ref, "maturityDate" => maturity, "pointValue" => m, "pointType" => "MONEYNESS", "value" => v) for (m, v) in zip(grid, smile)])
+        append!(vols, [Dict("referenceDate" => ref, "maturityDate" => maturity, "pointValue" => q.strike / S0, "pointType" => "MONEYNESS", "value" => q.iv) for q in otm])
     end
-    isempty(rates) && throw(ArgumentError("no expiry of root $root covers the moneyness grid $(first(grid)) to $(last(grid))"))
+    isempty(rates) && throw(ArgumentError("no expiry of root $root has a quote with moneyness from $(moneyness[1]) to $(moneyness[2])"))
     spot = [Dict("referenceDate" => ref, "value" => S0)]
     return RawMarketData(refDate, JSON.json(spot), JSON.json(rates), JSON.json(dividends), JSON.json(vols), CBOE_BASIS)
 end

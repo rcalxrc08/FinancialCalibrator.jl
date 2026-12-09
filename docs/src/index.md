@@ -15,7 +15,7 @@ automatic differentiation in Julia.</p>
 </nav>
 <pre class="fc-hero-code"><code><span class="k">res</span>   = calibrate(model, und, method, mkt)            <span class="c"># p*</span>
 <span class="k">p(v)</span>  = calibrated_parameters(model, und, method, mkt, v)
-<span class="k">∂p_∂v</span> = ForwardDiff.jacobian(p, mkt.Volatility) <span class="c"># ∂p*/∂v</span></code></pre>
+<span class="k">∂p_∂v</span> = ForwardDiff.jacobian(p, flatview(mkt.Volatility)) <span class="c"># ∂p*/∂v</span></code></pre>
 </div>
 <figure class="fc-hero-figure">
 <img src="assets/figures/hero-surface-dark.svg" alt="Implied volatility surface of a Heston model calibrated to the DAX, with the market quotes as dots">
@@ -154,7 +154,7 @@ as the underlying and the <code>MarketData</code> of the calibration.</p></div><
 using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff
 
 und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-size(mkt.Volatility)   # maturities × strikes
+length.(mkt.Strikes)   # a smile per maturity, its strikes and their volatilities (mkt.Volatility)
 ```
 
 ```@raw html
@@ -184,8 +184,8 @@ quotes, by the implicit function theorem.</p></div></div>
 ```
 
 ```@example quickstart
-∂p_∂v = ForwardDiff.jacobian(v -> calibrated_parameters(model, und, method, mkt, v), mkt.Volatility)
-size(∂p_∂v)   # parameters × quotes
+∂p_∂v = ForwardDiff.jacobian(v -> calibrated_parameters(model, und, method, mkt, v), flatview(mkt.Volatility))
+size(∂p_∂v)   # parameters × quotes, maturity by maturity
 ```
 
 ```@raw html
@@ -194,10 +194,11 @@ worst quote, and the response to a parallel shift.</p></div></div>
 ```
 
 ```@example quickstart
-e = 1e4 .* (res.ModelVolatility .- mkt.Volatility)       # errors in bp, NaN where left out
-worst = argmax(i -> isnan(e[i]) ? -Inf : abs(e[i]), CartesianIndices(e))
+e = 1e4 .* (flatview(res.ModelVolatility) .- flatview(mkt.Volatility))   # errors in bp, quote by quote, NaN where left out
+maturity = [i for (i, K) in enumerate(mkt.Strikes) for _ in K]            # the maturity of each quote
+worst = argmax(k -> isnan(e[k]) ? -Inf : abs(e[k]), eachindex(e))
 (rms_bp = round(sqrt(sum(abs2, filter(!isnan, e)) / count(!isnan, e)); digits = 1),
- worst_quote = (T = mkt.TimeToMaturity[worst[1]], moneyness = round(mkt.Strikes[worst[2]] / und.S0; digits = 2), error_bp = round(e[worst]; digits = 1)),
+ worst_quote = (T = mkt.TimeToMaturity[maturity[worst]], moneyness = round(flatview(mkt.Strikes)[worst] / und.S0; digits = 2), error_bp = round(e[worst]; digits = 1)),
  parallel_shift = round.(vec(sum(∂p_∂v; dims = 2)); digits = 3))   # ∂p*/∂h for every quote moved by h
 ```
 

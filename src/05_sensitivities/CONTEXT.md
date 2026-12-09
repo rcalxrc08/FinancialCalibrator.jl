@@ -14,13 +14,18 @@ The calibrated parameters as a differentiable function of the quoted volatilitie
 ## Process
 
 - The optimizer is never differentiated: ImplicitDifferentiation applies ∂x*/∂v = −(∂ₓ∇ₓL)⁻¹ ∂ᵥ∇ₓL at the solution.
+- The quotes `v` are flat, `flatview(mkt.Volatility)` (every quote, maturity by maturity; #25, D-015): the solver, the
+  conditions and `implicit_variables` take an `AbstractVector`. `calibrated_parameters` and the function of
+  `calibrated_parameters_function` also take the surface (`VectorOfVectors`), which they flatten before the implicit
+  function (`flat_quotes`).
 - The derivatives are only as good as the Hessian: at an ill-conditioned optimum (the shifted mixture on DAX goes to the
   Bachelier limit, condition number 5e9) they depend on rounding, whatever the backend.
 
 ## Outputs
 
-`calibrated_parameters(model, und, method, mkt, vols; conditions_backend, implicit_backends, ...)`. Checked by
-`test/runtests.jl` (BS against 1/n, recalibration) and `test/models_methods.jl` (−H⁻¹∂ᵥ∇L, Zygote, Mooncake, Enzyme).
+`calibrated_parameters(model, und, method, mkt, vols; conditions_backend, implicit_backends, ...)`, `vols` the flat
+quotes. Checked by `test/runtests.jl` (BS against 1/n, recalibration, a strike grid per maturity) and
+`test/models_methods.jl` (−H⁻¹∂ᵥ∇L, Zygote, Mooncake, Enzyme, on surfaces with strikes of their own per maturity).
 
 ## Verify (Kaimon)
 

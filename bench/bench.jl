@@ -37,7 +37,7 @@ function build(::Type{T}, und) where {T}
         Ts = [0.5, 1.0, 1.5, 2.0]
         MarketData(T.(Ts), [Date(2016, 8, 22) + Day(round(Int, 365t)) for t in Ts], fill(T(0.0), 4), collect(range(T(0.6 * und.S0), T(1.6 * und.S0); length = 500)), fill(T(0.2), 4, 500))
     else
-        MarketData(T.(mkt_dax.TimeToMaturity), mkt_dax.MaturityDates, T.(mkt_dax.ZeroRates), T.(mkt_dax.Strikes), T.(mkt_dax.Volatility))
+        MarketData(T.(mkt_dax.TimeToMaturity), mkt_dax.MaturityDates, T.(mkt_dax.ZeroRates), [T.(K) for K in mkt_dax.Strikes], [T.(v) for v in mkt_dax.Volatility])
     end
     method, truth, model = if scen == "slnm"
         AnalyticMethod(), ShiftedProcess(LogNormalMixture(T.((0.15, 0.3)), T.((0.6,))), T(0.1)), ShiftedProcess(LogNormalMixture(T.((0.2, 0.35)), T.((0.5,))), T(0.05))
@@ -47,9 +47,9 @@ function build(::Type{T}, und) where {T}
         CosMethod(1024), HestonProcess(T(0.3), T(0.2), T(0), T(1.5), T(-0.6), T(0.04)), HestonProcess(T(0.25), T(0.25), T(0), T(1.0), T(-0.5), T(0.05))
     end
     # the synthetic surface, built on the host
-    mkt = let c = FC.loss_cache(truth, und, method, grid), v = copy(grid.Volatility)
+    mkt = let c = FC.loss_cache(truth, und, method, grid), v = copy(flatview(grid.Volatility))
         v[c.flat.positions] .= FC.vol_errors(FMC.get_parameters(truth), truth, method, grid, c; vols = zero(v))
-        MarketData(grid.TimeToMaturity, grid.MaturityDates, grid.ZeroRates, grid.Strikes, v)
+        MarketData(grid.TimeToMaturity, grid.MaturityDates, grid.ZeroRates, grid.Strikes, [v[FC.quote_range(grid, i)] for i in eachindex(grid.Volatility)])
     end
     return method, truth, model, mkt
 end
@@ -103,11 +103,11 @@ elseif part == "B"
     end
     println("RES | $tag | autodiff ", ARGS[4], " polish ", ARGS[5], " ", ARGS[6], " | ", res)
 elseif part in ("C", "J")
-    v0 = copy(mkt.Volatility)
+    v0 = copy(flatview(mkt.Volatility))
     np = length(FMC.get_parameters(model))
     w = T.(collect(1:np))
     # the reference, on the Float64 host problem: ForwardDiff with one chunk, Zygote outer on the big surface
-    vh = mh.Volatility
+    vh = flatview(mh.Volatility)
     fh(v) = calibrated_parameters(modelh, und64, methodh, mh, v)
     big = scen == "big"
     calibrated_parameters(model, und, method, mkt, v0)   # one calibration: the first call below is the compilation of the derivatives

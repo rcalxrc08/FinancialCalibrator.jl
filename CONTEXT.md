@@ -24,4 +24,4 @@ data flow), `conventions.md`, `autodiff.md`, `dependencies.md`, `workflows.md`, 
 
 The stages communicate through Julia values, not files: 01 returns `(underlying, mkt::MarketData)`; 02 gives
 `pricer(model, ZeroRate(r), method, smile)`; 03 builds `loss_cache` and evaluates `vol_errors`/`loss`; 04 returns
-`CalibratedData`; 05 returns the parameters as a differentiable function of `mkt.Volatility`.
+`CalibratedData`; 05 returns the parameters as a differentiable function of the flat quotes, `flatview(mkt.Volatility)`.

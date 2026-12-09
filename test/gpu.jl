@@ -21,16 +21,18 @@ const FC = FinancialCalibrator
     gmkt = adapt(CuArray, mkt)
     @testset "MarketData on the device" begin
         progress("MarketData on the device")
-        @test gmkt.Strikes isa CuVector{Float64}
-        @test gmkt.Volatility isa CuMatrix{Float64}
+        # the flat strikes and quotes on the device, the offsets of the maturities on the host (#25)
+        @test flatview(gmkt.Strikes) isa CuVector{Float64}
+        @test flatview(gmkt.Volatility) isa CuVector{Float64}
+        @test gmkt.Volatility.elem_ptr isa Vector{Int}
         @test gmkt.TimeToMaturity isa Vector{Float64}
-        @test Array(gmkt.Strikes) == mkt.Strikes
-        @test Array(gmkt.Volatility) == mkt.Volatility
+        @test Array(flatview(gmkt.Strikes)) == flatview(mkt.Strikes)
+        @test Array(flatview(gmkt.Volatility)) == flatview(mkt.Volatility)
     end
 
     und = FinancialMonteCarlo.Underlying(dax_und.S0, 0.01)
     idx = 3
-    args(m) = (m.Strikes, mkt.ZeroRates[idx], mkt.TimeToMaturity[idx])
+    args(m) = (flatview(m.Strikes)[FC.quote_range(m, idx)], mkt.ZeroRates[idx], mkt.TimeToMaturity[idx])
 
     nig = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
     p0 = FinancialMonteCarlo.get_parameters(nig)
@@ -115,7 +117,7 @@ const FC = FinancialCalibrator
         opts = Optim.Options(iterations = 5)
         cpu = calibrate(nig, und, method, mkt, NelderMead(), opts)
         gpu = calibrate(nig, und, method, gmkt, NelderMead(), opts)
-        @test gpu.ModelVolatility isa Matrix{Float64}
+        @test flatview(gpu.ModelVolatility) isa Vector{Float64}
         @test isapprox(gpu.OptimalParam, cpu.OptimalParam; rtol = 1e-4)
         @test gpu.OptimalValue ≈ cpu.OptimalValue rtol = 1e-4
     end
@@ -127,23 +129,23 @@ const FC = FinancialCalibrator
         bs = BlackScholesProcess(0.3)
         method = CosMethod(1024)
         @test calibrated_parameters(bs, dax_und, method, gmkt) ≈ calibrated_parameters(bs, dax_und, method, mkt) rtol = 1e-10
-        i = CartesianIndex(4, 5)
+        i = FC.quote_range(mkt, 4)[5]
         # no scalar indexing on the device
         bump(V, h) = (W = V .+ zero(h); W[i:i] .+= h; W)
-        host = ForwardDiff.derivative(h -> calibrated_parameters(bs, dax_und, method, mkt, bump(mkt.Volatility, h)), 0.0)
-        device = ForwardDiff.derivative(h -> calibrated_parameters(bs, dax_und, method, gmkt, bump(gmkt.Volatility, h)), 0.0)
+        host = ForwardDiff.derivative(h -> calibrated_parameters(bs, dax_und, method, mkt, bump(flatview(mkt.Volatility), h)), 0.0)
+        device = ForwardDiff.derivative(h -> calibrated_parameters(bs, dax_und, method, gmkt, bump(flatview(gmkt.Volatility), h)), 0.0)
         @test device ≈ host rtol = 1e-10
-        g = Zygote.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, gmkt, V)), gmkt.Volatility)[1]
-        @test g isa CuMatrix{Float64}
-        @test Array(g) ≈ Zygote.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, mkt, V)), mkt.Volatility)[1] rtol = 1e-10
+        g = Zygote.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, gmkt, V)), flatview(gmkt.Volatility))[1]
+        @test g isa CuVector{Float64}
+        @test Array(g) ≈ Zygote.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, mkt, V)), flatview(mkt.Volatility))[1] rtol = 1e-10
         @test Array(g)[i] ≈ host[1] rtol = 1e-10
         # Mooncake from outside: the setup of the implicit function (copies from the device) has a zero derivative
-        gm = DI.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, gmkt, V)), AutoMooncake(; config = nothing), gmkt.Volatility)
+        gm = DI.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, gmkt, V)), AutoMooncake(; config = nothing), flatview(gmkt.Volatility))
         @test Array(gm) ≈ Array(g) rtol = 1e-10
         # Enzyme from outside: its rules for calibrated_variables build the implicit function outside of the
         # differentiated code (#21)
-        ge = DI.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, gmkt, V)), AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse), function_annotation = Enzyme.Const), gmkt.Volatility)
-        @test ge isa CuMatrix{Float64}
+        ge = DI.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, gmkt, V)), AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse), function_annotation = Enzyme.Const), flatview(gmkt.Volatility))
+        @test ge isa CuVector{Float64}
         @test Array(ge) ≈ Array(g) rtol = 1e-10
     end
 end
