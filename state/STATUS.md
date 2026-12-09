@@ -5,7 +5,7 @@ an agent reads first._ Updated: 2026-12-09
 
 ## Current focus
 
-#41 and #54 (2026-12-08, branch `ccr-5f00de99-b77dw3` on top of `strike-grid-per-maturity`, D-016): the reverse backends
+#41 and #54 (2026-12-08, merged into `master` 2026-12-09 by PR #58, unreleased, D-016): the reverse backends
 see less of the package. Mooncake reuses the derived rule of the loss (pool per signature; loss gradient Heston/Cos
 32 → 10 ms, VG 37 → 18 ms, SLNM 101 → 57 μs); Zygote differentiates `quote_errors` (positional) and the broadcast form of
 the closed form (SLNM 1.66 → 0.93 ms; a `UnionAll`-typed keyword made Zygote regenerate its pullback at every call);
@@ -16,7 +16,7 @@ FinancialFFT#111 (Mooncake with the Clenshaw rrules, Lewis 1.8x; allocations, GC
 PatternVectors#28 (`materialize_mixture` not specialized; fixed on PatternVectors main 2fed9e6, 2026-12-09). To report: Zygote's pullback regenerated for a
 `UnionAll`-typed keyword (toy in `references/autodiff.md`).
 
-#25 (2026-12-08, branch `strike-grid-per-maturity`, D-015): a strike grid per maturity. `MarketData` holds a smile
+#25 (2026-12-08, merged into `master` 2026-12-09 with PR #58, which contained PR #57; unreleased, for 0.5.0, D-015): a strike grid per maturity. `MarketData` holds a smile
 per maturity in the layout of FinancialMonteCarlo's `OptionSurface` (ArraysOfArrays `VectorOfVectors`, flat strikes and
 quotes, offsets on the host); the quotes are differentiated flat (`flatview(mkt.Volatility)`), `ModelVolatility` has
 the layout of the surface, the grid/matrix constructor stays. The adapter keeps the moneyness points of each maturity,
@@ -26,7 +26,7 @@ after making the flat quotes and strikes non-differentiable (Zygote projected on
 `test/local/cboe_spx.jl` (8/8), the docs build (the `grid` helper of the heatmaps moved before its first use in
 `docs/figures.jl`, which otherwise called `Plots.grid`).
 
-#44 (2026-12-08, branch `closed-forms-package`, D-014): the closed-form loss on the host is one scalar loop over the
+#44 (2026-12-08, `master`, D-014): the closed-form loss on the host is one scalar loop over the
 quotes (4% faster for the value, ForwardDiff and Enzyme, 15% for Mooncake); Zygote 2x slower on it, #54. Needs
 FinancialClosedForms 0.1.1 (`strike_pricer`).
 
@@ -34,7 +34,7 @@ Upstream to recheck: ImplicitDifferentiation#239 (open) adds native Mooncake rul
 `ImplicitFunction` on an `Array`; when released, drop the host rule of `implicit_variables` in the Mooncake extension
 (keep it for the device) and test Mooncake forward mode for `calibrated_parameters`.
 
-Branch `closed-forms-package` (2026-12-08, #19, D-013): the closed forms moved to FinancialClosedForms.jl
+`master` (2026-12-08, #19, D-013, PR #53): the closed forms moved to FinancialClosedForms.jl
 (LocalRegistry, 0.1.0 registered 2026-12-08); `AnalyticMethod` re-exported, the CUDA+Mooncake extension and `check_shift`
 gone with them. For 0.5.0, with the default first stage (D-012).
 
@@ -92,7 +92,7 @@ the pricer, not this package; nothing new opened.
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
 | Enzyme `parmsRemoved` | `master` | #41 group 2 | toy reproducer for Enzyme |
 | Groups 6 and 7 | `master` | #41 | 7: the package part done (D-016, `priceable` outside Enzyme's code: a `DomainError` now); the gradient waits for Enzyme#4108. 6: recheck once #4108 is fixed, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
-| Docs and Mooncake as inner `x` timing | `ccr-5f00de99-b77dw3` | #41 group 8 | Heston Enzyme `calibrate` cells measured and tested (D-016 branch); left: Mooncake as inner `x` timing, full bench rerun |
+| Docs and Mooncake as inner `x` timing | `master` | #41 group 8 | Heston Enzyme `calibrate` cells measured and tested (D-016); full bench rerun running since 2026-12-09 (`bench/run_all.sh`, one machine and one run): update the `docs/src/backends.md` tables in a follow-up commit; left: Mooncake as inner `x` timing |
 
 ## Known issues
 
@@ -107,7 +107,7 @@ the pricer, not this package; nothing new opened.
 - #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
 - #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.
 - #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search). Measured 2026-12-07 (comment 7495660440): `MoreThuente` 77 → 31 calls (535 → 253 ms, and 317 → 243 ms in Float64), a `g_tol` scaled by `sqrt(eps(T))` 156 ms; both change defaults, decide with #33. #51 closed as not planned (2026-12-03): the secant polish saves 30% of the Jacobians only on Heston, and stops early on Kou.
-- #25 a strike grid per maturity: done on `strike-grid-per-maturity` (D-015); #19 moved to FinancialClosedForms.jl as its #1 (2026-12-08);
+- #25 a strike grid per maturity: done, on `master` since 2026-12-09 (D-015); #19 moved to FinancialClosedForms.jl as its #1 (2026-12-08);
   #9 maturities in parallel. #10 closed (2026-11-27): the settings table of `docs/src/backends.md` has the tolerance forms too; ε = 1e-6 meets
   4e-8 in volatility for every model, at 2-7 ms per loss spent choosing the sizes (#47 chooses the Lewis ones once); Variance
   Gamma is best with `CosMethod(1e-4)`. #47 done for `LewisMethod(ε)` (see Current focus).
