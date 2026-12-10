@@ -92,7 +92,7 @@ the pricer, not this package; nothing new opened.
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
 | Enzyme `parmsRemoved` | `master` | #41 group 2 | toy reproducer for Enzyme |
 | Groups 6 and 7 | `master` | #41 | 7: the package part done (D-016, `priceable` outside Enzyme's code: a `DomainError` now); the gradient waits for Enzyme#4108. 6: recheck once #4108 is fixed, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
-| Docs and Mooncake as inner `x` timing | `master` | #41 group 8 | Heston Enzyme `calibrate` cells measured and tested (D-016); full bench rerun running since 2026-12-09 (`bench/run_all.sh`, one machine and one run): update the `docs/src/backends.md` tables in a follow-up commit; left: Mooncake as inner `x` timing |
+| Docs and Mooncake as inner `x` timing | `master` | #41 group 8 | Heston Enzyme `calibrate` cells measured and tested (D-016); full bench rerun done 2026-12-10 (`bench/results_2026-12-10.txt`, tables of `docs/src/backends.md` updated); ForwardDiff outside now through `calibrated_parameters_function` with the default chunk (one chunk for all the quotes: 5-11x slower with ImplicitDifferentiation 0.9.5, `references/autodiff.md`); left: Mooncake as inner `x` timing |
 
 ## Known issues
 

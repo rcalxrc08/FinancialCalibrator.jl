@@ -106,17 +106,23 @@ elseif part in ("C", "J")
     v0 = copy(flatview(mkt.Volatility))
     np = length(FMC.get_parameters(model))
     w = T.(collect(1:np))
-    # the reference, on the Float64 host problem: ForwardDiff with one chunk, Zygote outer on the big surface
+    # the reference, on the Float64 host problem: ForwardDiff through calibrated_parameters_function (default chunk), Zygote
+    # outer on the big surface
     vh = flatview(mh.Volatility)
     fh(v) = calibrated_parameters(modelh, und64, methodh, mh, v)
+    Fh = calibrated_parameters_function(modelh, und64, methodh, mh)
     big = scen == "big"
     calibrated_parameters(model, und, method, mkt, v0)   # one calibration: the first call below is the compilation of the derivatives
     if part == "C"
         outer, cb, xb, yb = ARGS[4], backend(ARGS[5]), backend(ARGS[6]), backend(ARGS[7])
         f(v) = dot(w, calibrated_parameters(model, und, method, mkt, v; conditions_backend = cb, implicit_backends = (x = xb, y = yb)))
-        gref = big ? Zygote.gradient(v -> dot(Float64.(w), fh(v)), vh)[1] : ForwardDiff.gradient(v -> dot(Float64.(w), fh(v)), vh, ForwardDiff.GradientConfig(nothing, vh, ForwardDiff.Chunk{length(vh)}()))
+        gref = big ? Zygote.gradient(v -> dot(Float64.(w), fh(v)), vh)[1] : ForwardDiff.gradient(v -> dot(Float64.(w), Fh(v)), vh)
         res = try
-            grad = outer == "FD" ? (() -> ForwardDiff.gradient(f, v0, ForwardDiff.GradientConfig(f, v0, ForwardDiff.Chunk{length(v0)}()))) : (() -> DI.gradient(f, backend(outer), v0))
+            # ForwardDiff: a fresh calibrated_parameters_function per gradient (one calibration, then every chunk reuses it)
+            # and the default chunk. One chunk for all the quotes hits a cliff of DifferentiationInterface's batched
+            # pushforward with ImplicitDifferentiation 0.9.5 (2026-12-10: 8 → 88 ms on the mixture; 234 s to compile 100 tangents)
+            fresh_fd() = (F = calibrated_parameters_function(model, und, method, mkt; conditions_backend = cb, implicit_backends = (x = xb, y = yb)); ForwardDiff.gradient(v -> dot(w, F(v)), v0))
+            grad = outer == "FD" ? fresh_fd : (() -> DI.gradient(f, backend(outer), v0))
             g, t1, t = timed(grad; n = 3)
             @sprintf("first %s | run %s | err %.0e", fmt(t1), fmt(t), norm(Array(g) - gref) / norm(gref))
         catch e
@@ -124,11 +130,11 @@ elseif part in ("C", "J")
         end
         println("RES | $tag | outer ", ARGS[4], " cond ", ARGS[5], " x ", ARGS[6], " y ", ARGS[7], " | ", res)
     else
-        Jref = big ? Zygote.jacobian(fh, vh)[1] : ForwardDiff.jacobian(fh, vh, ForwardDiff.JacobianConfig(nothing, vh, ForwardDiff.Chunk{length(vh)}()))
+        Jref = big ? Zygote.jacobian(fh, vh)[1] : ForwardDiff.jacobian(Fh, vh)
         bname = ARGS[4]
         pstar(v) = calibrated_parameters(model, und, method, mkt, v)
         res = try
-            jac = bname == "FD" ? (() -> ForwardDiff.jacobian(pstar, v0, ForwardDiff.JacobianConfig(pstar, v0, ForwardDiff.Chunk{length(v0)}()))) : (() -> DI.jacobian(pstar, backend(bname), v0))
+            jac = bname == "FD" ? (() -> ForwardDiff.jacobian(calibrated_parameters_function(model, und, method, mkt), v0)) : (() -> DI.jacobian(pstar, backend(bname), v0))
             J, t1, t = timed(jac; n = 3)
             @sprintf("first %s | run %s | err %.0e", fmt(t1), fmt(t), norm(Array(J) - Jref) / norm(Jref))
         catch e

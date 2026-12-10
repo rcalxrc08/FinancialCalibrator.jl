@@ -6,7 +6,13 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   on fixed paths: right for smooth payoffs, biased for barriers and binaries (the knock-out is not differentiated).
 - Timings (VG/Lewis, 15 quotes, `docs/src/backends.md`): once compiled a gradient of `calibrated_parameters` costs about
   one calibration (0.1-0.2 s: NelderMead 128 loss evaluations at 0.75 ms, then the polish); the implicit derivatives ~8 ms.
-  ForwardDiff's default chunk (8) re-runs the calibration per chunk: use one chunk for all the quotes. First calls after a
+  ForwardDiff's default chunk re-runs the calibration per chunk with `calibrated_parameters`: use
+  `calibrated_parameters_function` (one calibration, #48) and keep the default chunk. Not one chunk for all the quotes:
+  since ImplicitDifferentiation 0.9.5 (its #238) a chunk is one batched pushforward of the conditions, and
+  DifferentiationInterface's ForwardDiff duals for B tangents cost ~B² and compile for minutes past B ≈ 30 (`Dual.(x,
+  tx...)`, a broadcast with one argument per tangent: 100 tangents 77 ms and 234 s to compile, 12 tangents 7 μs;
+  DI 0.7.22, 2026-12-10). On the DAX mixture with 99 quotes in one chunk: 88 ms, against 7.5 ms. Recheck with new
+  DifferentiationInterface releases. First calls after a
   calibration are compilation (ForwardDiff 14 s, Zygote 29 s, Mooncake 30 s, Enzyme 80-90 s; Mooncake as inner `x` is
   reverse over forward through the pricer: ~140 s, 4x slower at run time). On the MX150 the device is launch-bound on
   DAX (a loss 7-9 ms whatever the precision): Float32 pays only on large smiles (2000 strikes, Cos 4096: 6.7 ms vs 14 ms). Benchmark each backend in a fresh process: in one process later cases reuse compiled code.
