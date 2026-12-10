@@ -147,5 +147,12 @@ const FC = FinancialCalibrator
         ge = DI.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, gmkt, V)), AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse), function_annotation = Enzyme.Const), flatview(gmkt.Volatility))
         @test ge isa CuVector{Float64}
         @test Array(ge) ≈ Array(g) rtol = 1e-10
+        # the conditions are linear in the quotes on the device too (#50): J₀ᵀ stays on the device, the conditions on the host
+        f = calibrated_parameters_function(bs, dax_und, method, gmkt)
+        f(flatview(gmkt.Volatility))
+        v0, xs, z = f.implicit.solver.memo[]
+        @test z isa FC.LinearQuotes && z.Jt isa CuMatrix{Float64}
+        @test @inferred(f.implicit.conditions(v0, xs, z)) isa Vector{Float64}
+        @test Array(Zygote.gradient(V -> sum(f(V)), flatview(gmkt.Volatility))[1]) ≈ Array(g) rtol = 1e-10
     end
 end

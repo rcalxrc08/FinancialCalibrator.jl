@@ -101,11 +101,12 @@ the details stay in the reference each entry points to.
 
 ## D-010 (2026-11-30, #49) Conditions linear in the quotes: B = -J₀ᵀ S without differentiating the pricing
 
-- **Decision:** on the host the solver returns the byproduct `LinearQuotes` (v₀, y₀, J₀ᵀ, g₀, positions) and the
+- **Decision:** the solver returns the byproduct `LinearQuotes` (v₀, y₀, J₀ᵀ, g₀, positions) and the
   conditions are c(v, x) = ∇ₓL(x, v₀) - J₀ᵀ (S v - S v₀); g₀ stands for ∇ₓL(y₀, v₀) when the variables are the plain
   solution and either the quotes visibly move (another element type, or other values) or the variables are
   differentiated by ForwardDiff (`dual_variables`, the default): only then is x not differentiated.
-  On the device the conditions stay ∇ₓL(x, v).
+  On the device (#50, 2026-12-10) J₀ᵀ is an array of the device like the quotes, and J₀ᵀ (S v - S v₀) is one reduction
+  per variable (`quotes_term`), a number on the host like the gradient part, so the conditions stay a host vector.
 - **Why:** the errors are σ_model(x) - vols[positions], linear in the quotes, so ∂ᵥ∇ₓL = -Jₓᵀ S exactly. ImplicitDifferentiation
   evaluates the conditions and their derivatives at the solution only, where c, ∂ₓc and ∂ᵥc are exactly those of
   ∇ₓL. Bw and Bᵀz were one pushforward through the pricing each, unbatched (#34: 1.5 s of a 2.9 s VJP, 108 × 16 ms of
@@ -116,7 +117,12 @@ the details stay in the reference each entry points to.
   gradient of the errors
   per calibration: on 15 quotes about what they save (Zygote outside 0.14 s against 0.12-0.14 s), from 99 quotes the
   gradients 2-3x and the Jacobians 2.5-8.5x faster than 0.4.5, the Zygote gradient on 1929 quotes 30x (57 → 1.9 s);
-  `bench/results_2026-12-01.txt`. The device keeps the old conditions (#50).
+  `bench/results_2026-12-01.txt`. On the device (#50, against master in alternating fresh processes, Zygote outside):
+  Heston/Cos gradients 2-3x on 99 quotes (0.99 → 0.36 s), 8.5x on 1929 (40 → 4.8 s), the Jacobian 4.7x on 99 quotes,
+  the first call 30-50% less compilation; the conditions on the device were the gradient at the current quotes,
+  differentiated through the pricer. On the device ForwardDiff for x (the default) builds ∂c/∂v by n/12 pushforwards with
+  a synchronization per parameter: 2.6 s of a 1929-quote `Float32` gradient, 0.43 s with x = Zygote or Mooncake (as on
+  the host), which now work there (#50).
 - **Status:** active
 
 ## D-011 (2026-12-07, #47) A method sized from a tolerance is sized once per maturity in the cache

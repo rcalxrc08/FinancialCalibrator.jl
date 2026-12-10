@@ -1,9 +1,17 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-09
+an agent reads first._ Updated: 2026-12-10
 
 ## Current focus
+
+#50 (2026-12-10, D-010, unreleased): the conditions are linear in the quotes on the device too. `LinearQuotes` keeps J₀ᵀ
+as an array of the device, and `quotes_term` reduces J₀ᵀ (S v - S v₀) to one host number per variable; the dead
+`Nothing` byproduct and its conditions are gone. Against master on the GPU (alternating fresh processes, Zygote
+outside): Heston/Cos gradient on 99 quotes 0.99 → 0.36 s, 1929 quotes 40 → 4.8 s (`Float32` 19 → 2.9 s), Jacobian on 99
+quotes 4.6 → 0.98 s, 1929 quotes in `Float32` 1.9 min → 16 s, in `Float64` 4.1 min → 17 s; `test/gpu.jl` checks the
+device byproduct. Mooncake for x now works on the device, and a reverse backend for x is the fast one there: 1929
+quotes in `Float32` 2.6 s with ForwardDiff for x (the default), 0.43 s with Zygote or Mooncake (the host's time).
 
 #41 and #54 (2026-12-08, merged into `master` 2026-12-09 by PR #58, unreleased, D-016): the reverse backends
 see less of the package. Mooncake reuses the derived rule of the loss (pool per signature; loss gradient Heston/Cos
@@ -86,7 +94,7 @@ the pricer, not this package; nothing new opened.
 | Item | Branch | Issue | Next step |
 |:--|:--|:--|:--|
 | `calibrated_parameters_function`: the implicit function built once, its solver remembers the last quotes (ForwardDiff chunks run one calibration: 45 quotes 1.044 → 0.439 s) | `master`, 0.4.5 | #48 | released |
-| Conditions linear in the quotes, B = -J₀ᵀ S (D-010): gradients 2-3x, Jacobians 2.5-8.5x, 1929-quote gradient 30x faster on the host; the device keeps the old conditions | `master`, 0.4.6 | #49 | released; device: #50 |
+| Conditions linear in the quotes, B = -J₀ᵀ S (D-010): gradients 2-3x, Jacobians 2.5-8.5x, 1929-quote gradient 30x faster on the host; on the device too since #50 (gradients 2-8.5x, Jacobians 4.7-14x) | `master`, 0.4.6; device unreleased | #49, #50 | released; #50 for 0.5.0 |
 | Default first stage: `LBFGS(linesearch = MoreThuente())` when `autodiff` is not finite differences, `NelderMead()` otherwise (D-012, measured 2026-12-08 in `references/optimization.md`); `g_tol` scaled in Float32 rejected | `master`, unreleased | #33, #52 | release (0.5.0: the default changes end points) |
 | Loss on a surface (one call for all maturities) | — | FinancialMonteCarlo#83 | `MarketData` has the layout of `OptionSurface` since #25: price the surface in one call where a method specializes it (the loss keeps a method and an underlying per maturity) |
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
