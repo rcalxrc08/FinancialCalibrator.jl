@@ -120,13 +120,14 @@ compilation of the derivatives only; the device is a laptop GPU (NVIDIA MX150):
 | ForwardDiff¹ | ForwardDiff / ForwardDiff | 0.95 s | 0.15 s | 0.32 s² | 0 (host), 5e-13 (device) |
 | Zygote | ForwardDiff / ForwardDiff | 26 s | 0.14 s | 0.20 s | 1e-14, 2e-12 |
 | Mooncake | ForwardDiff / ForwardDiff | 41 s | 0.19 s | 0.80 s | 1e-14, 2e-12 |
-| Zygote | Mooncake / ForwardDiff | 92 s | 0.11 s | ✗³ | 1e-14 |
-| Mooncake | Mooncake / ForwardDiff | 76 s | 0.21 s | ✗³ | 1e-14 |
+| Zygote | Mooncake / ForwardDiff | 92 s | 0.11 s | 79 ms³ | 1e-14, 1e-12 |
+| Mooncake | Mooncake / ForwardDiff | 76 s | 0.21 s | not measured³ | 1e-14 |
 | Enzyme, reverse⁴ | ForwardDiff / ForwardDiff | 127 s | 0.11 s | 0.22 s | 1e-14, 2e-12 |
 | Enzyme, forward⁴ | ForwardDiff / ForwardDiff | 120 s | 0.10 s | ✗⁵ | 1e-15 |
 
 One run per case: on this laptop the times of two runs differ by up to a third. The device column is 2026-12-01 too,
-but for ForwardDiff (² measured 2026-11-21; the device keeps the conditions of 0.4.5, see below).
+but for ForwardDiff (² measured 2026-11-21), and predates #50, which makes the conditions linear in the quotes on the
+device too (below).
 
 ![Compilation and run time of the gradient per AD backend](assets/figures/bench-ad-light.svg)![Compilation and run time of the gradient per AD backend](assets/figures/bench-ad-dark.svg)
 
@@ -139,8 +140,10 @@ about 30 of them (on the DAX mixture, 99 quotes in one chunk: 88 ms against 7.5 
 compile; 2026-12-10).
 ² One direction: ForwardDiff cannot seed a `CuArray`, so on the device it gives one derivative at a time
 (`ForwardDiff.derivative` along a bump of one quote).
-³ Mooncake differentiating the inner ForwardDiff gradient of the conditions meets a broadcast of dual numbers over a
-`CuArray`, which it does not support.
+³ Since #50 (2026-12-10): before, the device conditions kept the gradient at the current quotes, and Mooncake
+differentiating that inner ForwardDiff gradient met a broadcast of dual numbers over a `CuArray`, which it does not
+support. Now Mooncake for `x` differentiates the term linear in the quotes only. With Mooncake outside it was not
+measured again.
 ⁴ Enzyme works through rules of the extension of FinancialCalibrator for EnzymeCore: they build the implicit function
 outside of the differentiated code, then apply ImplicitDifferentiation's Enzyme rules to it as a constant (Enzyme
 cannot trace the construction, and failed on the GPU when it did, #21). Those rules need the solver to return an
@@ -152,16 +155,15 @@ refuses (EnzymeAD/Enzyme.jl#4048); the reverse mode works on the device.
 What the numbers say:
 
 - **Once compiled, a gradient costs about one calibration**, whatever the backend: here the solve takes about 0.1 s
-  (NelderMead, then the Levenberg–Marquardt polish). On the host the quotes enter the optimality conditions linearly
-  (#49): the derivatives in the quotes are one matrix-vector product with the Jacobian of the errors at the solution,
-  which the solver computes once, so no pricing is differentiated with respect to the quotes. On these 15 quotes that
-  precomputation costs about what it saves (Zygote outside: 0.14 s against 0.12-0.14 s with 0.4.5); from about a
-  hundred quotes it is 2 to 30 times faster (below).
+  (NelderMead, then the Levenberg–Marquardt polish). The quotes enter the optimality conditions linearly (#49; on
+  the device since #50): the derivatives in the quotes are one matrix-vector product with the Jacobian of the errors
+  at the solution, which the solver computes once, so no pricing is differentiated with respect to the quotes. On
+  these 15 quotes that precomputation costs about what it saves (Zygote outside: 0.14 s against 0.12-0.14 s with
+  0.4.5); from about a hundred quotes it is 2 to 30 times faster (below).
 - **The first call is compilation**: Zygote and Mooncake compile their rules for the whole pricing method.
 - **A reverse backend for `x` is no longer reverse over forward on the host**: the conditions are linear in the quotes,
   so Mooncake differentiates a matrix-vector product, not the pricer (twice as fast as 0.4.5 here, and it compiles in
-  half the time). On the device the conditions keep the gradient at the current quotes, and Mooncake for `x` meets the
-  ForwardDiff gradient through the pricer (³).
+  half the time), on the device too since #50 (³).
 
 The test suite checks ForwardDiff, Zygote, Mooncake and Enzyme (reverse, and forward on Black–Scholes) against the formula
 ``\partial p^*/\partial v = -H^{-1} \partial_v \nabla_p L``, and Zygote and Mooncake on the GPU.
@@ -322,17 +324,18 @@ this benchmark (#41). For the full Jacobian, ForwardDiff or Zygote.
 
 **Arrays: `Float64` on the host for a hundred quotes, `Float32` on the host from about a thousand.** Heston with
 `CosMethod(1024)` on 99 DAX quotes and on a large surface (4 maturities × 500 strikes, 1929 quotes in the loss),
-2026-12-10, FinancialFFT 0.10.5:
+2026-12-10, FinancialFFT 0.10.5; the gradients and the Jacobians on the device with the conditions linear in the quotes
+(#50, the same day):
 
 | | Host `Float64` | Host `Float32` | Device `Float64` | Device `Float32` |
 |:--|--:|--:|--:|--:|
 | `loss` gradient, ForwardDiff, 99 quotes | 7.2 ms | 5.9 ms | 5.7 ms | 5.1 ms |
 | `calibrate`, `NelderMead()`, 99 quotes | 0.60 s | 0.48 s | 1.2 s | 1.2 s |
 | `calibrate`, `LBFGS()`, 99 quotes | 0.33 s | 0.50 s | 0.26 s | 0.72 s |
-| Gradient of ``w^\top p^*``, Zygote, 99 quotes | 0.46 s | 0.30 s | 1.8 s | 0.98 s |
+| Gradient of ``w^\top p^*``, Zygote, 99 quotes | 0.46 s | 0.30 s | 0.36 s | 0.40 s |
 | `loss` gradient, ForwardDiff, 1929 quotes | 24 ms | 5.4 ms | 15 ms | 6.9 ms |
 | `calibrate`, `NelderMead()`, 1929 quotes | 1.2 s | 0.58 s | 1.2 s | 0.74 s |
-| Gradient of ``w^\top p^*``, Zygote, 1929 quotes | 1.3 s | 0.42 s | 38 s | 18 s |
+| Gradient of ``w^\top p^*``, Zygote, 1929 quotes | 1.3 s | 0.42 s | 4.8 s | 2.9 s |
 | Jacobian ``\partial p^*/\partial v``, Zygote, 1929 quotes | 1.7 s | 0.65 s | 4.1 min | 1.9 min |
 
 Since FinancialFFT 0.10.4, which keeps the `Float32` prices free of subnormal numbers (FinancialFFT#96), `Float32` on
@@ -345,9 +348,23 @@ any first stage: from 5 starts, Nelder–Mead misses Kou's optimum 5 times and V
 Variance Gamma 3 times (#52); calibrate in `Float64` when the optimum matters more than the time.
 
 The gradient of the calibrated parameters on 1929 quotes went from 57 s to 1.9 s on the host with the conditions linear
-in the quotes (#49; 1.3 s on 2026-12-10, and 161 s → 0.42 s in `Float32` with FinancialFFT 0.10.4): they apply on the
-host only, and the device keeps the gradient at the current quotes, differentiated through the pricer once per quote.
-The full Jacobian on 1929 quotes follows: 1.7 s on the host, 0.65 s in `Float32`, minutes on the device.
+in the quotes (#49; 1.3 s on 2026-12-10, and 161 s → 0.42 s in `Float32` with FinancialFFT 0.10.4). The device has
+them since #50: J₀ᵀ stays a device matrix, and its product with the quotes is one reduction per parameter, a number on
+the host like the gradient part; before, the device differentiated the gradient through the pricer once per quote.
+Against master before #50 (2026-12-10, case by case in alternating fresh processes, Zygote outside), the gradient on 99
+quotes went from 0.99 s to 0.36 s (`Float32` 0.90 → 0.40 s, Mooncake outside 1.9 → 0.84 s, Variance Gamma with Lewis
+0.63 → 0.34 s), on 1929 quotes from 40 s to 4.8 s (`Float32` 19 → 2.9 s), the Jacobian on 99 quotes from 4.6 s to
+0.98 s, and the first call compiles in 30 to 50% less time (Heston on 99 quotes: 138 → 88 s). The full Jacobian on 1929
+quotes follows: 1.7 s on the host, 0.65 s in `Float32`; on the device 17 s, 16 s in `Float32` (4.1 and 1.9 min before). The
+device column in `Float64` measures this card more than the code: the MX150 (Pascal GP108) runs `Float64` at 1/32 of
+its `Float32` rate. In `Float32` the device is still slower than the host on 1929 quotes (gradient 2.9 s against
+0.42 s) with the default inner backends, and the cause is ForwardDiff for the quotes (`implicit_backends.x`): it
+builds the derivative of the conditions in the quotes by about 160 pushforwards of 12 quotes each, each a few kernels
+and a synchronization per parameter. A reverse backend needs one pullback per parameter: with `x = AutoZygote()` or
+`x = AutoMooncake()` the gradient takes 0.43 s on the device, as on the host (0.44 s; 0.37 s with Zygote for `x`
+there). Of those 0.43 s, the calibration with J₀ and g₀ is 0.35 s, the Hessian of the loss (ForwardDiff for `y`) 55 ms,
+the derivative in the quotes by Zygote 6 ms (2026-12-10). On 99 quotes Mooncake for `x` is faster too (Heston on the
+device, `Float64`: 0.30 s against 0.36 s). So on the device, or with many quotes, pass a reverse backend for `x`.
 
 Mooncake differentiates the Fourier methods on the device too (Variance Gamma and Heston, the `loss` gradient matches
 ForwardDiff to 4e-15; the concatenation of the maturities through a rule of the extension, faster on the host than Mooncake's own of 0.5.74, chalk-lab/Mooncake.jl#1484), and the closed forms (Black–Scholes and the mixtures, 1e-14): their device broadcasts

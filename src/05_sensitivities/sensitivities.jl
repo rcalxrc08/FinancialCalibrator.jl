@@ -26,7 +26,9 @@ end
 # The byproduct of the solver (#49): the errors are σ_model(x) - vols[positions], linear in the quotes, so with J₀ the
 # Jacobian of the errors in the variables at the solution, ∂ᵥ∇ₓL = -J₀ᵀ S exactly (S the selection of the quotes in the
 # loss). The conditions use it to have a part linear in the quotes (see CalibrationConditions). g₀ = ∇ₓL(y₀, v₀) by
-# the backend of the conditions, the value they would compute at the solution.
+# the backend of the conditions, the value they would compute at the solution. Jt is a Matrix on the host and an array
+# of the device with quotes on the device (#50), where its product with the quotes is reduced to host numbers
+# (quotes_term).
 struct LinearQuotes{V, X, M, P}
     v0::V
     y0::X
@@ -48,15 +50,13 @@ function (s::CalibrationSolver{M, P, D, C, O, S, Z, A, B, G, V, X, Q})(vols::Abs
     return x, z
 end
 
-# No byproduct (quotes on the device: the conditions keep the gradient at the current quotes)
-linear_quotes(::Type{Nothing}, _, _, _) = nothing
-function linear_quotes(::Type{Q}, s, v0, x) where {Q <: LinearQuotes}
+function linear_quotes(::Type{Q}, s, v0, x) where {M, Q <: LinearQuotes{<:Any, <:Any, M}}
     to_params = s.parametrization.to_params
     errors(y) = quote_errors(to_params(y), s.model, s.method, s.mktData, s.cache, v0)
     J = DI.jacobian(errors, fixed_chunk_backend(s.polish_backend, s.model, x), x)
     # the same function as the conditions, at the same point: bit for bit what they would compute
     g0 = loss_gradient(s.model, s.method, s.mktData, s.cache, s.parametrization, s.conditions_backend, v0, x)
-    return Q(v0, copy(x), Matrix(transpose(J)), g0, s.cache.flat.positions)
+    return Q(v0, copy(x), convert(M, permutedims(J)), g0, s.cache.flat.positions)
 end
 
 struct CalibrationConditions{M, P, D, C, Z, B, F}
@@ -73,9 +73,6 @@ end
 
 # ∇ₓL(x, v) for L = ½‖vol_errors‖², in the variables x of the parametrization, by the backend of the conditions
 # (ImplicitDifferentiation differentiates it again, with its own backends: nested differentiation)
-function (c::CalibrationConditions)(vols::AbstractVector{<:Real}, x::AbstractVector{<:Real}, ::Nothing)
-    return conditions_gradient(c, vols, x)
-end
 conditions_gradient(c, vols, x) = loss_gradient(c.model, c.method, c.mktData, c.cache, c.parametrization, c.backend, vols, x)
 # ∇ₓL with the ForwardDiff chunk fixed by the number of parameters (fixed_chunk_backend): without it the chunk comes from
 # length(x) at run time and the conditions were not inferred (`Any`). fixed_chunk_backend keeps the given backend when a
@@ -105,8 +102,12 @@ gradient_type(::AbstractVector, _) = AbstractVector
 # Mooncake on the quotes also differentiated back through that gradient, 7-60% slower than 0.4.5 (measured).
 function (c::CalibrationConditions)(vols::AbstractVector{<:Real}, x::AbstractVector{<:Real}, z::LinearQuotes)
     g = reuse_gradient(vols, x, z, c.dual_variables) ? z.g0 : conditions_gradient(c, z.v0, x)
-    return g .- z.Jt * (vols[z.positions] .- z.v0[z.positions])
+    return g .- quotes_term(z.Jt, vols[z.positions] .- z.v0[z.positions])
 end
+# J₀ᵀ (S v - S v₀): a matrix-vector product on the host; on the device one reduction per variable, each a number on the
+# host like the gradient part, as the loss on the device is (#50)
+quotes_term(Jt::Matrix, dv::AbstractVector) = Jt * dv
+quotes_term(Jt::AbstractMatrix, dv::AbstractVector) = [sum(view(Jt, i, :) .* dv) for i in axes(Jt, 1)]
 reuse_gradient(vols, x, z, ::Val{F}) where {F} = eltype(x) === eltype(z.y0) && x == z.y0 && (F || eltype(vols) !== eltype(z.v0) || vols != z.v0)
 ChainRulesCore.@non_differentiable reuse_gradient(::Any, ::Any, ::Any, ::Any)
 
@@ -191,8 +192,8 @@ function implicit_calibration(model, und, pricing_method, mktData, opt_method, o
     cache = loss_cache(model, und, pricing_method, mktData; min_vega = min_vega)
     V = typeof(flat_values(mktData.Volatility))
     X = typeof(parametrization.from_params(FinancialMonteCarlo.get_parameters(model)))
-    # the byproduct of #49 for quotes on the host; on the device the conditions keep the gradient at the current quotes
-    Q = V <: Array ? LinearQuotes{V, X, Matrix{eltype(X)}, typeof(cache.flat.positions)} : Nothing
+    # the byproduct of #49, its Jacobian an array like the quotes (#50: on the device too)
+    Q = LinearQuotes{V, X, typeof(similar(flat_values(mktData.Volatility), eltype(X), 0, 0)), typeof(cache.flat.positions)}
     memo = Ref{Union{Nothing, Tuple{V, X, Q}}}(nothing)
     solver = CalibrationSolver(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, memo)
     conditions = CalibrationConditions(model, pricing_method, mktData, cache, parametrization, conditions_backend, Val(implicit_backends.y isa ADTypes.AutoForwardDiff))
