@@ -1,9 +1,17 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-10
+an agent reads first._ Updated: 2026-12-11
 
 ## Current focus
+
+FinancialToolbox 0.8.4 and FinancialClosedForms 0.1.3 (2026-12-11), measured on `bench/bench.jl` (fresh processes,
+alternating): ForwardDiff unchanged, the reverse-mode Jacobians of `vol_errors` slower (Enzyme 1.43 → 3.60 ms, Zygote
++50%, Mooncake +10%); fixed by rcalxrc08/FinancialToolbox.jl#102 (Enzyme's batched reverse) and
+rcalxrc08/FinancialClosedForms.jl#6 (the kernel below 32 strikes): 1.75, 116 and 9.5 ms. FinancialToolbox.jl#103
+(ForwardDiff's duals vectorized): `vol_errors` Jacobian 13-36% faster, ∂p*/∂v 12.3 → 7.7 ms; with it "Stationary on the
+market" compared two values equal to roundoff, now within 1e-12 (branch `stationary-roundoff`). The compat bounds
+already admit the releases; bump them with the next releases of the two.
 
 #50 (2026-12-10, D-010, unreleased): the conditions are linear in the quotes on the device too. `LinearQuotes` keeps J₀ᵀ
 as an array of the device, and `quotes_term` reduces J₀ᵀ (S v - S v₀) to one host number per variable; the dead

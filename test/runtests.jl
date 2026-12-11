@@ -385,8 +385,11 @@ progress("Running the core testset")
             res = calibrate(model, und, method, mkt)
             g = ForwardDiff.gradient(p -> FC.loss(p, model, und, method, mkt), res.OptimalParam)
             @test norm(g) < 1e-9
-            # without it, the first stage stops at its own tolerances
-            @test calibrate(model, und, method, mkt; polish = false).OptimalValue >= res.OptimalValue
+            # without it, the first stage stops at its own tolerances: not below the polished value, up to roundoff (when
+            # the first stage reaches the optimum too, the two agree to ~1e-14 and either can be the lower one: with
+            # ForwardDiff's duals on FinancialToolbox's vectorized broadcasts, rcalxrc08/FinancialToolbox.jl#100,
+            # 0.049177790509088895 against 0.049177790509089304)
+            @test calibrate(model, und, method, mkt; polish = false).OptimalValue >= res.OptimalValue * (1 - 1e-12)
             # a start point that cannot be priced (a too coarse Lewis gives a negative price): the Inf result, with and
             # without the polish (#38; with it, calibrate used to throw the DomainError of the loss)
             unpriceable(polish) = calibrate(HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04), und, LewisMethod(100.0, 501), mkt; polish = polish).OptimalValue
