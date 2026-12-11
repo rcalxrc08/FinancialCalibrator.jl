@@ -192,7 +192,7 @@ were set at the same time.
   Mooncake 125.2 → 105.9 μs. `blsimpv` is 2/3 of the value, so the loop saves the plumbing only.
 - **Consequences:** Zygote differentiates the loop at about twice the cost (1.73 → 3.61 ms): #54. The sum is sequential,
   so the loss differs from the broadcast form in the last bits.
-- **Status:** active
+- **Status:** superseded by D-017 (2026-12-11, #61)
 
 
 ## D-015 (2026-12-08, #25) A smile per maturity: MarketData in the layout of FinancialMonteCarlo's OptionSurface
@@ -222,7 +222,8 @@ were set at the same time.
   `vol_errors` is its keyword front end, and no keyword is typed by a `UnionAll`. (2) The Mooncake rule of `loss` takes
   the derived rule of `loss_value` from a pool per signature and gives it back after its pullback, instead of calling
   `build_rrule` at every call. (3) Under Zygote the closed-form loss takes the broadcast form (a ChainRules `rrule` of
-  `half_squared_errors` for `AnalyticMethod{SerialMode}`); Enzyme, Mooncake and ForwardDiff keep the scalar loop (D-014).
+  `half_squared_errors` for `AnalyticMethod{SerialMode}`); Enzyme, Mooncake and ForwardDiff keep the scalar loop (D-014;
+  since D-017 every backend takes the broadcast form and the rule is gone).
   (4) Under Enzyme `priceable` runs through `Base.invokelatest` in forward and reverse rules, not as `inactive`.
   (5) No function on the differentiated path returns the quotes unchanged: the layout of the surface is dispatched on
   (`quote_errors` and `half_squared_errors` have a method for `VectorOfVectors` that flattens and calls the flat one).
@@ -238,4 +239,24 @@ were set at the same time.
   wraps a derived Mooncake rule reuses it the same way (not reentrant while its pullback is pending, so one per pending
   call). With Enzyme, Float32 Fourier pricing of Heston raises a `DomainError` until #4108 is fixed, instead of a zero
   gradient. Measurements in `references/autodiff.md`.
+- **Status:** active
+
+## D-017 (2026-12-11, #61) The loss is the broadcast form for every method and backend; the host prices of the maturities by a loop of vcats
+
+- **Decision:** `half_squared_errors(params, model, method, mktData, cache, vols) = sum(abs2, quote_errors(...)) / 2`
+  for every method, backend and array type: the scalar loop of the closed form on the host (D-014), its Zygote `rrule`
+  (D-016 (3)) and `scalar_loop` (and its Reactant methods) are gone. `maturity_errors` collects the prices of the
+  maturities with `all_active_prices`: on host arrays a loop of `vcat`s, elsewhere (device, traced arrays) the
+  comprehension and one `reduce(vcat)` as before. Compat FinancialToolbox 0.8.5, FinancialClosedForms 0.1.4.
+- **Why:** FinancialToolbox 0.8.4 vectorizes the broadcasts of `blsimpv`, 0.8.5 brings ForwardDiff's duals to them and
+  fixes Enzyme's batched reverse mode, and FinancialClosedForms 0.1.4 prices small smiles with the kernel again; none of
+  it reaches a loop of scalar calls. SLNM on DAX (99 quotes), one fresh process per case, loop / broadcast: ForwardDiff
+  gradient 89.1 / 68.9 μs (Float64), 74.5 / 50.0 μs (Float32); Mooncake 124 / 99 μs, 85.7 / 67.1 μs; Enzyme reverse
+  110.6 / 99.5 μs (Float64); Zygote 1.78 / 1.78 ms (it already took the broadcast); the value 56.8 / 47.8 μs; a
+  ForwardDiff calibration 4.80 / 4.88 ms (Float64), 4.57 / 2.84 ms (Float32). The comprehension's closure stored a field
+  of the constant cache next to the active model, which Enzyme rejected in Float32 (EnzymeRuntimeActivityError, #41
+  item 9; the loop had hidden it from the loss): a loop of `vcat`s has no closure, and no mutation (Zygote).
+- **Consequences:** Enzyme reverse differentiates `vol_errors` and the loss of the closed forms in Float32 on the host
+  (tested). The device keeps the comprehension, whose `reduce(vcat)` Mooncake differentiates through its rule (#41 group
+  3b). FinancialClosedForms' `strike_pricer` is no longer used here.
 - **Status:** active

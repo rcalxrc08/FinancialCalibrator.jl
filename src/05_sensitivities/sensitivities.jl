@@ -80,7 +80,7 @@ conditions_gradient(c, vols, x) = loss_gradient(c.model, c.method, c.mktData, c.
 # x whose numbers carry the derivatives of x and of the quotes (duals in the quotes on the device, where the conditions
 # keep them), asserted, so that the conditions are inferred either way.
 function loss_gradient(model, method, mktData, cache, parametrization, backend, vols, x::AbstractVector)
-    L(y) = half_squared_errors(cache.method, parametrization.to_params(y), model, method, mktData, cache, vols)
+    L(y) = half_squared_errors(parametrization.to_params(y), model, method, mktData, cache, vols)
     return DI.gradient(L, fixed_chunk_backend(backend, model, x), x)::gradient_type(x, vols)
 end
 gradient_type(::Vector{T}, vols) where {T} = Vector{promote_type(T, eltype(vols))}

@@ -138,9 +138,10 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   318 μs per gradient, `v::AbstractVector` 4.8 μs, positional `f(x, v)` 1 μs. The package differentiates
   `quote_errors(params, model, method, mktData, cache, vols)` (positional); `vol_errors` is its keyword front end. No
   keyword on the differentiated path, and no `UnionAll`-typed keyword anywhere a backend may differentiate. With #54
-  (the ChainRules rule of `half_squared_errors` for `AnalyticMethod{SerialMode}` sends Zygote to the broadcast form,
+  (the ChainRules rule of `half_squared_errors` for `AnalyticMethod{SerialMode}` sent Zygote to the broadcast form,
   `rrule_via_ad` on `half_squared_errors(nothing, ...)`), the Zygote loss gradient of the mixture went 1.66 → 0.93 ms on
-  this branch (2.07 → 1.37 ms on master, where the keyword was the `UnionAll` one).
+  this branch (2.07 → 1.37 ms on master, where the keyword was the `UnionAll` one). Since #61 (D-017) every backend
+  takes the broadcast form, and the rule is gone.
 - **Zygote: one uninferred pullback makes the whole gradient dynamic.** Besides branches, two constructs did it in the
   mixture kernel (#39): `sum(map(closure, w, σ))` over tuples (7.5 μs vs 0.9 μs unrolled, pullback not inferred with the kernel's closure over
   `F`, `κ` and `blkprice`; a minimal tuple `map` is inferred, so the cause is not pinned down)

@@ -256,5 +256,16 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             nothing
         end
         @test isnothing(gradient32) || isapprox(gradient32, reference; rtol = 1e-3)
+        # the shifted mixture in Float32, Enzyme reverse without runtime activity (#41 item 9): the prices of the
+        # maturities went through the closure of a comprehension, which Enzyme rejected in Float32; the closed-form loss
+        # takes the same path since #61 (its scalar loop is gone)
+        slnm32 = ShiftedProcess(LogNormalMixture((0.2f0, 0.35f0), (0.5f0,)), 0.05f0)
+        scache32 = FC.loss_cache(slnm32, und32, AnalyticMethod(), mkt32)
+        q32 = FinancialMonteCarlo.get_parameters(slnm32)
+        errors32(x) = FC.vol_errors(x, slnm32, AnalyticMethod(), mkt32, scache32)
+        sloss32(x) = FC.loss(x, slnm32, AnalyticMethod(), mkt32, scache32)
+        enzyme_reverse = AutoEnzyme(; mode = Enzyme.Reverse, function_annotation = Enzyme.Const)
+        @test DI.jacobian(errors32, enzyme_reverse, q32) ≈ ForwardDiff.jacobian(errors32, q32) rtol = 1e-4
+        @test DI.gradient(sloss32, enzyme_reverse, q32) ≈ ForwardDiff.gradient(sloss32, q32) rtol = 1e-4
     end
 end
