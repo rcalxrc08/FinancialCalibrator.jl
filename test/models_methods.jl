@@ -139,6 +139,11 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             @test vec(DI.gradient(v -> dot(w, calibrated_parameters(start, und0, method, smkt, v)), enzyme(Enzyme.Reverse), v0)) ≈ transpose(J) * w rtol = 1e-10
             if name == "BlackScholes"
                 @test vec(DI.gradient(v -> dot(w, calibrated_parameters(start, und0, method, smkt, v)), enzyme(Enzyme.Forward), v0)) ≈ transpose(J) * w rtol = 1e-10
+                # Enzyme forward for the conditions, under ForwardDiff's x and y, without runtime activity since
+                # FinancialToolbox 0.8.7 (rcalxrc08/FinancialToolbox.jl#108, #41 group 2): its gradient comes as Enzyme's
+                # TupleArray (JuliaDiff/DifferentiationInterface.jl#754), converted (#61)
+                enzyme_forward = AutoEnzyme(; mode = Enzyme.Forward, function_annotation = Enzyme.Const)
+                @test vec(Zygote.gradient(v -> dot(w, calibrated_parameters(start, und0, method, smkt, v; conditions_backend = enzyme_forward)), v0)[1]) ≈ transpose(J) * w rtol = 1e-10
             end
             # the function built once (#48): the same derivatives, with ForwardDiff's default chunk (several calls on the
             # same quotes) running one calibration, remembered by the solver of its implicit function
@@ -256,5 +261,16 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             nothing
         end
         @test isnothing(gradient32) || isapprox(gradient32, reference; rtol = 1e-3)
+        # the shifted mixture in Float32, Enzyme reverse without runtime activity (#41 item 9): the prices of the
+        # maturities went through the closure of a comprehension, which Enzyme rejected in Float32; the closed-form loss
+        # takes the same path since #61 (its scalar loop is gone)
+        slnm32 = ShiftedProcess(LogNormalMixture((0.2f0, 0.35f0), (0.5f0,)), 0.05f0)
+        scache32 = FC.loss_cache(slnm32, und32, AnalyticMethod(), mkt32)
+        q32 = FinancialMonteCarlo.get_parameters(slnm32)
+        errors32(x) = FC.vol_errors(x, slnm32, AnalyticMethod(), mkt32, scache32)
+        sloss32(x) = FC.loss(x, slnm32, AnalyticMethod(), mkt32, scache32)
+        enzyme_reverse = AutoEnzyme(; mode = Enzyme.Reverse, function_annotation = Enzyme.Const)
+        @test DI.jacobian(errors32, enzyme_reverse, q32) ≈ ForwardDiff.jacobian(errors32, q32) rtol = 1e-4
+        @test DI.gradient(sloss32, enzyme_reverse, q32) ≈ ForwardDiff.gradient(sloss32, q32) rtol = 1e-4
     end
 end

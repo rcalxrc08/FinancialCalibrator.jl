@@ -6,7 +6,7 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
 
 | Load | Why |
 |:--|:--|
-| `loss.jl` | `loss_cache` (with `methods`, one per maturity with quotes), `resize_methods!`, `vol_errors` (and `quote_errors`, positional, D-016), `maturity_errors`, `active_prices`, `loss`, `half_squared_errors` (the closed form on the host: one scalar loop, `analytic_half_squares`, #44, D-014), `numerical_failure`, `priceable` |
+| `loss.jl` | `loss_cache` (with `methods`, one per maturity with quotes), `resize_methods!`, `vol_errors` (and `quote_errors`, positional, D-016), `maturity_errors`, `active_prices`, `loss`, `half_squared_errors` (the broadcast form for every method, D-017; `all_active_prices`, a loop of `vcat`s on the host, #41 item 9), `numerical_failure`, `priceable` |
 | `parametrization.jl` | `Parametrization`, `default_parametrization` per model |
 | `backends.jl` | `default_backend()`: ForwardDiff when loaded, FiniteDiff otherwise |
 | `ext/FinancialCalibratorMooncakeExt.jl` | the Mooncake rule of `loss`, when changing `loss` or `loss_value` |
@@ -25,8 +25,9 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
   by `flat_quotes` after `check_surface_size`.
 - `vol_errors` is generic in the number type of the parameters and of `vols` (a keyword); it throws on invalid
   parameters. The package's own calls go through `quote_errors` (the same, `vols` positional): no keyword on the
-  differentiated path (Zygote, D-016). Zygote takes the broadcast form of the closed-form loss through the `rrule` of
-  `half_squared_errors` (#54); `loss` returns `Inf` only for a `DomainError`, every other exception propagates.
+  differentiated path (Zygote, D-016). Every backend takes the broadcast form of the loss (D-017, #61: the scalar loop
+  of the closed form, #44, and its Zygote rule, #54, are gone); `loss` returns `Inf` only for a `DomainError`, every
+  other exception propagates.
 - The `try` of `loss` stays out of what Zygote and Mooncake differentiate: `loss_value` is the loss without it, and the
   rules of `loss` (the `rrule` in `loss.jl`, the Mooncake one in `ext/`) run the `try` around its reverse pass (#40).
   Change the three together. A numerical failure is `Inf` only if `priceable` (the plain values) fails too (#42); in

@@ -6,12 +6,8 @@
 module FinancialCalibratorReactantExt
 
 using Reactant: AnyTracedRArray
-import FinancialCalibrator: check_prices, scalar_loop
+import FinancialCalibrator: check_prices
 
 check_prices(::AnyTracedRArray) = nothing
-# the closed-form loss keeps its broadcast when the parameters or the quotes are traced (#44)
-scalar_loop(::AnyTracedRArray, ::Any) = false
-scalar_loop(::Any, ::AnyTracedRArray) = false
-scalar_loop(::AnyTracedRArray, ::AnyTracedRArray) = false
 
 end # module

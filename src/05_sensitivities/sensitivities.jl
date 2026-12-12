@@ -78,10 +78,13 @@ conditions_gradient(c, vols, x) = loss_gradient(c.model, c.method, c.mktData, c.
 # length(x) at run time and the conditions were not inferred (`Any`). fixed_chunk_backend keeps the given backend when a
 # parametrization changes the number of variables, a branch whose gradient is not inferred: the gradient is a vector like
 # x whose numbers carry the derivatives of x and of the quotes (duals in the quotes on the device, where the conditions
-# keep them), asserted, so that the conditions are inferred either way.
+# keep them), converted and asserted, so that the conditions are inferred either way. Enzyme's forward mode returns an
+# array of its own (Enzyme.TupleArray), which DifferentiationInterface passes on by design
+# (JuliaDiff/DifferentiationInterface.jl#754): the conversion makes it a Vector like x (a no-op for the other backends).
 function loss_gradient(model, method, mktData, cache, parametrization, backend, vols, x::AbstractVector)
-    L(y) = half_squared_errors(cache.method, parametrization.to_params(y), model, method, mktData, cache, vols)
-    return DI.gradient(L, fixed_chunk_backend(backend, model, x), x)::gradient_type(x, vols)
+    L(y) = half_squared_errors(parametrization.to_params(y), model, method, mktData, cache, vols)
+    G = gradient_type(x, vols)
+    return convert(G, DI.gradient(L, fixed_chunk_backend(backend, model, x), x))::G
 end
 gradient_type(::Vector{T}, vols) where {T} = Vector{promote_type(T, eltype(vols))}
 gradient_type(::AbstractVector, _) = AbstractVector
@@ -100,9 +103,12 @@ gradient_type(::AbstractVector, _) = AbstractVector
 # the variables are differentiated by ForwardDiff (`dual_variables`: A then never sees a plain x). Otherwise (Enzyme or
 # Mooncake on both) a plain-array call cannot be told from A, and the gradient is recomputed: exact. Without the flag,
 # Mooncake on the quotes also differentiated back through that gradient, 7-60% slower than 0.4.5 (measured).
+# Each branch returns an array of its own: a variable holding either g₀ (a field of the constant byproduct) or the
+# gradient made Enzyme ask for runtime activity, as Enzyme reverse for `x` (constant memory where active memory may be).
 function (c::CalibrationConditions)(vols::AbstractVector{<:Real}, x::AbstractVector{<:Real}, z::LinearQuotes)
-    g = reuse_gradient(vols, x, z, c.dual_variables) ? z.g0 : conditions_gradient(c, z.v0, x)
-    return g .- quotes_term(z.Jt, vols[z.positions] .- z.v0[z.positions])
+    dv = quotes_term(z.Jt, vols[z.positions] .- z.v0[z.positions])
+    reuse_gradient(vols, x, z, c.dual_variables) && return z.g0 .- dv
+    return conditions_gradient(c, z.v0, x) .- dv
 end
 # J₀ᵀ (S v - S v₀): a matrix-vector product on the host; on the device one reduction per variable, each a number on the
 # host like the gradient part, as the loss on the device is (#50)
