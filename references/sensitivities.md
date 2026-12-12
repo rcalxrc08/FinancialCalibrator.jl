@@ -7,8 +7,11 @@ the call of the implicit function, a separate function for the Mooncake rule) wr
 `CalibrationSolver` (calls `optimal_variables` on plain numbers, with the cache built on `mktData`, so the solver and the
 conditions use the same quotes) and `CalibrationConditions` (∇ₚL by `DI.gradient` with `conditions_backend`; ∇ₚL(x, v₀) - J₀ᵀ(S v - S v₀) with the byproduct `LinearQuotes` of the solver, so that the quotes enter by one matrix-vector product, D-010, #49; on the device J₀ᵀ is a device matrix and the product one reduction per variable, #50), which
 ImplicitDifferentiation differentiates with `implicit_backends` (x: the quotes, y: the parameters), `MatrixRepresentation`
-and `DirectLinearSolver`, with `strict = Val(false)`: Zygote's cotangent of `sum(p)` is a lazy vector, not the
-`Vector` the pullback was prepared with, and the strict check of DifferentiationInterface rejected it. All backends default to ForwardDiff (few parameters). The outer backend is free: ForwardDiff
+and `DirectLinearSolver`, with DifferentiationInterface's strict check of the prepared pullbacks (the default). It
+was off (`strict = Val(false)`) from 2026-11-12 to 2026-12-12: Zygote's cotangent of `sum(p)` was then a lazy vector,
+not the `Vector` the pullback was prepared with. Now it is a `Vector`, or with PatternVectors loaded (by FinancialFFT) a
+`PatternVector{T, FillPattern{T}}` from its `rrule` for `sum`, and both pass (DAX mixture, Zygote outside: 6.5-6.7 ms
+either way; the whole suite, GPU included). All backends default to ForwardDiff (few parameters). The outer backend is free: ForwardDiff
 duals, and the ChainRules rrule (Zygote tested, equal to ForwardDiff to 5e-16; Mooncake via `@from_chainrules`). With
 Zygote outside, `x = AutoMooncake` is also exact (3.9e-16) but 160 s against 22 s on 15 quotes, mostly compilation;
 `x = AutoZygote` fails (Zygote cannot differentiate the inner `ForwardDiff.gradient`: tag ordering error). Checked on DAX against central differences of recalibrations: BS with Cos (∂σ*/∂vᵢ = 1/n exactly, n the quotes in the loss), VG and NIG
