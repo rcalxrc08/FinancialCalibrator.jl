@@ -104,18 +104,30 @@ function quote_errors(params, model, method, mktData, cache, vols)
     return maturity_errors(new_model, cache.S0, cache, vols)
 end
 
-# The comprehension over the maturities is inferred with dual numbers (tested with `@inferred`): the pricer of a maturity
-# is a function of its own, so its return type is known.
 function maturity_errors(new_model, S0, cache, vols)
     # all the maturities are priced first, and the prices checked once: the check reads a reduction of the prices back to
     # the host, a synchronization of the GPU that one per maturity would repeat. Then one broadcast for the implied
     # volatilities of all the quotes
-    prices = reduce(vcat, [active_prices(new_model, cache, j) for j in eachindex(cache.active)])
+    prices = all_active_prices(new_model, cache, cache.flat.strikes)
     check_prices(prices)
     flat = cache.flat
     # in bounds: the positions come from the offsets of the maturities of the surface, whose size vol_errors has checked
     return blsimpv.(S0, flat.strikes, flat.rates, flat.maturities, prices, flat.dividends, flat.is_call) .- @inbounds(vols[flat.positions])
 end
+
+# The prices of the quotes of every maturity with quotes, in order; inferred with dual numbers (tested with `@inferred`):
+# the pricer of a maturity is a function of its own, so its return type is known. On host arrays a loop of vcats: the
+# closure of a comprehension stores a field of the constant cache next to the active model, which Enzyme rejects in
+# Float32 (EnzymeRuntimeActivityError, #41 item 9); a mutation would stop Zygote. Elsewhere (the device, traced arrays) the
+# comprehension and one reduce(vcat), which Mooncake differentiates on the device through its rule (#41 group 3b).
+function all_active_prices(new_model, cache, ::Array)
+    prices = active_prices(new_model, cache, 1)
+    for j = 2:length(cache.active)
+        prices = vcat(prices, active_prices(new_model, cache, j))
+    end
+    return prices
+end
+all_active_prices(new_model, cache, ::AbstractArray) = reduce(vcat, [active_prices(new_model, cache, j) for j in eachindex(cache.active)])
 
 # The model prices of the quotes that enter the loss, of the j-th maturity that has quotes (cache.active[j]), with its
 # method; model_prices takes the index of the maturity.
@@ -140,8 +152,6 @@ function check_prices(prices)
     lowest = minimum(prices)
     return lowest > 0 ? nothing : throw_domain_error(lowest, "a model price is not positive")
 end
-check_price(price) = price > 0 ? nothing : throw_domain_error(price, "a model price is not positive")
-ChainRulesCore.@non_differentiable check_price(::Any)
 ChainRulesCore.@non_differentiable check_surface_size(::Any, ::Any)
 ChainRulesCore.@non_differentiable check_prices(::Any)
 # The quotes and the strikes of the surface as flat vectors, as data: the loss and vol_errors are functions of the
@@ -202,55 +212,12 @@ function loss(::Type{R}, params, model, method, mktData, cache) where {R}
 end
 
 # The loss without the try, which is what the reverse rules differentiate.
-loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_squared_errors(cache.method, params, model, method, mktData, cache, quoted_volatilities(mktData)))
+loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_squared_errors(params, model, method, mktData, cache, quoted_volatilities(mktData)))
 
-# Half the sum of the squared volatility errors: the errors of vol_errors, then their squares. The closed form on the
-# host has a loop of its own (below).
-half_squared_errors(::Any, params, model, method, mktData, cache, vols) = sum(abs2, quote_errors(params, model, method, mktData, cache, vols)) / 2
-
-# The closed form on the host, one quote at a time (#44): the kernel of each maturity once (strike_pricer of
-# FinancialClosedForms, the prices of `pricer` bit for bit), then its price, its implied volatility and the square of its
-# error, accumulated by muladd. No array is allocated: the value, ForwardDiff and Enzyme are about 4% faster than prices
-# per maturity, a vcat and one broadcast of blsimpv, Mooncake 15%; Zygote is about 2x slower on the scalar loop (#54).
-# On the device (CudaMode) and for traced numbers (the Reactant extension) the broadcast stays.
-function half_squared_errors(m::FinancialClosedForms.AnalyticMethod{FinancialMonteCarlo.SerialMode}, params, model, method, mktData, cache, vols)
-    scalar_loop(params, vols) || return half_squared_errors(nothing, params, model, method, mktData, cache, vols)
-    new_model = FinancialMonteCarlo.set_parameters!(model, params)
-    check_surface_size(vols, mktData)
-    return analytic_half_squares(new_model, cache, vols)
-end
-# Zygote differentiates the scalar loop at twice the cost of the broadcast (a pullback per scalar operation, #54): it
-# takes the broadcast form, through this rule. Enzyme and Mooncake do not read ChainRules rules here and keep the loop
-# (faster for them, #44); ForwardDiff runs it as is.
-function ChainRulesCore.rrule(config::ChainRulesCore.RuleConfig{>:ChainRulesCore.HasReverseMode}, ::typeof(half_squared_errors), m::FinancialClosedForms.AnalyticMethod{FinancialMonteCarlo.SerialMode}, args...)
-    value, pullback = ChainRulesCore.rrule_via_ad(config, half_squared_errors, nothing, args...)
-    broadcast_pullback(Δ) = (ChainRulesCore.NoTangent(), ChainRulesCore.NoTangent(), Base.tail(Base.tail(pullback(Δ)))...)
-    return value, broadcast_pullback
-end
-# Whether the arrays can be read one number at a time: not when Reactant traces them (its extension), where the loop would
-# be unrolled over the quotes and the check of each price would branch on a traced number.
-scalar_loop(params, vols) = true
-function analytic_half_squares(new_model, cache, vols)
-    flat, S0 = cache.flat, cache.S0
-    K_type = eltype(flat.strikes)
-    total = zero(promote_type(FinancialMonteCarlo.price_type(new_model), K_type, eltype(vols)))
-    k = 0
-    for i in cache.active
-        T = cache.smiles[i].T
-        price_of = FinancialClosedForms.strike_pricer(new_model, cache.underlyings[i], cache.zero_rates[i], T, K_type)
-        for _ in eachindex(cache.strikes[i])
-            k += 1
-            # in bounds: k runs over the flat quotes, maturity by maturity in the order of cache.active, and the positions
-            # come from the offsets of the maturities of the surface, whose size is checked
-            @inbounds K, isCall, r, d, position = flat.strikes[k], flat.is_call[k], flat.rates[k], flat.dividends[k], flat.positions[k]
-            price = price_of(K, isCall)
-            check_price(price)
-            error = blsimpv(S0, K, r, T, price, d, isCall) - @inbounds(vols[position])
-            total = muladd(error, error, total)
-        end
-    end
-    return total / 2
-end
+# Half the sum of the squared volatility errors: the errors of vol_errors, then their squares. Every method and backend
+# takes this broadcast form: the closed form on the host had a scalar loop of its own (#44), which FinancialToolbox 0.8.5
+# and FinancialClosedForms 0.1.4 made the slower one (#61, D-014 superseded).
+half_squared_errors(params, model, method, mktData, cache, vols) = sum(abs2, quote_errors(params, model, method, mktData, cache, vols)) / 2
 
 # The same decision for the reverse rules, which run their own try (not differentiated, so in the catch, where rethrow()
 # keeps the backtrace).
