@@ -9,8 +9,16 @@ an agent reads first._ Updated: 2026-12-11
 loop of the closed form (#44), its Zygote rule (#54) and `scalar_loop` are gone. SLNM/DAX, loop → broadcast (FinancialToolbox
 0.8.5, FinancialClosedForms 0.1.4, now the compat): ForwardDiff gradient 89.1 → 68.9 μs (Float32 74.5 → 50.0), Mooncake
 124 → 99 μs, Enzyme reverse 111 → 99.5 μs, Zygote unchanged. `maturity_errors` collects the host prices with a loop of
-`vcat`s (`all_active_prices`): no closure, so Enzyme reverse works in Float32 (#41 item 9, tested). Next: the
-inner-backend matrix on the new loss (`autodiff`/`polish`, `x`, Jacobian of ∂p*/∂v), then `backends.md`.
+`vcat`s (`all_active_prices`): no closure, so Enzyme reverse works in Float32 (#41 item 9, tested). Inner-backend
+matrix on the new loss (2026-12-11, mixture/DAX): loss gradient ForwardDiff 83 μs, Enzyme reverse 106, Mooncake 115,
+Enzyme forward 131 → 81 with rcalxrc08/FinancialToolbox.jl#106 (0.8.6), Zygote 1.7 ms;
+calibration FD/FD 4.2 ms; ∂p*/∂v gradient (Zygote outside) `x` FD 6.0, Mooncake 6.5, Zygote 7.1 ms. Enzyme next to
+ForwardDiff in the implicit backends needs no runtime activity with FinancialToolbox 0.8.7 (its #108, now the compat)
+and the conditions returning an array per branch: the mixture (`x`, `y`, conditions) and Black–Scholes/Cos (conditions,
+tested); Enzyme forward as `conditions_backend` also needed the DI#754 `TupleArray` converted. VG/Lewis and Heston/Cos
+fail to compile in all three roles: EnzymeAD/Enzyme.jl#4193 (`exp2` of a run-time integer, from ForwardDiff's `ldexp`
+in Base's complex `sqrt` and division of duals; reduction posted there). The
+`backends.md` tables wait for the next `bench/run_all.sh`.
 
 FinancialToolbox 0.8.4 and FinancialClosedForms 0.1.3 (2026-12-11), measured on `bench/bench.jl` (fresh processes,
 alternating): ForwardDiff unchanged, the reverse-mode Jacobians of `vol_errors` slower (Enzyme 1.43 → 3.60 ms, Zygote

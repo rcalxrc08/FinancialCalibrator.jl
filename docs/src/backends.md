@@ -165,7 +165,8 @@ What the numbers say:
   so Mooncake differentiates a matrix-vector product, not the pricer (twice as fast as 0.4.5 here, and it compiles in
   half the time), on the device too since #50 (³).
 
-The test suite checks ForwardDiff, Zygote, Mooncake and Enzyme (reverse, and forward on Black–Scholes) against the formula
+The test suite checks ForwardDiff, Zygote, Mooncake and Enzyme (reverse, and forward on Black–Scholes, outside and as
+`conditions_backend`) against the formula
 ``\partial p^*/\partial v = -H^{-1} \partial_v \nabla_p L``, and Zygote and Mooncake on the GPU.
 
 ### Inside
@@ -190,8 +191,10 @@ using ADTypes, Mooncake
 calibrated_parameters(model, und, method, mkt, v; implicit_backends = (x = AutoMooncake(; config = nothing), y = AutoForwardDiff()))
 ```
 
-The table above times these combinations. Zygote for `x` does not work: it cannot differentiate the inner ForwardDiff
-gradient of the conditions.
+The table above times these combinations. Zygote works for `x` too, since the quotes enter the conditions linearly
+(#49, on the device #50): it differentiates a matrix-vector product, not the inner ForwardDiff gradient of the
+conditions (mixture on DAX, Zygote outside, 2026-12-11: 7.1 ms, against 6.5 ms with Mooncake and 6.0 ms with
+ForwardDiff for `x`).
 
 ### What each backend differentiates
 
@@ -319,8 +322,26 @@ outside 6.31 → 0.74 s).
 chunk; with one chunk for all the quotes it took 88 ms, 2.8 s and 2.8 s (see footnote ¹ above).
 
 The outer backend meets only the rule of the implicit function, so the inner derivatives set the cost, and the reverse
-backends tie with ForwardDiff on 99 quotes. Enzyme as an inner backend of [`calibrated_parameters`](@ref) fails in
-this benchmark (#41). For the full Jacobian, ForwardDiff or Zygote.
+backends tie with ForwardDiff on 99 quotes. For the full Jacobian, ForwardDiff or Zygote.
+
+Enzyme works as an inner backend of [`calibrated_parameters`](@ref) next to ForwardDiff, without runtime activity
+since FinancialToolbox 0.8.7, on the closed forms and on Black–Scholes with `CosMethod` (tested): as `x` or `y` over
+the default `conditions_backend`, and as `conditions_backend` under the default `x` and `y`. One of the two
+differentiates through the other, so Enzyme meets ForwardDiff's dual numbers next to the constant arrays of the cache
+(the strikes), and it has to tell statically which memory is active. Two places hid that from it, and asked for
+runtime activity: FinancialToolbox's vectorized broadcasts of dual numbers built the tuple of their arguments through
+small calls that returned the constant arrays
+([rcalxrc08/FinancialToolbox.jl#108](https://github.com/rcalxrc08/FinancialToolbox.jl/issues/108)), and the conditions
+kept either the stored gradient (constant) or a computed one in the same variable (#61).
+
+On Variance Gamma with `LewisMethod` and on Heston with `CosMethod`, Enzyme over ForwardDiff fails to compile
+(`IllegalTypeAnalysisException`, 2026-12-12): Base's complex arithmetic on dual numbers (`sqrt`, and the rescaling of
+complex divisions) calls `ldexp`, whose derivative ForwardDiff takes as `exp2` of an integer known only at run time,
+and Enzyme's type analysis rejects `exp2` of such an integer
+([EnzymeAD/Enzyme.jl#4193](https://github.com/EnzymeAD/Enzyme.jl/issues/4193), a one-line reproducer there). Keep
+ForwardDiff inside on the Fourier methods. Enzyme over Enzyme (an Enzyme `conditions_backend` with an Enzyme `x` or
+`y`) stops at an assertion of Enzyme 0.13.219 and later,
+[EnzymeAD/Enzyme.jl#4005](https://github.com/EnzymeAD/Enzyme.jl/issues/4005) (#41 group 2).
 
 **Arrays: `Float64` on the host for a hundred quotes, `Float32` on the host from about a thousand.** Heston with
 `CosMethod(1024)` on 99 DAX quotes and on a large surface (4 maturities × 500 strikes, 1929 quotes in the loss),

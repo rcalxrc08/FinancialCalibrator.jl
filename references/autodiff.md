@@ -29,6 +29,19 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   unprepared `DI.jacobian` picks ForwardDiff's chunk at run time, which made everything `Any`); `@inferred` test of
   `optimal_variables` in `test/runtests.jl`, no type assertion. Tested in `test/models_methods.jl` and `test/gpu.jl`
   (reverse on the device compiles for about 18 minutes, then 2.3 s on BS/Cos DAX).
+- Enzyme as an inner backend of the implicit function (`conditions_backend`, `implicit_backends.x`/`.y`, #41 group 2):
+  next to ForwardDiff it needs no runtime activity since FinancialToolbox 0.8.7 (rcalxrc08/FinancialToolbox.jl#108: no
+  identity call returns the constant strikes into the tuple of a broadcast of duals) and #61 (each branch of the
+  conditions returns an array of its own, instead of a variable holding the constant g₀ or a computed gradient: Enzyme
+  reverse as `x`). Checked 2026-12-12 on the mixture (`x`, `y`, conditions) and Black–Scholes/Cos (conditions, tested).
+  VG/Lewis and Heston/Cos fail to compile in all three roles: `IllegalTypeAnalysisException` in Base's complex `sqrt`
+  and `ssqs` (complex division) of duals, whose `ldexp` ForwardDiff differentiates as `exp2(k)` with a run-time `k`;
+  Enzyme alone fails on `x * exp2(exponent(x))` (EnzymeAD/Enzyme.jl#4193). A dual `ldexp` that scales the partials with
+  `ldexp` compiles (an upstream ForwardDiff change, not proposed yet); a `sqrt_mod` of complex duals in FinancialFFT
+  only moved the failure to `ssqs` (dropped). With `strictAliasing!(false)`, Heston as `y` asks for runtime activity in
+  ForwardDiff's `GradientConfig` (the mixture does not). Enzyme over Enzyme stops at EnzymeAD/Enzyme.jl#4005. As
+  `conditions_backend`, DI returns Enzyme forward's `TupleArray` (JuliaDiff/DifferentiationInterface.jl#754, by design):
+  `loss_gradient` converts it to the asserted `Vector`.
 - Benchmark of every combination, 2026-11-20 (`bench/`, results in `bench/results_2026-11-20.txt`, tables in
   `docs/src/backends.md` "Which backend"): inside, Enzyme forward is the fastest (up to a third less than ForwardDiff on
   Lewis/Cos), reverse modes build the `vol_errors` Jacobian per quote (100-300x slower); outside, Zygote and Enzyme reverse

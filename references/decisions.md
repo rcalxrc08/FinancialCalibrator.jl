@@ -247,7 +247,7 @@ were set at the same time.
   for every method, backend and array type: the scalar loop of the closed form on the host (D-014), its Zygote `rrule`
   (D-016 (3)) and `scalar_loop` (and its Reactant methods) are gone. `maturity_errors` collects the prices of the
   maturities with `all_active_prices`: on host arrays a loop of `vcat`s, elsewhere (device, traced arrays) the
-  comprehension and one `reduce(vcat)` as before. Compat FinancialToolbox 0.8.5, FinancialClosedForms 0.1.4.
+  comprehension and one `reduce(vcat)` as before. Compat FinancialToolbox 0.8.7 (#106, #108), FinancialClosedForms 0.1.4.
 - **Why:** FinancialToolbox 0.8.4 vectorizes the broadcasts of `blsimpv`, 0.8.5 brings ForwardDiff's duals to them and
   fixes Enzyme's batched reverse mode, and FinancialClosedForms 0.1.4 prices small smiles with the kernel again; none of
   it reaches a loop of scalar calls. SLNM on DAX (99 quotes), one fresh process per case, loop / broadcast: ForwardDiff
@@ -258,5 +258,16 @@ were set at the same time.
   item 9; the loop had hidden it from the loss): a loop of `vcat`s has no closure, and no mutation (Zygote).
 - **Consequences:** Enzyme reverse differentiates `vol_errors` and the loss of the closed forms in Float32 on the host
   (tested). The device keeps the comprehension, whose `reduce(vcat)` Mooncake differentiates through its rule (#41 group
-  3b). FinancialClosedForms' `strike_pricer` is no longer used here.
+  3b). FinancialClosedForms' `strike_pricer` is no longer used here. Enzyme next to ForwardDiff in the implicit backends (`x`,
+  `y`, `conditions_backend`) needs no runtime activity on the closed forms and Black–Scholes/Cos, with FinancialToolbox
+  0.8.7 (rcalxrc08/FinancialToolbox.jl#108: its vectorized broadcasts of duals returned the constant strikes into the
+  tuple of their arguments through small calls) and the conditions returning an array of their own from each branch (a
+  variable held either g₀, constant, or a computed gradient); before, the broadcast loss had made `y` need it too (#41
+  group 2). On Lewis and Cos for VG and Heston it fails to compile: EnzymeAD/Enzyme.jl#4193 (`exp2` of a run-time
+  integer, through ForwardDiff's `ldexp` in Base's complex arithmetic on duals). Enzyme forward was slower on the broadcast (131 μs against 77 on the loop, SLNM/DAX loss gradient):
+  its batched lanes did not vectorize in FinancialToolbox's whole-broadcast rule, fixed in
+  rcalxrc08/FinancialToolbox.jl#106 (loop / broadcast with the fix, fresh processes: 79.4 / 81.3 μs, `Float32` 66.1 /
+  54.1 μs). `loss_gradient` converts the gradient to the
+  asserted `Vector`: DifferentiationInterface returns Enzyme forward's `TupleArray` by design
+  (JuliaDiff/DifferentiationInterface.jl#754), which made Enzyme forward as `conditions_backend` fail on master too.
 - **Status:** active
