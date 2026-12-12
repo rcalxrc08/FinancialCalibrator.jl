@@ -23,7 +23,12 @@ and the conditions returning an array per branch: the mixture (`x`, `y`, conditi
 tested); Enzyme forward as `conditions_backend` also needed the DI#754 `TupleArray` converted. VG/Lewis and Heston/Cos
 fail to compile in all three roles: EnzymeAD/Enzyme.jl#4193 (`exp2` of a run-time integer, from ForwardDiff's `ldexp`
 in Base's complex `sqrt` and division of duals; reduction posted there). The
-`backends.md` tables wait for the next `bench/run_all.sh`.
+`backends.md` tables come from the full `bench/run_all.sh` of 2026-12-12 on this branch (`bench/results_2026-12-12.txt`,
+301 cases, 10 hours): no case fails that passed on 2026-12-10; the mixture with Enzyme as `x` or `y` works; ForwardDiff
+inside 8-44% faster on the Fourier methods (VG loss gradient 8.7 → 4.9 ms), so Enzyme forward now ties with it in
+`calibrate`; Zygote outside is the fastest on the Jacobian (Heston 1.1 → 0.26 s); the device Jacobian on 1929 quotes
+4.1 min → 18 s (`Float32` 1.9 min → 15 s). Heston `Float32` `LBFGS()` 0.50 → 0.82 s, reproduced twice (#52, HagerZhang
+in `Float32`, not investigated).
 
 FinancialToolbox 0.8.4 and FinancialClosedForms 0.1.3 (2026-12-11), measured on `bench/bench.jl` (fresh processes,
 alternating): ForwardDiff unchanged, the reverse-mode Jacobians of `vol_errors` slower (Enzyme 1.43 → 3.60 ms, Zygote
@@ -127,7 +132,7 @@ the pricer, not this package; nothing new opened.
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
 | Enzyme `parmsRemoved` | `master` | #41 group 2 | toy reproducer for Enzyme |
 | Groups 6 and 7 | `master` | #41 | 7: the package part done (D-016, `priceable` outside Enzyme's code: a `DomainError` now); the gradient waits for Enzyme#4108. 6: recheck once #4108 is fixed, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
-| Docs and Mooncake as inner `x` timing | `master` | #41 group 8 | Heston Enzyme `calibrate` cells measured and tested (D-016); full bench rerun done 2026-12-10 (`bench/results_2026-12-10.txt`, tables of `docs/src/backends.md` updated); ForwardDiff outside now through `calibrated_parameters_function` with the default chunk (one chunk for all the quotes: 5-11x slower with ImplicitDifferentiation 0.9.5, `references/autodiff.md`); left: Mooncake as inner `x` timing |
+| Docs and Mooncake as inner `x` timing | `master` | #41 group 8 | Heston Enzyme `calibrate` cells measured and tested (D-016); full bench rerun done 2026-12-12 (`bench/results_2026-12-12.txt`, tables of `docs/src/backends.md` updated; the previous one 2026-12-10); ForwardDiff outside now through `calibrated_parameters_function` with the default chunk (one chunk for all the quotes: 5-11x slower with ImplicitDifferentiation 0.9.5, `references/autodiff.md`); left: Mooncake as inner `x` timing |
 
 ## Known issues
 
