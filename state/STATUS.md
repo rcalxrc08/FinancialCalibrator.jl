@@ -5,12 +5,12 @@ an agent reads first._ Updated: 2026-12-11
 
 ## Current focus
 
-Branch `implicit-strict` (stacked on #61): the implicit function with the strict check of DifferentiationInterface again
+Branch `implicit-strict` (on master after #62): the implicit function with the strict check of DifferentiationInterface again
 (ImplicitDifferentiation's default). The cotangent of `sum(calibrated_parameters(...))` is a `Vector` (Zygote) or a
 FillPattern `PatternVector` (PatternVectors' rule, loaded with FinancialFFT); both pass, at the same cost (6.5-6.7 ms,
-DAX mixture, Zygote outside). Suite with it: 582 passed, GPU included. PR after #62.
+DAX mixture, Zygote outside). Suite with it: 582 passed, GPU included. The branch also carries the `backends.md` tables of the 2026-12-12 run.
 
-#61 (branch `issue-61-broadcast-loss`, D-017, supersedes D-014): the loss is the broadcast form everywhere; the scalar
+#61 (merged 2026-12-12, PR #62, unreleased; D-017, supersedes D-014): the loss is the broadcast form everywhere; the scalar
 loop of the closed form (#44), its Zygote rule (#54) and `scalar_loop` are gone. SLNM/DAX, loop → broadcast (FinancialToolbox
 0.8.5, FinancialClosedForms 0.1.4, now the compat): ForwardDiff gradient 89.1 → 68.9 μs (Float32 74.5 → 50.0), Mooncake
 124 → 99 μs, Enzyme reverse 111 → 99.5 μs, Zygote unchanged. `maturity_errors` collects the host prices with a loop of
