@@ -21,10 +21,12 @@ a stationary point). `ModelVolatility` of `CalibratedData` is `NaN` at the quote
 
 `cache.methods` holds the method of each maturity with quotes (`cache.methods[j]` prices `cache.active[j]`,
 `active_prices`): `maturity_method(method, model, und, zero_rate, smile)`, the method as given except for a method that
-sizes itself from a tolerance at every pricing, which is sized once here at the start parameters (`LewisMethod(ε)`
-through the FinancialFFT extension: `quadrature_grid`, then `LewisMethod(A, N)`; #47, D-011). After the optimizer and the
+sizes itself from a tolerance at every pricing, which is sized once here at the start parameters (through the
+FinancialFFT extension: `LewisMethod(ε)` by `quadrature_grid`, then `LewisMethod(A, N)`, #47; `CosMethod(ε)` by
+`cos_fixed_method`, then `CosMethod(N; tail)`, #55; D-011). After the optimizer and the
 polish, `resize_methods!` sizes them again at the optimum where `method_covers` says the start sizes no longer meet the
-tolerance (a Lewis grid narrower or coarser than the one required there), and the polish runs again with them.
+tolerance (a Lewis grid narrower or coarser than the one required there, COS terms too few or a tail too large), and
+the first stage and the polish run again from there (#55).
 
 `vol_errors` returns model minus quoted vols of those quotes, maturity by maturity, generic in the number type of the
 parameters and of `vols` (a keyword, so the quotes can be dual numbers while `MarketData` stays `AbstractFloat`). It throws

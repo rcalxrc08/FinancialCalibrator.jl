@@ -131,15 +131,20 @@ the details stay in the reference each entry points to.
   method as given, except `LewisMethod(ε)`, whose grid the FinancialFFT extension chooses there once, at the start
   parameters (`quadrature_grid`), as `LewisMethod(A, N)`. After the optimizer and the polish, `resize_methods!` chooses
   them again at the optimum where `method_covers` says the start grid is narrower or coarser than the one required
-  there, and the polish runs again with them.
+  there, and the polish runs again with them; since #55 (2026-12-13) the first stage too, from that optimum, at most three
+  times (`MAX_RESIZES`).
 - **Why:** `LewisMethod(ε)` chose its grid at every pricing, about one and a half prices per maturity per loss (#47):
   with fixed grids the loss is 4-7x faster on DAX (Black–Scholes, Kou, Heston; Variance Gamma 1.2x, dominated by its
   170000-node short maturity), with the same values at the start.
 - **Consequences:** the grids are constants for every AD backend, as a fixed `LewisMethod(A, N)`. The cache is no
   longer immutable after it is built: `resize_methods!` runs in `optimal_variables_and_errors`, so in the solver of
   `calibrated_parameters` too, before the conditions and the byproduct of D-010 are evaluated on the same cache (never
-  inside differentiated code). `CosMethod(ε)` still sizes itself at every loss: its fixed form cannot carry the
-  truncation range a small tolerance chooses.
+  inside differentiated code). `CosMethod(ε)` too since #55 (2026-12-13), with a FinancialFFT that has
+  `cos_fixed_method`: the fixed form `CosMethod(N; tail)` carries the tail a small tolerance chooses, bit for bit the
+  prices of the tolerance. Its tail is a number of the float type of the strikes, the default floor included, so the
+  methods of the cache share one type; one covers another where its tail is as small and its terms as many once scaled
+  by the ratio of the logs of the tails (never below the ratio of the widths). Without `cos_fixed_method` the
+  extension leaves `CosMethod(ε)` choosing at every pricing.
 - **Status:** active
 
 ## D-012 (2026-12-08, #33, #52) The default first stage is LBFGS with MoreThuente when autodiff differentiates

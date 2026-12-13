@@ -5,6 +5,14 @@ an agent reads first._ Updated: 2026-12-13
 
 ## Current focus
 
+Branch `claude/elegant-planck-pfdw89` (2026-12-13, for review): #55, `CosMethod(ε)` sized once per maturity in the
+cache, through `FinancialFFT.cos_fixed_method` (`CosMethod(N; tail)`), which rcalxrc08/FinancialFFT.jl#116 adds on top
+of rcalxrc08/FinancialFFT.jl#115 (its #64: the COS range differentiated). Without it the extension leaves `CosMethod(ε)`
+as before. Also on the branch: the first stage runs again where the methods are widened at the optimum (Kou on DAX with
+`CosMethod(1e-6)` reached its optimum only so). Suite 2026-12-13: 535 passed with the two FinancialFFT branches, 524 with
+0.10.5 (no GPU here). Found while comparing with QuantLibAAD (#65): Heston on its DAX
+surface with `CosMethod(128)` stops unconverged, the gradient 9% off with the range constant (#66).
+
 Branch `implicit-strict` (PR #63, on master after #62): the implicit function with the strict check of DifferentiationInterface again
 (ImplicitDifferentiation's default). The cotangent of `sum(calibrated_parameters(...))` is a `Vector` (Zygote) or a
 FillPattern `PatternVector` (PatternVectors' rule, loaded with FinancialFFT); both pass, at the same cost (6.5-6.7 ms,
@@ -111,7 +119,7 @@ the loss is `Inf` and at the optimum (`resize_methods!`, `method_union`). On DAX
 maturity) and `calibrate` 2-3x (Kou 1.6 → 0.5 s, Heston 4.5 → 2.1 s; same loss calls, optimum within the tolerance;
 Kaimon session, not isolated). `docs/src/assets/benchmarks.toml` measured again 2026-12-07 (Julia 1.13.4): the
 settings table has the Lewis tolerance losses with fixed grids (1e-6: Black–Scholes 1.6 → 0.30 ms, Heston 5.8 → 1.7).
-Open on #55 (continues #47, closed 2026-12-08): `CosMethod(ε)` still sizes itself at every loss. CI of 0b590dd failed on the Enzyme
+#55 (continues #47, closed 2026-12-08): `CosMethod(ε)` sized once per maturity on the branch above, with the next FinancialFFT. CI of 0b590dd failed on the Enzyme
 tests of `calibrated_parameters`: ImplicitDifferentiation 0.9.5 (2026-12-07, #235) types its Enzyme returns by the
 activity passed in; the extension now passes the activity of `(y, z)` (`implicit_activity`).
 
