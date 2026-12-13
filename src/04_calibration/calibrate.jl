@@ -21,6 +21,8 @@ first_stage(::DefaultOptimizer, ::ADTypes.AutoFiniteDiff) = DERIVATIVE_FREE_FIRS
 # 0.9 s -> 0.6 s (#22). Without the polish the default is Optim's own (FULL_OPTIONS).
 const DEFAULT_OPTIONS = Optim.Options(g_tol = 1e-6)
 const FULL_OPTIONS = Optim.Options()
+# At most this many restarts of the optimizer from an optimum where the methods sized from a tolerance were widened.
+const MAX_RESIZES = 3
 
 """
     calibrate(model, und, pricing_method, mktData::MarketData, opt_method = LBFGS(linesearch = MoreThuente()), opt_options = Optim.Options(g_tol = 1e-6); parametrization = default_parametrization(model), autodiff, polish = true, polish_backend, min_vega = 1e-3, verbose = false)
@@ -54,9 +56,9 @@ function calibrate(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCa
 end
 
 function calibrate_cached(model::FinancialMonteCarlo.BaseProcess, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData{T}, cache, opt_method::Optim.AbstractOptimizer, opt_options::Optim.Options; parametrization::Parametrization = default_parametrization(model), kwargs...) where {T}
-    x, e, result = optimal_variables_and_errors(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization; kwargs...)
+    x, e, result, iterations, loss_calls = optimal_variables_and_errors(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization; kwargs...)
     warn_if_stopped_by_limit(result)
-    converged, iterations, loss_calls = Optim.converged(result), Optim.iterations(result), Optim.f_calls(result)
+    converged = Optim.converged(result)
     OptimalParameters = parametrization.to_params(x)
     # shaped as the surface, on the host: a smile per maturity (#25), NaN at the quotes left out
     ModelVolatility = VectorOfArrays(fill(T(NaN), length(flat_values(mktData.Volatility))), copy(mktData.Volatility.elem_ptr), copy(mktData.Volatility.kernel_size), ArraysOfArrays.no_consistency_checks)
@@ -88,7 +90,8 @@ end
 optimal_variables(args...; kwargs...) = first(optimal_variables_and_errors(args...; kwargs...))
 
 # The minimizer, the volatility errors there (`nothing` if they cannot be priced), so that calibrate needs no other
-# pricing of the surface, and the result of the optimizer. With the default options and no polish, Optim runs with its own tolerances (FULL_OPTIONS).
+# pricing of the surface, the result of the last run of the optimizer, and the iterations and losses of all its runs.
+# With the default options and no polish, Optim runs with its own tolerances (FULL_OPTIONS).
 function optimal_variables_and_errors(model, pricing_method, mktData::MarketData, cache, opt_method::Optim.AbstractOptimizer, opt_options::Optim.Options, parametrization::Parametrization; autodiff::ADTypes.AbstractADType = default_backend(), polish::Bool = true, polish_backend::ADTypes.AbstractADType = default_backend(), verbose::Bool = false)
     to_params = parametrization.to_params
     # where the methods sized so far (a grid from a tolerance, #47) cannot price x, they are widened to x and the loss is
@@ -99,26 +102,38 @@ function optimal_variables_and_errors(model, pricing_method, mktData::MarketData
         return value
     end
     errors(x) = quote_errors(to_params(x), model, pricing_method, mktData, cache, flat_values(mktData.Volatility))
-    x0 = parametrization.from_params(FinancialMonteCarlo.get_parameters(model))
     options = !polish && opt_options === DEFAULT_OPTIONS ? FULL_OPTIONS : opt_options
-    result = optimize(loss_function, x0, first_stage(opt_method, autodiff), options; autodiff = autodiff)
-    x = result.minimizer
-    # the errors where the optimizer stopped, or nothing if they cannot be priced there (#38): then the polish is skipped,
-    # as without it, and calibrate returns the Inf result in both cases; otherwise the polish starts from them
-    e = numerical_or_nothing(errors, x)
-    x, e = polish && e !== nothing ? levenberg_marquardt_and_errors(errors, x, e; backend = fixed_chunk_backend(polish_backend, model, x)) : (x, e)
-    # a method that chose its size from a tolerance at the start (#47) is checked at the optimum: where it no longer meets
-    # the tolerance it is chosen there again, and the errors computed, and polished, with the new size
-    if e !== nothing && resize_methods!(cache, model, to_params(x))
-        verbose && println("method sizes chosen again at the optimum")
+    # the first stage, then the polish from the errors where it stopped, or nothing if they cannot be priced there (#38):
+    # then the polish is skipped, as without it, and calibrate returns the Inf result in both cases
+    # (local: the names of the enclosing function, reassigned there, would otherwise be boxed and the solver not inferred)
+    function first_stage_and_polish(x_start)
+        local x, e, result
+        result = optimize(loss_function, x_start, first_stage(opt_method, autodiff), options; autodiff = autodiff)
+        x = result.minimizer
         e = numerical_or_nothing(errors, x)
         x, e = polish && e !== nothing ? levenberg_marquardt_and_errors(errors, x, e; backend = fixed_chunk_backend(polish_backend, model, x)) : (x, e)
+        return x, e, result
+    end
+    x, e, result = first_stage_and_polish(parametrization.from_params(FinancialMonteCarlo.get_parameters(model)))
+    iterations, loss_calls = Optim.iterations(result), Optim.f_calls(result)
+    # A method that chose its size from a tolerance at the start (#47, #55) is checked at the optimum: where it no longer
+    # meets the tolerance it is chosen there again, and the first stage and the polish run again from there. A COS method
+    # with too few terms is inaccurate without an Inf loss to widen it on the way, and the polish alone stayed where they
+    # had led the first stage: Kou on DAX with CosMethod(1e-6), whose range widens towards its optimum (FinancialFFT#101),
+    # ended with a loss 0.06% above that of choosing the terms at every pricing; with the first stage again, at it.
+    # Bounded: the sizes only grow.
+    for _ = 1:MAX_RESIZES
+        (e !== nothing && resize_methods!(cache, model, to_params(x))) || break
+        verbose && println("method sizes chosen again at the optimum: the first stage runs again from there")
+        x, e, result = first_stage_and_polish(x)
+        iterations += Optim.iterations(result)
+        loss_calls += Optim.f_calls(result)
     end
     if verbose
         println(result)
         println("loss after the polish: ", e === nothing ? Inf : sum(abs2, e) / 2)
     end
-    return x, e, result
+    return x, e, result, iterations, loss_calls
 end
 
 # errors(x), or nothing where the parameters cannot be priced

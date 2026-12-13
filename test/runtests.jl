@@ -434,6 +434,34 @@ progress("Running the core testset")
             # a vertex of the first simplex that the grids of the start cannot price: the objective widens them, and
             # Nelder–Mead goes on (it stopped after 7 losses at the Inf vertex)
             @test calibrate(HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), und, LewisMethod(1e-6), mkt, FC.Optim.NelderMead()).LossCalls > 100
+            # CosMethod(ε) (#55): the terms and the tail of each maturity chosen once, the fixed form that prices as the
+            # tolerance does at the start (FinancialFFT.cos_fixed_method; without it, the tolerance chooses at every pricing)
+            if isdefined(FinancialFFT, :cos_fixed_method)
+                cos = CosMethod(1e-8)
+                cache = FC.loss_cache(start, und, cos, mkt)
+                @test cache.methods isa Vector{<:CosMethod{<:FinancialFFT.CosTerms{Int, Float64}}}
+                @test vol_errors(p0, start, cos, mkt, cache) == vol_errors(p0, start, cos, mkt, merge(cache, (methods = fill(cos, length(cache.active)),)))
+                @test !FC.resize_methods!(deepcopy(cache), start, p0)
+                moved = deepcopy(cache)
+                @test FC.resize_methods!(moved, start, [0.15])
+                @test all(FC.method_covers(m, c) for (m, c) in zip(moved.methods, cache.methods))
+                # the optimum of the closed form, to the tolerance of the optimizer (3e-8 here)
+                @test calibrate(start, und, cos, mkt).OptimalParam ≈ ref.OptimalParam rtol = 1e-6
+                # below the floor of the fixed form (DAX strikes up to 15000, ε = 1e-11): a smaller tail, the same prices
+                tiny = CosMethod(1e-11)
+                small = FC.loss_cache(start, und, tiny, mkt)
+                @test any(m.grid.tail < 1e-14 for m in small.methods)
+                @test vol_errors(p0, start, tiny, mkt, small) == vol_errors(p0, start, tiny, mkt, merge(small, (methods = fill(tiny, length(small.active)),)))
+                # the union of two tails: the smaller one, with the terms of both scaled to it
+                a, b = CosMethod(100; tail = 1e-14), CosMethod(80; tail = 1e-16)
+                u = FC.method_union(a, b)
+                @test u.grid.tail == 1e-16 && FC.method_covers(u, a) && FC.method_covers(u, b)
+                @test !FC.method_covers(a, b) && !FC.method_covers(b, a)
+                # Kou, whose range widens towards its DAX optimum (FinancialFFT#101): the terms sized at the start are too
+                # few on the way, and the first stage runs again from where it stopped once they are widened (the polish
+                # alone ended at 3.6644e-3, choosing the terms at every pricing at 3.6623e-3)
+                @test calibrate(KouProcess(0.2, 3.0, 0.5, 15.0, 10.0), und, CosMethod(1e-6), mkt).OptimalValue < 3.6625e-3
+            end
         end
 
         # The default parametrizations: the inverse of each other on valid parameters, and every variable a valid model

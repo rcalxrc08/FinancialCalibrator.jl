@@ -22,7 +22,8 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
   `FinancialMonteCarlo.parameter_count` (`fixed_chunk_backend`, #36), so the loop is inferred too.
 - Methods sized from a tolerance (#47, D-011): the objective of the optimizer widens the grids of the cache where the
   loss is `Inf` (`resize_methods!`) and evaluates it again; after the polish they are checked at the optimum, and the
-  polish runs again if they were widened.
+  first stage and the polish run again from there if they were widened (#55, at most `MAX_RESIZES` times; the
+  iterations and losses of `CalibratedData` count every run). `optimal_variables_and_errors` returns them.
 
 ## Outputs
 

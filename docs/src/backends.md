@@ -65,17 +65,23 @@ Main.DocumentationFigures.settings_table()  # hide
   (as a power of the frequency for Variance Gamma), so `LewisMethod(100, ·)` stops at 1e-4 to 1e-2 in volatility
   whatever its number of nodes: on DAX it moved the Variance Gamma optimum by 1.5 bp of RMS error.
   `LewisMethod(800, 16001)` (VG) and `LewisMethod(400, 8001)` (NIG), with the spacing `2A/N` of 0.1, reach 4e-6 and
-  1e-10. `CosMethod` converges for them too, but its derivatives are not those of its prices there: a derivative error
-  of 4e-5 for Variance Gamma with `CosMethod(1024)`, which the polish and [`calibrated_parameters`](@ref) would inherit.
+  1e-10. `CosMethod` converges for them too, but up to FinancialFFT 0.10.5 its derivatives are not those of its prices
+  there, its truncation range a constant for differentiation: a derivative error of 4e-5 for Variance Gamma with
+  `CosMethod(1024)`, which the polish and [`calibrated_parameters`](@ref) would inherit (the gradient of the loss at the
+  point of rcalxrc08/FinancialFFT.jl#64, 20% off central differences). With the range differentiated
+  (rcalxrc08/FinancialFFT.jl#115) that gradient matches them to 9e-7 (#66).
 - **From a tolerance, no tuning.** `CosMethod(ε)` and `LewisMethod(ε)` (FinancialFFT 0.9, 0.10) choose the size of
   each maturity from a tolerance `ε` on the prices, in their units: on DAX (spot 10514) `ε = 1e-6` gives at most 4e-8 in
   volatility at both points for every model, `ε = 1e-4` at most 4e-6 (the volatility error is about `ε` / vega).
   `LewisMethod(ε)` is sized once per maturity, when `calibrate` builds the cache of the loss, widened where the
   optimizer goes beyond its grids and checked at the optimum (#47): its loss is then that of the fixed grids, 3.5 to 7
   times faster than choosing them at every loss (at `ε = 1e-6`: Black–Scholes 1.6 → 0.30 ms, Kou 2.6 → 0.38 ms, NIG
-  2.2 → 0.65 ms, Heston 5.8 → 1.7 ms), and a calibration 2 to 3 times faster. `CosMethod(ε)` still chooses its size at every loss, 2 to 7 ms on this surface,
-  more than the whole loss of a fixed `CosMethod(256)`: the fixed settings above stay the fast choice where they are
-  known. The exception is Variance Gamma, whose characteristic function decays as a
+  2.2 → 0.65 ms, Heston 5.8 → 1.7 ms), and a calibration 2 to 3 times faster. `CosMethod(ε)` is sized the same way with a FinancialFFT that has
+  `cos_fixed_method` (#55; measured 2026-12-13 on another machine, one thread): at `ε = 1e-6` its loss is 12 to 21
+  times faster (Black–Scholes 0.95 → 0.045 ms, Kou 1.76 → 0.11 ms, Heston 2.50 → 0.21 ms; Variance Gamma 6.3 → 4.6 ms,
+  its shortest maturity needing 42617 terms) and a calibration 3 to 10 times faster (Black–Scholes 40 → 4 ms, Kou
+  1.27 → 0.38 s, Heston 0.86 → 0.34 s). Without it `CosMethod(ε)` chooses its size at every loss, 2 to 7 ms on this
+  surface, more than the whole loss of a fixed `CosMethod(256)`: the fixed settings above stay the fast choice there. The exception is Variance Gamma, whose characteristic function decays as a
   power: at its optimum `CosMethod(1e-4)` errs by 9e-8, 40 times less than `LewisMethod(800, 16001)`, at about the same
   cost (15 ms per loss there, 4 ms at the start), with derivatives within 6e-7 of those of the reference;
   `CosMethod(1e-6)` takes 90 ms there and `LewisMethod(1e-6)` more than its `N_max` nodes.
