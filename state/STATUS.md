@@ -1,11 +1,11 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-11
+an agent reads first._ Updated: 2026-12-13
 
 ## Current focus
 
-Branch `implicit-strict` (on master after #62): the implicit function with the strict check of DifferentiationInterface again
+Branch `implicit-strict` (PR #63, on master after #62): the implicit function with the strict check of DifferentiationInterface again
 (ImplicitDifferentiation's default). The cotangent of `sum(calibrated_parameters(...))` is a `Vector` (Zygote) or a
 FillPattern `PatternVector` (PatternVectors' rule, loaded with FinancialFFT); both pass, at the same cost (6.5-6.7 ms,
 DAX mixture, Zygote outside). Suite with it: 582 passed, GPU included. The branch also carries the `backends.md` tables of the 2026-12-12 run.
@@ -27,8 +27,9 @@ in Base's complex `sqrt` and division of duals; reduction posted there). The
 301 cases, 10 hours): no case fails that passed on 2026-12-10; the mixture with Enzyme as `x` or `y` works; ForwardDiff
 inside 8-44% faster on the Fourier methods (VG loss gradient 8.7 → 4.9 ms), so Enzyme forward now ties with it in
 `calibrate`; Zygote outside is the fastest on the Jacobian (Heston 1.1 → 0.26 s); the device Jacobian on 1929 quotes
-4.1 min → 18 s (`Float32` 1.9 min → 15 s). Heston `Float32` `LBFGS()` 0.50 → 0.82 s, reproduced twice (#52, HagerZhang
-in `Float32`, not investigated).
+4.1 min → 18 s (`Float32` 1.9 min → 15 s). Heston `Float32` `LBFGS()` 0.50 → 0.82 s, reproduced twice: not #61 but
+FinancialToolbox's last bits, which HagerZhang follows in `Float32` (77 loss calls with 0.8.3, 154 with 0.8.7, the same
+cost per call; MoreThuente 31 → 40; #52).
 
 FinancialToolbox 0.8.4 and FinancialClosedForms 0.1.3 (2026-12-11), measured on `bench/bench.jl` (fresh processes,
 alternating): ForwardDiff unchanged, the reverse-mode Jacobians of `vol_errors` slower (Enzyme 1.43 → 3.60 ms, Zygote

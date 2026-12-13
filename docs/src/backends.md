@@ -369,9 +369,10 @@ same run of 2026-12-12:
 Since FinancialFFT 0.10.4, which keeps the `Float32` prices free of subnormal numbers (FinancialFFT#96), `Float32` on
 the host is 2.5 to 5.5 times faster than `Float64` on the large surface (on 2026-12-01 it was 2 to 4 times slower), and
 faster than the device in either type on this laptop (NVIDIA MX150). On 99 quotes the two types cost about the same.
-`LBFGS()` with its own HagerZhang line search is the exception: in `Float32` it takes 2.5 times the evaluations of the
-loss on Heston (77 against 31, the same 29 iterations), so it is slower than in `Float64` (#52). The default first stage
-uses the MoreThuente line search instead (31 evaluations in `Float32`). On the market quotes, `Float32` is fragile with
+`LBFGS()` with its own HagerZhang line search is the exception: on Heston in `Float32` it takes 154 evaluations of the
+loss in 39 iterations, so it is slower than in `Float64` (#52). Its path follows the last bits of the gradient: 77
+evaluations with FinancialToolbox 0.8.3 and 98 with 0.8.4, at the same cost each. The default first stage uses the
+MoreThuente line search instead (40 evaluations in `Float32`). On the market quotes, `Float32` is fragile with
 any first stage: from 5 starts, Nelder–Mead misses Kou's optimum 5 times and Variance Gamma's once, LBFGS Kou once and
 Variance Gamma 3 times (#52); calibrate in `Float64` when the optimum matters more than the time.
 

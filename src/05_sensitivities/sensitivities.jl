@@ -204,7 +204,7 @@ function implicit_calibration(model, und, pricing_method, mktData, opt_method, o
     solver = CalibrationSolver(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, memo)
     conditions = CalibrationConditions(model, pricing_method, mktData, cache, parametrization, conditions_backend, Val(implicit_backends.y isa ADTypes.AutoForwardDiff))
     # strict (ImplicitDifferentiation's default): the cotangent of sum, a FillPattern PatternVector from PatternVectors'
-    # rule (loaded with FinancialFFT) or a Vector from Zygote's, passes the check of the prepared pullback (2026-12-12,
-    # ImplicitDifferentiation 0.9.5: the lazy vector that needed strict = Val(false) in 0.9.x is gone)
+    # rule (loaded with FinancialFFT) or a Vector from ChainRules' rule (Zygote 0.7), passes the check of the prepared
+    # pullback (checked 2026-12-12 with Zygote 0.7.22 and ImplicitDifferentiation 0.9.5)
     return ImplicitFunction(solver, conditions; representation = MatrixRepresentation(), linear_solver = DirectLinearSolver(), backends = implicit_backends)
 end
