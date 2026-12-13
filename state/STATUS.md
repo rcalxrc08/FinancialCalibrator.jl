@@ -13,10 +13,12 @@ as before. Also on the branch: the first stage runs again where the methods are 
 0.10.5 (no GPU here). Found while comparing with QuantLibAAD (#65): Heston on its DAX
 surface with `CosMethod(128)` stops unconverged, the gradient 9% off with the range constant (#66).
 
-Branch `implicit-strict` (PR #63, on master after #62): the implicit function with the strict check of DifferentiationInterface again
+PR #63 (merged 2026-12-13, unreleased): the implicit function with the strict check of DifferentiationInterface again
 (ImplicitDifferentiation's default). The cotangent of `sum(calibrated_parameters(...))` is a `Vector` (Zygote) or a
 FillPattern `PatternVector` (PatternVectors' rule, loaded with FinancialFFT); both pass, at the same cost (6.5-6.7 ms,
-DAX mixture, Zygote outside). Suite with it: 582 passed, GPU included. The branch also carries the `backends.md` tables of the 2026-12-12 run.
+DAX mixture, Zygote outside): with `DirectLinearSolver` the pullback starts with `Aᵀ \ -dy`, a dense `Vector` whatever
+the cotangent, so its type never reaches a strict check. Suite with it: 582 passed, GPU included. The PR also carried the
+`backends.md` tables of the 2026-12-12 run. Next on the implicit derivatives: #64 (opt-in truncated-SVD solver).
 
 #61 (merged 2026-12-12, PR #62, unreleased; D-017, supersedes D-014): the loss is the broadcast form everywhere; the scalar
 loop of the closed form (#44), its Zygote rule (#54) and `scalar_loop` are gone. SLNM/DAX, loop → broadcast (FinancialToolbox
@@ -140,18 +142,20 @@ the pricer, not this package; nothing new opened.
 | Loss on a surface (one call for all maturities) | — | FinancialMonteCarlo#83 | `MarketData` has the layout of `OptionSurface` since #25: price the surface in one call where a method specializes it (the loss keeps a method and an underlying per maturity) |
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
 | Enzyme `parmsRemoved` | `master` | #41 group 2 | toy reproducer for Enzyme |
-| Groups 6 and 7 | `master` | #41 | 7: the package part done (D-016, `priceable` outside Enzyme's code: a `DomainError` now); the gradient waits for Enzyme#4108. 6: recheck once #4108 is fixed, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
+| Groups 6 and 7 | `master` | #41 | 7: the package part done (D-016, `priceable` outside Enzyme's code: a `DomainError` now); the gradient waits for the first Enzyme.jl release with the #4108 fix (EnzymeAD/Enzyme.jl#4150, merged 2026-12-12; latest release 0.13.221). 6: recheck with that release, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
 | Docs and Mooncake as inner `x` timing | `master` | #41 group 8 | Heston Enzyme `calibrate` cells measured and tested (D-016); full bench rerun done 2026-12-12 (`bench/results_2026-12-12.txt`, tables of `docs/src/backends.md` updated; the previous one 2026-12-10); ForwardDiff outside now through `calibrated_parameters_function` with the default chunk (one chunk for all the quotes: 5-11x slower with ImplicitDifferentiation 0.9.5, `references/autodiff.md`); left: Mooncake as inner `x` timing |
 
 ## Known issues
 
 | Issue | Symptom | Workaround |
 |:--|:--|:--|
-| #41 group 7 | Enzyme in Float32 on Heston/Fourier: wrong values inside Enzyme's code (EnzymeAD/Enzyme.jl#4108): the loss throws a `DomainError` (before D-016: `Inf` and a silent zero gradient) | ForwardDiff, or Float64 |
+| #41 group 7 | Enzyme in Float32 on Heston/Fourier: wrong values inside Enzyme's code (EnzymeAD/Enzyme.jl#4108, fixed upstream 2026-12-12, not released yet): the loss throws a `DomainError` (before D-016: `Inf` and a silent zero gradient) | ForwardDiff, or Float64 |
 | #27 | shifted lognormal mixture on DAX converges to a degenerate corner (α ≈ −234) | — (optimum is degenerate, cond ≈ 5e9) |
 
 ## Technical debt and enhancements
 
+- #64 opt-in truncated-SVD linear solver for the implicit derivatives at ill-conditioned optima (#27), through
+  ImplicitDifferentiation 0.9.5's custom solver interface (2026-12-13); #56 calibrate from a FinancialMonteCarlo `OptionSurface`.
 - #44 SLNM loss allocations: parametrization done (4fd3176), scalar-loop loss done (D-014); #54 Zygote on the loop: done (D-016, the broadcast form under Zygote).
 - #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
 - #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.
