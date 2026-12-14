@@ -276,3 +276,22 @@ were set at the same time.
   asserted `Vector`: DifferentiationInterface returns Enzyme forward's `TupleArray` by design
   (JuliaDiff/DifferentiationInterface.jl#754), which made Enzyme forward as `conditions_backend` fail on master too.
 - **Status:** active
+
+## D-018 (2026-12-14, #56) Market data as an option surface of FinancialMonteCarlo; the loss still per maturity
+
+- **Decision:** market data convert both ways with FinancialMonteCarlo's `EuropeanOptionSurface` (0.10.2, its #83):
+  `ZeroRate(mkt)` (an `ImpliedCurve` through the zero rates of the maturities), `EuropeanOptionSurface(mkt, und)` (the
+  out of the money options of the loss: `out_of_the_money_calls`, shared with `loss_cache`) and
+  `MarketData(surface, und, zero_rate; vols | prices, refDate)` (the rate of each maturity from the integral of the
+  curve; prices inverted with the flags of the surface). The loss keeps pricing each maturity with its scalar rate and
+  the flat-equivalent dividend (option 1 of #56); pricing the surface in one call (option 2) waits for a method that
+  specializes the surface pricer (rcalxrc08/FinancialFFT.jl#92).
+- **Why:** an interface with the rest of the ecosystem (a FinancialMonteCarlo surface in; the surface of the quotes and
+  the model prices on it out) that leaves the loss as it is. On DAX the surface priced on `ZeroRate(mkt)` and the
+  underlying has the prices of the loss: Black–Scholes closed form within 1.4e-13 relative, Heston/COS and Variance
+  Gamma/Lewis bit for bit; the round trip of the quotes is exact.
+- **Consequences:** compat FinancialMonteCarlo 0.10.2. The methods are constructors of FinancialMonteCarlo's types on
+  FinancialCalibrator's `MarketData` (no type piracy). A surface has no dates: the maturity dates are `refDate` plus the
+  maturities in days of 365 (informational). Prices that cannot be inverted (a numerical price below the intrinsic
+  value) throw, as `blsimpv` does: the model volatilities of a calibration are `CalibratedData.ModelVolatility`.
+- **Status:** active

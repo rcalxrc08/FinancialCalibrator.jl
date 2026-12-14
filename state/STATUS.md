@@ -5,6 +5,12 @@ an agent reads first._ Updated: 2026-12-13
 
 ## Current focus
 
+Branch `claude/elegant-planck-pfdw89` (2026-12-14, for review): #56 option 1 (D-018). `MarketData` converts both ways
+with FinancialMonteCarlo's `EuropeanOptionSurface`: `ZeroRate(mkt)`, `EuropeanOptionSurface(mkt, und)`,
+`MarketData(surface, und, zero_rate; vols | prices, refDate)`. The surface priced on `ZeroRate(mkt)` has the prices of
+the loss (DAX: closed form 1.4e-13, Heston/COS and VG/Lewis bit for bit). Compat FinancialMonteCarlo 0.10.2. Option 2,
+the surface priced in one call, waits for rcalxrc08/FinancialFFT.jl#92.
+
 PR #67 (merged 2026-12-13, unreleased): #55, `CosMethod(ε)` sized once per maturity in the
 cache, through `FinancialFFT.cos_fixed_method` (`CosMethod(N; tail)`), which rcalxrc08/FinancialFFT.jl#116 adds on top
 of rcalxrc08/FinancialFFT.jl#115 (its #64: the COS range differentiated; both merged 2026-12-13, unreleased: the
@@ -142,7 +148,7 @@ the pricer, not this package; nothing new opened.
 | `calibrated_parameters_function`: the implicit function built once, its solver remembers the last quotes (ForwardDiff chunks run one calibration: 45 quotes 1.044 → 0.439 s) | `master`, 0.4.5 | #48 | released |
 | Conditions linear in the quotes, B = -J₀ᵀ S (D-010): gradients 2-3x, Jacobians 2.5-8.5x, 1929-quote gradient 30x faster on the host; on the device too since #50 (gradients 2-8.5x, Jacobians 4.7-14x) | `master`, 0.4.6; device unreleased | #49, #50 | released; #50 for 0.5.0 |
 | Default first stage: `LBFGS(linesearch = MoreThuente())` when `autodiff` is not finite differences, `NelderMead()` otherwise (D-012, measured 2026-12-08 in `references/optimization.md`); `g_tol` scaled in Float32 rejected | `master`, unreleased | #33, #52 | release (0.5.0: the default changes end points) |
-| Loss on a surface (one call for all maturities) | — | FinancialMonteCarlo#83 | `MarketData` has the layout of `OptionSurface` since #25: price the surface in one call where a method specializes it (the loss keeps a method and an underlying per maturity) |
+| Loss on a surface (one call for all maturities) | — | #56, FinancialMonteCarlo#83 | the conversions are on the branch above (option 1, D-018); price the surface in one call where a method specializes it (option 2, rcalxrc08/FinancialFFT.jl#92; the loss keeps a method and an underlying per maturity) |
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
 | Enzyme `parmsRemoved` | `master` | #41 group 2 | toy reproducer for Enzyme |
 | Groups 6 and 7 | `master` | #41 | 7: the package part done (D-016, `priceable` outside Enzyme's code: a `DomainError` now); the gradient waits for the first Enzyme.jl release with the #4108 fix (EnzymeAD/Enzyme.jl#4150, merged 2026-12-12; latest release 0.13.221). 6: recheck with that release, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
@@ -158,7 +164,7 @@ the pricer, not this package; nothing new opened.
 ## Technical debt and enhancements
 
 - #64 opt-in truncated-SVD linear solver for the implicit derivatives at ill-conditioned optima (#27), through
-  ImplicitDifferentiation 0.9.5's custom solver interface (2026-12-13); #56 calibrate from a FinancialMonteCarlo `OptionSurface`.
+  ImplicitDifferentiation 0.9.5's custom solver interface (2026-12-13); #56 calibrate from a FinancialMonteCarlo `OptionSurface` (option 1 on the branch above; option 2 waits for FinancialFFT#92).
 - #44 SLNM loss allocations: parametrization done (4fd3176), scalar-loop loss done (D-014); #54 Zygote on the loop: done (D-016, the broadcast form under Zygote).
 - #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
 - #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.

@@ -24,6 +24,7 @@ include("01_market_data/structs.jl")
 include("01_market_data/retriever_calibration.jl")
 include("01_market_data/cboe.jl")
 include("01_market_data/adapter_calibration.jl")
+include("01_market_data/option_surface.jl")
 # 02: a model and a method price the smiles (any method of FinancialMonteCarlo's pricer interface: the closed forms of
 # FinancialClosedForms, FinancialFFT, Monte Carlo)
 include("02_pricing/pricer.jl")

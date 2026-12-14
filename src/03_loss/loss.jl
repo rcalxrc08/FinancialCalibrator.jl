@@ -19,7 +19,7 @@ function loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteC
     # the position of each quote kept in the flat quotes, flatview(mktData.Volatility), maturity by maturity
     quote_positions = [quote_range(mktData, i)[quoted[i]] for i in eachindex(maturities)]
     quoted_strikes = [strikes[p] for p in quote_positions]
-    is_call = [k .>= S0 * exp((r - d) * t) for (k, t, r, d) in zip(quoted_strikes, maturities, rates, dividends)]
+    is_call = [out_of_the_money_calls(k, S0, r, d, t) for (k, t, r, d) in zip(quoted_strikes, maturities, rates, dividends)]
     smiles = [FinancialMonteCarlo.EuropeanOptionSmile(t, k, c) for (t, k, c) in zip(maturities, quoted_strikes, is_call)]
     # the maturities that have quotes, and the quotes of all of them in one array each (strikes, rates, maturities, dividends,
     # call flags, and the position of each quote in the flat quotes), so that the implied volatilities of all the
