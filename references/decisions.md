@@ -296,3 +296,17 @@ were set at the same time.
   shifted). The surface copies the maturities and strikes of `mkt` (FinancialMonteCarlo keeps the arrays it is given). Prices that cannot be inverted (a numerical price below the intrinsic
   value) throw, as `blsimpv` does: the model volatilities of a calibration are `CalibratedData.ModelVolatility`.
 - **Status:** active
+
+## D-019 (2026-12-17, rcalxrc08/FinancialMonteCarlo.jl#117) `from_params` reads the parameters by name
+
+- **Decision:** with FinancialMonteCarlo 0.12, `get_parameters(model)` is a `NamedTuple`. `Parametrization.from_params`
+  takes it as it is and gives the search variables; the default parametrizations read the parameters by name
+  (`p -> [log(p.σ), log(p.σ₀), log(p.κ), atanh(p.ρ), log(p.θ)]` for Heston; a mixture's `p.η` and `p.λ`; a shifted
+  model's `p.α`, the inner model's parameters being `Base.structdiff(p, NamedTuple{(:α,)})`). `Parametrization()` flattens
+  with `FinancialMonteCarlo.parameter_vector`. `to_params` still gives the flat vector that `set_parameters!` and the
+  optimizers take.
+- **Why:** the flat vector is the optimizer's concern, so it is built where the optimizer needs it; reading by name does
+  not depend on the order of the fields.
+- **Consequences:** breaking (0.6.0): a user's `from_params` receives a `NamedTuple` (positional `p[i]` still works on
+  scalar fields; `log.(p)` does not). Compat FinancialMonteCarlo 0.12.
+- **Status:** active

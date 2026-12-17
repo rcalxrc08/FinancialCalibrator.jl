@@ -273,7 +273,7 @@ progress("Running the core testset")
             progress("Carr-Madan / NIG")
             model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
             method = CarrMadanMethod(400.0, 14)
-            p0 = FinancialMonteCarlo.get_parameters(model)
+            p0 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
             prices = smile_prices(model, und, method, p0, collect(mkt.Strikes[1]), mkt.ZeroRates[1], mkt.TimeToMaturity[1])
             @test length(prices) == length(mkt.Strikes[1])
             @test all(prices .> 0)
@@ -294,9 +294,9 @@ progress("Running the core testset")
             near = MarketData(mkt.TimeToMaturity[m], mkt.MaturityDates[m], mkt.ZeroRates[m], [mkt.Strikes[i][k] for i in m], [mkt.Volatility[i][k] for i in m])
             model = BlackScholesProcess(0.25)
             mc = MonteCarloConfiguration(2_000, 1; sampling = FinancialMonteCarlo.AntitheticMC())
-            loss0 = FC.loss(FinancialMonteCarlo.get_parameters(model), model, und, mc, near)
+            loss0 = FC.loss(FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model)), model, und, mc, near)
             @test loss0 < 1e4
-            @test FC.loss(FinancialMonteCarlo.get_parameters(model), model, und, mc, near) == loss0
+            @test FC.loss(FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model)), model, und, mc, near) == loss0
             res = calibrate(model, und, mc, near, FC.Optim.NelderMead(), FC.Optim.Options(iterations = 10))
             @test res.OptimalValue <= loss0
         end
@@ -342,7 +342,7 @@ progress("Running the core testset")
         @testset "Inferred" begin
             progress("Inferred")
             model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
-            p0 = FinancialMonteCarlo.get_parameters(model)
+            p0 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
             @test (@inferred FC.loss(p0, model, und, CosMethod(256), mkt)) isa Float64
             # also with dual numbers, in the parameters and in the quotes (the derivatives of the implicit function)
             dual = ForwardDiff.Dual{Nothing}.(p0, 1.0)
@@ -352,7 +352,7 @@ progress("Running the core testset")
             smile = FinancialMonteCarlo.EuropeanOptionSmile(1.0, collect(mkt.Strikes[1]), fill(true, length(mkt.Strikes[1])))
             @test (@inferred pricer(slnm, und, ZeroRate(0.01), AnalyticMethod(), smile)) isa Vector{Float64}
             @test (@inferred pricer(slnm, und, ZeroRate(0.01), AnalyticMethod(), FinancialMonteCarlo.EuropeanOption(1.0, 100.0))) isa Float64
-            @test (@inferred FC.loss(FinancialMonteCarlo.get_parameters(slnm), slnm, und, AnalyticMethod(), mkt)) isa Float64
+            @test (@inferred FC.loss(FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(slnm)), slnm, und, AnalyticMethod(), mkt)) isa Float64
             # the solver of calibrated_parameters (Optim, then the polish): Enzyme's rules for the implicit function need it
             # inferred
             bs = BlackScholesProcess(0.2)
@@ -362,7 +362,7 @@ progress("Running the core testset")
             # the polish (#36): the ForwardDiff chunk from the number of parameters of the model, so the prepared Jacobian,
             # and the loop computed from it, are inferred; a parametrization that changes the number of variables keeps
             # the backend as given
-            x0 = FinancialMonteCarlo.get_parameters(slnm)
+            x0 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(slnm))
             # (a Union of the two backends, split at the call of the polish: the length of x is a run-time value)
             backend = FC.fixed_chunk_backend(FC.default_backend(), slnm, x0)
             @test backend isa FC.ADTypes.AutoForwardDiff{6}
@@ -458,7 +458,7 @@ progress("Running the core testset")
             # a grid per maturity: the short maturities need the wider ones
             @test first(cache.methods).grid.A > last(cache.methods).grid.A
             # the values of choosing the grids at every pricing
-            p0 = FinancialMonteCarlo.get_parameters(start)
+            p0 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(start))
             choosing = merge(cache, (methods = fill(method, length(cache.active)),))
             @test vol_errors(p0, start, method, mkt, cache) == vol_errors(p0, start, method, mkt, choosing)
             # the start parameters are covered by their own grids; at a lower volatility the characteristic function decays
@@ -514,9 +514,10 @@ progress("Running the core testset")
             models = (BlackScholesProcess(0.2), MertonProcess(0.15, 0.3, -0.1, 0.2), KouProcess(0.15, 0.5, 0.4, 10.0, 15.0), VarianceGammaProcess(0.2, -0.03, 0.16), NormalInverseGaussianProcess(0.2, -0.03, 0.16), HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), ShiftedProcess(LogNormalMixture((0.2, 0.25, 0.3), (0.2, 0.3)), -0.1), LogNormalMixture((0.2, 0.3), (0.4,)))
             for model in models
                 P = default_parametrization(model)
+                # from_params reads the parameters by name (FinancialMonteCarlo 0.12), to_params gives the flat vector
                 p = FinancialMonteCarlo.get_parameters(model)
                 x = P.from_params(p)
-                @test P.to_params(x) ≈ p
+                @test P.to_params(x) ≈ FinancialMonteCarlo.parameter_vector(p)
                 for y in (x .+ 3, x .- 3, -x, zero(x))
                     @test FinancialMonteCarlo.set_parameters!(model, P.to_params(y)) isa typeof(model)
                 end
@@ -558,7 +559,7 @@ progress("Running the core testset")
             Random.seed!(0)
             model = ShiftedProcess(LogNormalMixture(ntuple(_ -> 0.2, 4), Tuple(rand(3) / 4)), -0.22)
             method = AnalyticMethod()
-            p0 = FinancialMonteCarlo.get_parameters(model)
+            p0 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
             @test length(p0) == 8
             @test FC.loss(p0, model, und, method, mkt) < 1e4
         end
@@ -573,7 +574,7 @@ progress("Running the core testset")
         @test eltype(flatview(mkt.Volatility)) == Float32
 
         model = ShiftedProcess(LogNormalMixture(ntuple(_ -> 0.2f0, 4), ntuple(_ -> 0.1f0, 3)), -0.22f0)
-        p0 = FinancialMonteCarlo.get_parameters(model)
+        p0 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
         @test eltype(p0) == Float32
         prices = smile_prices(model, und, AnalyticMethod(), p0, collect(mkt.Strikes[1]), mkt.ZeroRates[1], mkt.TimeToMaturity[1])
         @test eltype(prices) == Float32
@@ -581,7 +582,7 @@ progress("Running the core testset")
 
         nig = NormalInverseGaussianProcess(0.2f0, -0.03f0, 0.16f0)
         method = CarrMadanMethod(400.0f0, 14, 0.75f0)
-        @test FC.loss(FinancialMonteCarlo.get_parameters(nig), nig, und, method, mkt) isa Float32
+        @test FC.loss(FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(nig)), nig, und, method, mkt) isa Float32
     end
 
     @testset "AnalyticMethod on a model without closed form" begin

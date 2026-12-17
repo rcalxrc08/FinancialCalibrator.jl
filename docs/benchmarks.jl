@@ -42,7 +42,7 @@ method_name(m::CarrMadanMethod) = "CarrMadanMethod(400, 14)"
 recommended = Dict("Black–Scholes" => CosMethod(256), "Merton" => CosMethod(256), "Kou" => LewisMethod(200.0, 4001), "Variance Gamma" => LewisMethod(800.0, 16001), "NIG" => LewisMethod(400.0, 8001), "Heston" => CosMethod(512))
 setting_rows = Dict{String, Any}[]
 for (name, model) in models
-    start = FinancialMonteCarlo.get_parameters(model)
+    start = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
     optimum = calibrate(model, und, recommended[name], mkt).OptimalParam
     exact = [FinancialCalibrator.vol_errors(p, model, und, reference, mkt) for p in (start, optimum)]
     for method in settings
@@ -96,7 +96,7 @@ engine_rows = Dict{String, Any}[]
 heston = last(models[end])
 for (name, method) in engines
     cache = FinancialCalibrator.loss_cache(heston, und, method, mkt)
-    p = FinancialMonteCarlo.get_parameters(heston)
+    p = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(heston))
     t_loss = median_time(() -> FinancialCalibrator.loss(p, heston, method, mkt, cache); runs = 50)
     res = calibrate(heston, und, method, mkt)
     t = median_time(() -> calibrate(heston, und, method, mkt))

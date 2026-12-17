@@ -1,9 +1,10 @@
 """
     Parametrization(to_params = identity, from_params = identity)
 
-The variables a calibration searches over. `to_params(x)` gives the parameters of the model, in the order of
-`FinancialMonteCarlo.get_parameters`, from the variables `x`; `from_params(p)` is its inverse, which gives the starting
-point from the parameters of the model to calibrate. `Parametrization()` searches over the parameters themselves; the
+The variables a calibration searches over. `to_params(x)` gives the parameters of the model as a flat vector, in the
+order of `FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))`, from the variables `x`;
+`from_params(p)` is its inverse: it takes `p = FinancialMonteCarlo.get_parameters(model)`, a `NamedTuple` (the
+parameters by name, FinancialMonteCarlo 0.12), and gives the starting point of the search. `Parametrization()` searches over the parameters themselves (`from_params` flattens them with `parameter_vector`); the
 default of [`calibrate`](@ref) and [`calibrated_parameters`](@ref) is [`default_parametrization`](@ref) of the model.
 
 A change of variables keeps every step of the search on a valid model (a positive volatility, a correlation in
@@ -12,7 +13,7 @@ A change of variables keeps every step of the search on a valid model (a positiv
 
 ```julia
 heston_variables = Parametrization(x -> [exp(x[1]), exp(x[2]), zero(x[1]), exp(x[3]), tanh(x[4]), exp(x[5])],
-                                   p -> [log(p[1]), log(p[2]), log(p[4]), atanh(p[5]), log(p[6])])
+                                   p -> [log(p.σ), log(p.σ₀), log(p.κ), atanh(p.ρ), log(p.θ)])
 ```
 
 `to_params` must be generic in the number type of `x`: the calibration differentiates through it.
@@ -21,14 +22,15 @@ struct Parametrization{F, G}
     to_params::F
     from_params::G
 end
-Parametrization() = Parametrization(identity, identity)
+Parametrization() = Parametrization(identity, FinancialMonteCarlo.parameter_vector)
 
 @doc raw"""
     default_parametrization(model)
 
 The [`Parametrization`](@ref) a calibration of `model` uses by default: unconstrained variables, so that every point the
-optimizer tries is a valid model, constraints between the parameters included. The parameters keep the order of
-`FinancialMonteCarlo.get_parameters`:
+optimizer tries is a valid model, constraints between the parameters included. `to_params` gives the parameters in
+the order of `FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))`; `from_params` reads them
+by name:
 
 | Model | Parameters | Variables |
 |:--|:--|:--|
@@ -50,18 +52,18 @@ derivative of [`calibrated_parameters`](@ref)), so it is not calibrated. Any oth
 The starting point must satisfy the constraints strictly: a parameter on the boundary has no finite variable.
 """
 default_parametrization(::FinancialMonteCarlo.BaseProcess) = Parametrization()
-default_parametrization(::FinancialMonteCarlo.BlackScholesProcess) = Parametrization(x -> exp.(x), p -> log.(p))
-default_parametrization(::FinancialMonteCarlo.MertonProcess) = Parametrization(x -> [exp(x[1]), exp(x[2]), x[3], exp(x[4])], p -> [log(p[1]), log(p[2]), p[3], log(p[4])])
-default_parametrization(::FinancialMonteCarlo.KouProcess) = Parametrization(x -> [exp(x[1]), exp(x[2]), inv(1 + exp(-x[3])), 1 + exp(x[4]), exp(x[5])], p -> [log(p[1]), log(p[2]), log(p[3] / (1 - p[3])), log(p[4] - 1), log(p[5])])
+default_parametrization(::FinancialMonteCarlo.BlackScholesProcess) = Parametrization(x -> exp.(x), p -> [log(p.σ)])
+default_parametrization(::FinancialMonteCarlo.MertonProcess) = Parametrization(x -> [exp(x[1]), exp(x[2]), x[3], exp(x[4])], p -> [log(p.σ), log(p.λ), p.μ_jump, log(p.σ_jump)])
+default_parametrization(::FinancialMonteCarlo.KouProcess) = Parametrization(x -> [exp(x[1]), exp(x[2]), inv(1 + exp(-x[3])), 1 + exp(x[4]), exp(x[5])], p -> [log(p.σ), log(p.λ), log(p.p / (1 - p.p)), log(p.λ₊ - 1), log(p.λ₋)])
 
 # Variance Gamma and NIG: θ below the bound that σ and κ set, 1/κ - σ²/2 (VG) or (1/κ - σ²)/2 (NIG)
 vg_theta_bound(σ, κ) = inv(κ) - σ^2 / 2
 nig_theta_bound(σ, κ) = (inv(κ) - σ^2) / 2
-bounded_theta(bound) = Parametrization(x -> [exp(x[1]), bound(exp(x[1]), exp(x[3])) - exp(x[2]), exp(x[3])], p -> [log(p[1]), log(bound(p[1], p[3]) - p[2]), log(p[3])])
+bounded_theta(bound) = Parametrization(x -> [exp(x[1]), bound(exp(x[1]), exp(x[3])) - exp(x[2]), exp(x[3])], p -> [log(p.σ), log(bound(p.σ, p.κ) - p.θ), log(p.κ)])
 default_parametrization(::FinancialMonteCarlo.VarianceGammaProcess) = bounded_theta(vg_theta_bound)
 default_parametrization(::FinancialMonteCarlo.NormalInverseGaussianProcess) = bounded_theta(nig_theta_bound)
 
-default_parametrization(::FinancialMonteCarlo.HestonProcess) = Parametrization(x -> [exp(x[1]), exp(x[2]), zero(x[1]), exp(x[3]), tanh(x[4]), exp(x[5])], p -> [log(p[1]), log(p[2]), log(p[4]), atanh(p[5]), log(p[6])])
+default_parametrization(::FinancialMonteCarlo.HestonProcess) = Parametrization(x -> [exp(x[1]), exp(x[2]), zero(x[1]), exp(x[3]), tanh(x[4]), exp(x[5])], p -> [log(p.σ), log(p.σ₀), log(p.κ), atanh(p.ρ), log(p.θ)])
 
 # Mixtures: n positive volatilities, then n - 1 weights that are positive and sum to less than one (the last weight is
 # what is left), as a softmax with the remainder as one more class.
@@ -74,7 +76,7 @@ function mixture_params(x)
     return e ./ muladd.(eachindex(x) .> n, total - 1, 1)
 end
 mixture_variables(λ) = log.(λ ./ (1 - sum(λ)))
-default_parametrization(::FinancialMonteCarlo.LogNormalMixture) = Parametrization(mixture_params, p -> (n = (length(p) + 1) ÷ 2; vcat(log.(p[1:n]), mixture_variables(p[(n+1):end]))))
+default_parametrization(::FinancialMonteCarlo.LogNormalMixture) = Parametrization(mixture_params, p -> [log.(p.η)..., mixture_variables(p.λ)...])
 # A shifted model (FinancialMonteCarlo's ShiftedProcess: the parameters of the model, then α): the variables of the
 # model, then α = 1 - e^{-x}, below 1 as the model requires (A0 = (1 - α) S0 is the spot of the shifted model) and
 # unbounded below; x = 0 is no shift, and near it the map is the identity.
@@ -82,5 +84,5 @@ shift_from_variable(x) = -expm1(-x)
 shift_variable(α) = -log1p(-α)
 function default_parametrization(model::FinancialMonteCarlo.ShiftedProcess)
     inner = default_parametrization(model.model)
-    return Parametrization(x -> vcat(inner.to_params(@view(x[1:(end-1)])), shift_from_variable(x[end])), p -> vcat(inner.from_params(p[1:(end-1)]), shift_variable.(p[end:end])))
+    return Parametrization(x -> vcat(inner.to_params(@view(x[1:(end-1)])), shift_from_variable(x[end])), p -> vcat(inner.from_params(Base.structdiff(p, NamedTuple{(:α,)})), shift_variable(p.α)))
 end

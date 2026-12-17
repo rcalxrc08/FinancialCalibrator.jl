@@ -35,7 +35,7 @@ const FC = FinancialCalibrator
     args(m) = (flatview(m.Strikes)[FC.quote_range(m, idx)], mkt.ZeroRates[idx], mkt.TimeToMaturity[idx])
 
     nig = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
-    p0 = FinancialMonteCarlo.get_parameters(nig)
+    p0 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(nig))
     @testset "smile_prices / $name" for (name, method) in ("CarrMadan" => CarrMadanMethod(400.0, 14), "CarrMadanLewis" => CarrMadanLewisMethod(400.0, 14), "Lewis" => LewisMethod(100.0, 4001), "Cos" => CosMethod(1024))
         progress("smile_prices / $name")
         cpu = smile_prices(nig, und, method, p0, args(mkt)...)
@@ -50,7 +50,7 @@ const FC = FinancialCalibrator
     @testset "smile_prices / closed form" begin
         progress("smile_prices / closed form")
         slnm = ShiftedProcess(LogNormalMixture((0.2, 0.25, 0.3), (0.2, 0.3)), -0.1)
-        ps = FinancialMonteCarlo.get_parameters(slnm)
+        ps = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(slnm))
         cpu = smile_prices(slnm, und, AnalyticMethod(), ps, args(mkt)...)
         gpu = smile_prices(slnm, und, AnalyticMethod(), ps, args(gmkt)...)
         @test gpu isa CuVector
@@ -67,7 +67,7 @@ const FC = FinancialCalibrator
     @testset "Zygote gradient of the closed form on the GPU" begin
         progress("Zygote gradient of the closed form on the GPU")
         slnm = ShiftedProcess(LogNormalMixture((0.2, 0.25, 0.3), (0.2, 0.3)), -0.1)
-        ps = FinancialMonteCarlo.get_parameters(slnm)
+        ps = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(slnm))
         host = ForwardDiff.gradient(q -> FC.loss(q, slnm, und, AnalyticMethod(), mkt), ps)
         device = Zygote.gradient(q -> FC.loss(q, slnm, und, AnalyticMethod(), gmkt), ps)[1]
         @test device ≈ host rtol = 1e-8
@@ -97,7 +97,7 @@ const FC = FinancialCalibrator
     # three components (12 broadcast arguments) with the dividend curve of the DAX, and Black–Scholes.
     @testset "Mooncake gradient of the closed form on the GPU / $name" for (name, model) in ("slnm" => ShiftedProcess(LogNormalMixture((0.2, 0.25, 0.3), (0.2, 0.3)), -0.1), "bs" => BlackScholesProcess(0.2))
         progress("Mooncake gradient of the closed form on the GPU / $name")
-        ps = FinancialMonteCarlo.get_parameters(model)
+        ps = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
         host = ForwardDiff.gradient(q -> FC.loss(q, model, dax_und, AnalyticMethod(), mkt), ps)
         @test DI.gradient(q -> FC.loss(q, model, dax_und, AnalyticMethod(), gmkt), AutoMooncake(; config = nothing), ps) ≈ host rtol = 1e-10
     end
