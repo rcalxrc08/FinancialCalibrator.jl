@@ -35,7 +35,7 @@ vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = f
 - Option surfaces (#56, D-018): `MarketData` converts both ways with FinancialMonteCarlo's `EuropeanOptionSurface`
   (0.10.2): `FinancialMonteCarlo.EuropeanOptionSurface(mkt, und)` (the out of the money options of the loss),
   `ZeroRate(mkt)` (the zero rates of the maturities as one curve) and `MarketData(surface, und, zero_rate; vols | prices,
-  refDate)`. `pricer(model, und, ZeroRate(mkt), method, surface)` prices every quote as the loss does, in the order of
+  refDate | maturityDates)`. `pricer(model, und, ZeroRate(mkt), method, surface)` prices every quote as the loss does, in the order of
   `flatview(mkt.Volatility)`. The loss itself prices maturity by maturity.
 - Floating point type is generic (`Float32` works): `MarketData`, `CalibratedData` are parametric and the signatures take
   `Real` / `AbstractVector{<:Real}`. Do not reintroduce `::Float64` annotations or Float64 literals in the pricing path.

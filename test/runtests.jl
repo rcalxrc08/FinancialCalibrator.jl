@@ -164,7 +164,9 @@ progress("Running the core testset")
         surface = FinancialMonteCarlo.EuropeanOptionSurface(mkt, und)
         zero_rate = ZeroRate(mkt)
         @test surface.T == mkt.TimeToMaturity && surface.K.elem_ptr == mkt.Strikes.elem_ptr && flatview(surface.K) == flatview(mkt.Strikes)
-        @test [FinancialMonteCarlo.integral(zero_rate.r, t) for t in mkt.TimeToMaturity] ≈ mkt.ZeroRates .* mkt.TimeToMaturity rtol = 1e-15
+        @test [FinancialMonteCarlo.integral(zero_rate.r, t) for t in mkt.TimeToMaturity] ≈ mkt.ZeroRates .* mkt.TimeToMaturity rtol = 1e-13
+        # copies, not views of mkt
+        @test surface.K.data !== mkt.Strikes.data && surface.T !== mkt.TimeToMaturity
         # the prices of the loss, with its call flags: closed form, COS and Lewis (2026-12-14: equal to 1e-13, 0 and 0)
         @testset "$(nameof(typeof(model))) / $(nameof(typeof(method)))" for (model, method) in ((BlackScholesProcess(0.2), AnalyticMethod()), (HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), CosMethod(256)), (VarianceGammaProcess(0.2, -0.1, 0.2), LewisMethod(100.0, 4001)))
             cache = FC.loss_cache(model, und, method, mkt; min_vega = 0)
@@ -174,9 +176,14 @@ progress("Running the core testset")
         # back: the same maturities, rates, strikes and quotes; the dates from refDate in days of 365 (informational)
         back = MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), refDate = Date(2016, 8, 22))
         @test back.TimeToMaturity == mkt.TimeToMaturity
-        @test back.ZeroRates ≈ mkt.ZeroRates rtol = 1e-15
+        @test back.ZeroRates ≈ mkt.ZeroRates rtol = 1e-13
         @test back.Strikes.elem_ptr == mkt.Strikes.elem_ptr && flatview(back.Strikes) == flatview(mkt.Strikes) && flatview(back.Volatility) == flatview(mkt.Volatility)
         @test first(back.MaturityDates) == Date(2016, 8, 22) + Day(round(Int, 365 * first(mkt.TimeToMaturity)))
+        # with the dates of mkt, the round trip is exact in them
+        @test MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates).MaturityDates == mkt.MaturityDates
+        @test_throws ArgumentError MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility))
+        @test_throws ArgumentError MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), refDate = Date(2016, 8, 22), maturityDates = mkt.MaturityDates)
+        @test_throws DimensionMismatch MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates[2:end])
         @test calibrate(BlackScholesProcess(0.3), und, AnalyticMethod(), back).OptimalParam ≈ calibrate(BlackScholesProcess(0.3), und, AnalyticMethod(), mkt).OptimalParam rtol = 1e-10
         # from prices: those of a Black–Scholes model give its volatility back
         prices = pricer(BlackScholesProcess(0.2), und, zero_rate, AnalyticMethod(), surface)

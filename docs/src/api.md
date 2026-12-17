@@ -72,10 +72,13 @@ surface, zero_rate = FinancialMonteCarlo.EuropeanOptionSurface(mkt, und), ZeroRa
 model = HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04)
 calibrated = FinancialMonteCarlo.set_parameters!(model, calibrate(model, und, CosMethod(256), mkt).OptimalParam)
 model_prices = pricer(calibrated, und, zero_rate, CosMethod(256), surface)   # one per quote, as flatview(mkt.Volatility)
-MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), refDate = Date(2016, 8, 22))   # mkt again
+MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates)   # mkt again
 ```
 
-`MarketData(surface, und, zero_rate; prices, refDate)` takes market prices instead, and inverts them; the model
+A surface has no dates: without `maturityDates`, `refDate` rebuilds them as `refDate` plus the maturities in days of
+365 (data on another day count, as the DAX data on 30/360, then comes back with other dates). The surface copies the
+maturities and strikes of `mkt`. `MarketData(surface, und, zero_rate; prices, refDate | maturityDates)` takes market
+prices instead, and inverts them; the model
 volatilities of the quotes are in `CalibratedData.ModelVolatility`, in the layout of the surface (`NaN` at the quotes the
 loss leaves out, where a numerical method may not price an implied volatility).
 
