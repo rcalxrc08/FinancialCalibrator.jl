@@ -5,6 +5,11 @@ an agent reads first._ Updated: 2026-12-17
 
 ## Current focus
 
+0.6.0 released 2026-12-17 (PR #72, D-019): `Parametrization.from_params` takes `get_parameters(model)`, a NamedTuple
+(FinancialMonteCarlo 0.12), and the defaults read the parameters by name; `to_params` still gives the flat vector.
+Suite 619/619 with FinancialMonteCarlo 0.12.0 and FinancialFFT 0.10.9 (GPU 50 and SPX 8 included). PR #68 (option
+surfaces) merged before it.
+
 0.5.0 released 2026-12-17 (PR #70, LocalRegistry): everything below that says "unreleased" (#67, #63, #61, #59/#50,
 #58/#25/#41/#54, #53/#19, #33/#52), compat FinancialMonteCarlo 0.10.1, 0.11. Suite on a clean checkout of the release
 commit with FinancialFFT 0.10.8 and FinancialMonteCarlo 0.11.2: 593 passed (GPU 50 and SPX 8 included, MX150).
