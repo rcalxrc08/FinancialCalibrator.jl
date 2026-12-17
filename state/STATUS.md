@@ -1,14 +1,20 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-13
+an agent reads first._ Updated: 2026-12-17
 
 ## Current focus
 
-Branch `claude/elegant-planck-pfdw89` (2026-12-14, for review): #56 option 1 (D-018). `MarketData` converts both ways
+0.5.0 released 2026-12-17 (PR #70, LocalRegistry): everything below that says "unreleased" (#67, #63, #61, #59/#50,
+#58/#25/#41/#54, #53/#19, #33/#52), compat FinancialMonteCarlo 0.10.1, 0.11. Suite on a clean checkout of the release
+commit with FinancialFFT 0.10.8 and FinancialMonteCarlo 0.11.2: 593 passed (GPU 50 and SPX 8 included, MX150).
+Open since: #69 (implicit sensitivities from the polish Jacobian), #71 (Chebyshev proxies, the method in a new
+package FinancialChebyshev.jl).
+
+Branch `claude/elegant-planck-pfdw89` (2026-12-14, for review; master merged in 2026-12-17): #56 option 1 (D-018). `MarketData` converts both ways
 with FinancialMonteCarlo's `EuropeanOptionSurface`: `ZeroRate(mkt)`, `EuropeanOptionSurface(mkt, und)`,
-`MarketData(surface, und, zero_rate; vols | prices, refDate)`. The surface priced on `ZeroRate(mkt)` has the prices of
-the loss (DAX: closed form 1.4e-13, Heston/COS and VG/Lewis bit for bit). Compat FinancialMonteCarlo 0.10.2. Option 2,
+`MarketData(surface, und, zero_rate; vols | prices, refDate | maturityDates)`. The surface priced on `ZeroRate(mkt)` has the prices of
+the loss (DAX: closed form 1.4e-13, Heston/COS and VG/Lewis bit for bit). Compat FinancialMonteCarlo 0.10.2, 0.11. Option 2,
 the surface priced in one call, waits for rcalxrc08/FinancialFFT.jl#92.
 
 PR #67 (merged 2026-12-13, unreleased): #55, `CosMethod(ε)` sized once per maturity in the
