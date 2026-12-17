@@ -32,5 +32,10 @@ vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = f
   `with_mode(method, CudaMode())`; `loss` and `calibrate` apply it. A `LewisMethod(ε)` is sized once per maturity in the
   cache of the loss (the FinancialFFT extension, #47, D-011). A method already in `CudaMode` moves host strikes to the
   device itself (`FinancialMonteCarlo.to_mode` in the pricers).
+- Option surfaces (#56, D-018): `MarketData` converts both ways with FinancialMonteCarlo's `EuropeanOptionSurface`
+  (0.10.2): `FinancialMonteCarlo.EuropeanOptionSurface(mkt, und)` (the out of the money options of the loss),
+  `ZeroRate(mkt)` (the zero rates of the maturities as one curve) and `MarketData(surface, und, zero_rate; vols | prices,
+  refDate | maturityDates)`. `pricer(model, und, ZeroRate(mkt), method, surface)` prices every quote as the loss does, in the order of
+  `flatview(mkt.Volatility)`. The loss itself prices maturity by maturity.
 - Floating point type is generic (`Float32` works): `MarketData`, `CalibratedData` are parametric and the signatures take
   `Real` / `AbstractVector{<:Real}`. Do not reintroduce `::Float64` annotations or Float64 literals in the pricing path.

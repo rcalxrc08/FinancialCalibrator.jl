@@ -7,7 +7,9 @@ Files of `src/01_market_data/` (included in this order): `structs.jl` (input typ
 CBOE delayed quotes, #18), `adapter_calibration.jl` (parsing, returns
 `(underlying, mkt)`; the surface is filled in one pass over the JSON points, rates and dividends are interpolated
 linearly in the year fraction, flat outside the nodes, by `interpolate_linear`: no interpolation package, Dierckx was
-dropped; its cubic spline oscillated up to 2.5 bp between the nodes of the DAX rate curve).
+dropped; its cubic spline oscillated up to 2.5 bp between the nodes of the DAX rate curve), `option_surface.jl` (#56,
+D-018: `ZeroRate(mkt)`, `EuropeanOptionSurface(mkt, und)`, `MarketData(surface, und, zero_rate; vols | prices,
+refDate | maturityDates)`, and `out_of_the_money_calls`, the call flags of the loss).
 
 `src/01_market_data/cboe.jl`: `CboeWebInputStrategy` and `cboe_snapshot` download (`cboe_download`) `https://cdn.cboe.com/api/global/delayed_quotes/options/_SPX.json` with the
 `Downloads` stdlib (no HTTP.jl) and saves it (in `pwd()` by default: the package directory is read-only once installed) as `CboeOptions_<underlying><ddMonyyyy>.json`; `retriever(id,

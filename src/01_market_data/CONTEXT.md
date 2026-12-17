@@ -10,6 +10,7 @@ Quotes in, `(underlying, mkt::MarketData)` out.
 | `retriever_calibration.jl` | reads `data/json/`; `REF_DATE_FORMAT` and `parse_ref_date` |
 | `cboe.jl` | CBOE chains: `CboeInputStrategy`, `CboeWebInputStrategy`, `cboe_snapshot`; ACT/365 times (`CBOE_BASIS`, #28); the listed strikes of each expiry within a moneyness range (`moneyness_range`, #25) |
 | `adapter_calibration.jl` | JSON → surface (the moneyness points of each maturity, no common grid, #25), `interpolate_linear`, the `ImpliedCurve` of the dividends |
+| `option_surface.jl` | FinancialMonteCarlo's `EuropeanOptionSurface` from `MarketData` and back, `ZeroRate(mkt)`, `out_of_the_money_calls` (the call flags of the loss too; #56, D-018) |
 | `references/market_data.md` | formats, filters, parity, the sample data, the snapshots folder |
 | `references/public_api.md` | where spot and dividends live |
 
@@ -26,7 +27,8 @@ Quotes in, `(underlying, mkt::MarketData)` out.
 ## Outputs
 
 `adapter(raw, T)` returns the `Underlying` (spot, implied dividend curve: a FinancialMonteCarlo `Curve` of `SVector`s,
-isbits since FinancialMonteCarlo 0.9) and `MarketData{T}`. Checked by the core testset of `test/runtests.jl` and
+isbits since FinancialMonteCarlo 0.9) and `MarketData{T}`; `option_surface.jl` the surface of the quotes and the curve of
+the zero rates of a `MarketData`, and a `MarketData` from a FinancialMonteCarlo surface (#56). Checked by the core testset of `test/runtests.jl` and
 `test/cboe.jl`.
 
 ## Verify (Kaimon)

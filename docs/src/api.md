@@ -59,6 +59,35 @@ CboeWebInputStrategy
 cboe_snapshot
 ```
 
+### Option surfaces
+
+`MarketData` has the layout of FinancialMonteCarlo's option surfaces (a smile per maturity, the quotes flat). An
+`EuropeanOptionSurface` of FinancialMonteCarlo and a rate curve give market data, and market data give the surface of
+its quotes and the curve of its zero rates, on which any pricing method prices the quotes as the loss does (#56): with
+the calibrated model, the model prices of the quotes.
+
+```julia
+und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+surface, zero_rate = FinancialMonteCarlo.EuropeanOptionSurface(mkt, und), ZeroRate(mkt)
+model = HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04)
+calibrated = FinancialMonteCarlo.set_parameters!(model, calibrate(model, und, CosMethod(256), mkt).OptimalParam)
+model_prices = pricer(calibrated, und, zero_rate, CosMethod(256), surface)   # one per quote, as flatview(mkt.Volatility)
+MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates)   # mkt again
+```
+
+A surface has no dates: without `maturityDates`, `refDate` rebuilds them as `refDate` plus the maturities in days of
+365 (data on another day count, as the DAX data on 30/360, then comes back with other dates). The surface copies the
+maturities and strikes of `mkt`. `MarketData(surface, und, zero_rate; prices, refDate | maturityDates)` takes market
+prices instead, and inverts them; the model
+volatilities of the quotes are in `CalibratedData.ModelVolatility`, in the layout of the surface (`NaN` at the quotes the
+loss leaves out, where a numerical method may not price an implied volatility).
+
+```@docs
+MarketData(::FinancialMonteCarlo.EuropeanOptionSurface, ::FinancialMonteCarlo.AbstractUnderlying, ::FinancialMonteCarlo.ZeroRate)
+FinancialMonteCarlo.ZeroRate(::MarketData)
+FinancialMonteCarlo.EuropeanOptionSurface(::MarketData, ::FinancialMonteCarlo.AbstractUnderlying)
+```
+
 ## Pricing
 
 The closed forms come from [FinancialClosedForms.jl](https://github.com/rcalxrc08/FinancialClosedForms.jl), which

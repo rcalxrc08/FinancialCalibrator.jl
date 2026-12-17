@@ -155,6 +155,49 @@ progress("Running the core testset")
         @test moved.Volatility.elem_ptr === mkt.Volatility.elem_ptr && flatview(moved.Strikes) == flatview(mkt.Strikes)
     end
 
+    # The market data as an option surface of FinancialMonteCarlo, and back (#56, D-018): the zero rates become one curve
+    # (ZeroRate(mkt)), the quotes the out of the money options of the loss (EuropeanOptionSurface(mkt, und)), and a surface
+    # priced on them has the prices of the loss, which keeps pricing maturity by maturity.
+    @testset "Option surfaces (#56)" begin
+        progress("Option surfaces (#56)")
+        und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+        surface = FinancialMonteCarlo.EuropeanOptionSurface(mkt, und)
+        zero_rate = ZeroRate(mkt)
+        @test surface.T == mkt.TimeToMaturity && surface.K.elem_ptr == mkt.Strikes.elem_ptr && flatview(surface.K) == flatview(mkt.Strikes)
+        @test [FinancialMonteCarlo.integral(zero_rate.r, t) for t in mkt.TimeToMaturity] ≈ mkt.ZeroRates .* mkt.TimeToMaturity rtol = 1e-13
+        # copies, not views of mkt
+        @test surface.K.data !== mkt.Strikes.data && surface.T !== mkt.TimeToMaturity
+        # the prices of the loss, with its call flags: closed form, COS and Lewis (2026-12-14: equal to 1e-13, 0 and 0)
+        @testset "$(nameof(typeof(model))) / $(nameof(typeof(method)))" for (model, method) in ((BlackScholesProcess(0.2), AnalyticMethod()), (HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), CosMethod(256)), (VarianceGammaProcess(0.2, -0.1, 0.2), LewisMethod(100.0, 4001)))
+            cache = FC.loss_cache(model, und, method, mkt; min_vega = 0)
+            @test reduce(vcat, cache.is_call) == flatview(surface.isCall)
+            @test pricer(model, und, zero_rate, method, surface) ≈ FC.all_active_prices(model, cache, cache.flat.strikes) rtol = 1e-12 atol = 1e-12 * und.S0
+        end
+        # back: the same maturities, rates, strikes and quotes; the dates from refDate in days of 365 (informational)
+        back = MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), refDate = Date(2016, 8, 22))
+        @test back.TimeToMaturity == mkt.TimeToMaturity
+        @test back.ZeroRates ≈ mkt.ZeroRates rtol = 1e-13
+        @test back.Strikes.elem_ptr == mkt.Strikes.elem_ptr && flatview(back.Strikes) == flatview(mkt.Strikes) && flatview(back.Volatility) == flatview(mkt.Volatility)
+        @test first(back.MaturityDates) == Date(2016, 8, 22) + Day(round(Int, 365 * first(mkt.TimeToMaturity)))
+        # with the dates of mkt, the round trip is exact in them
+        @test MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates).MaturityDates == mkt.MaturityDates
+        @test_throws ArgumentError MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility))
+        @test_throws ArgumentError MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), refDate = Date(2016, 8, 22), maturityDates = mkt.MaturityDates)
+        @test_throws DimensionMismatch MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates[2:end])
+        @test calibrate(BlackScholesProcess(0.3), und, AnalyticMethod(), back).OptimalParam ≈ calibrate(BlackScholesProcess(0.3), und, AnalyticMethod(), mkt).OptimalParam rtol = 1e-10
+        # from prices: those of a Black–Scholes model give its volatility back
+        prices = pricer(BlackScholesProcess(0.2), und, zero_rate, AnalyticMethod(), surface)
+        @test maximum(abs.(flatview(MarketData(surface, und, zero_rate; prices = prices, refDate = Date(2016, 8, 22)).Volatility) .- 0.2)) < 1e-10
+        # a surface of FinancialMonteCarlo built directly, with a constant rate: a rate per maturity, and Float32 kept
+        direct = FinancialMonteCarlo.EuropeanOptionSurface([0.5f0, 1.0f0], [[90.0f0, 110.0f0], [80.0f0, 100.0f0, 120.0f0]], [[false, true], [false, true, true]])
+        small = MarketData(direct, FinancialMonteCarlo.Underlying(100.0f0, 0.0f0), ZeroRate(0.01f0); vols = fill(0.2f0, 5), refDate = Date(2020))
+        @test small isa MarketData{Float32} && flatview(small.Volatility) == fill(0.2f0, 5)
+        @test small.ZeroRates ≈ [0.01f0, 0.01f0]
+        @test_throws ArgumentError MarketData(direct, FinancialMonteCarlo.Underlying(100.0f0, 0.0f0), ZeroRate(0.01f0); refDate = Date(2020))
+        @test_throws ArgumentError MarketData(direct, FinancialMonteCarlo.Underlying(100.0f0, 0.0f0), ZeroRate(0.01f0); vols = fill(0.2f0, 5), prices = fill(1.0f0, 5), refDate = Date(2020))
+        @test_throws DimensionMismatch MarketData(direct, FinancialMonteCarlo.Underlying(100.0f0, 0.0f0), ZeroRate(0.01f0); vols = fill(0.2f0, 4), refDate = Date(2020))
+    end
+
     @testset "Shifted lognormal mixture pricer" begin
         progress("Shifted lognormal mixture pricer")
         S0, r, T = 100.0, 0.01, 1.0
