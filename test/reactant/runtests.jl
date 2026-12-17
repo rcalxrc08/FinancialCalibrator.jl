@@ -22,7 +22,7 @@ gradient_of(L) = q -> Enzyme.gradient(Reverse, L, q)[1]
 @testset "Reactant ($BACKEND)" begin
     @testset "$name" for (name, model) in MODELS
         cache = FC.loss_cache(model, und, AnalyticMethod(), mkt)
-        p = FinancialMonteCarlo.get_parameters(model)
+        p = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
         pr = Reactant.to_rarray(p)
         E, L = errors_of(model, cache), loss_of(model, cache)
         @test Array(@jit(E(pr))) ≈ E(p) atol = 1e-13

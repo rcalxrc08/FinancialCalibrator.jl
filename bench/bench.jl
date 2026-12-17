@@ -48,7 +48,7 @@ function build(::Type{T}, und) where {T}
     end
     # the synthetic surface, built on the host
     mkt = let c = FC.loss_cache(truth, und, method, grid), v = copy(flatview(grid.Volatility))
-        v[c.flat.positions] .= FC.vol_errors(FMC.get_parameters(truth), truth, method, grid, c; vols = zero(v))
+        v[c.flat.positions] .= FC.vol_errors(FMC.parameter_vector(FMC.get_parameters(truth)), truth, method, grid, c; vols = zero(v))
         MarketData(grid.TimeToMaturity, grid.MaturityDates, grid.ZeroRates, grid.Strikes, [v[FC.quote_range(grid, i)] for i in eachindex(grid.Volatility)])
     end
     return method, truth, model, mkt
@@ -96,7 +96,7 @@ elseif part == "B"
     opt = ARGS[6] == "NM" ? NelderMead() : LBFGS()
     res = try
         cal, t1, t = timed(() -> calibrate(model, und, method, mkt, opt; autodiff = a, polish_backend = pb); n = 3)
-        perr = norm(cal.OptimalParam - FMC.get_parameters(truth)) / norm(FMC.get_parameters(truth))
+        perr = norm(cal.OptimalParam - FMC.parameter_vector(FMC.get_parameters(truth))) / norm(FMC.parameter_vector(FMC.get_parameters(truth)))
         @sprintf("first %s | run %s | loss %.1e | param err %.0e", fmt(t1), fmt(t), cal.OptimalValue, perr)
     catch e
         failmsg(e)
@@ -104,7 +104,7 @@ elseif part == "B"
     println("RES | $tag | autodiff ", ARGS[4], " polish ", ARGS[5], " ", ARGS[6], " | ", res)
 elseif part in ("C", "J")
     v0 = copy(flatview(mkt.Volatility))
-    np = length(FMC.get_parameters(model))
+    np = length(FMC.parameter_vector(FMC.get_parameters(model)))
     w = T.(collect(1:np))
     # the reference, on the Float64 host problem: ForwardDiff through calibrated_parameters_function (default chunk), Zygote
     # outer on the big surface
