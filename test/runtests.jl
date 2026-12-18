@@ -408,7 +408,6 @@ progress("Running the core testset")
             @test FC.loss([0.2], model, und, DerivativeFails(), mkt) ≈ FC.loss([0.2], model, und, AnalyticMethod(), mkt) rtol = 1e-13
             @test_throws DomainError ForwardDiff.gradient(x -> FC.loss(x, model, und, DerivativeFails(), mkt), [0.2])
             @test ForwardDiff.gradient(x -> FC.loss(x, model, und, DerivativeFails(), mkt), [-0.2]) == [0.0]
-            @test FC.primal_value(ForwardDiff.Dual(ForwardDiff.Dual(0.2, 1.0), 1.0)) === 0.2
             # Zygote differentiates the volatility errors and the loss (its try through a rule, #40) of a closed form: the prices
             # are one allocating broadcast, not a write into an array (#39)
             slnm = ShiftedProcess(LogNormalMixture((0.1, 0.2, 0.35), (0.3, 0.4)), -0.1)

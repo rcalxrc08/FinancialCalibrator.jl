@@ -83,8 +83,9 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   from ImplicitDifferentiation#239. A numerical failure is `Inf` only where the plain values cannot be priced either
   (`priceable`, #42): a failure of the derivatives alone propagates instead of passing as a zero gradient. `loss` runs
   that check after its `try`, not in the `catch`: arguments live into the `catch` made Enzyme ask for runtime activity
-  (Heston/Cos Float32, both modes); the dual numbers lose their partials through `primal_value` (a method per dual
-  type, the ForwardDiff extension). Under Enzyme `priceable` has forward and reverse rules that call it through
+  (Heston/Cos Float32, both modes); the dual numbers lose their partials through FinancialToolbox's
+  `PrimalValues.innermost_value` (every dual type and nesting, FinancialToolbox ≥ 0.8.9; the ForwardDiff extension
+  that defined `primal_value` here is gone). Under Enzyme `priceable` has forward and reverse rules that call it through
   `Base.invokelatest` (#41 group 7, 2026-12-08): Enzyme compiles an `inactive` call, and the body of a rule, into its own
   module, where `sqrt`/`inv` of a `ComplexF32` return wrong values (EnzymeAD/Enzyme.jl#4108, values too: a probe saw
   `sqrt(0.5f0 + 0.1f0im)` as `0 + 40002im` inside an inactive call). There `priceable` said "cannot be priced" (prices

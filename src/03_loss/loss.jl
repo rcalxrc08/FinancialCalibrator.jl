@@ -232,17 +232,13 @@ end
 # a Bool, nothing to differentiate.
 function priceable(params, model, method, mktData, cache)
     try
-        quote_errors(primal_value.(params), model, method, mktData, cache, quoted_volatilities(mktData))
+        quote_errors(innermost_value.(params), model, method, mktData, cache, quoted_volatilities(mktData))
         return true
     catch e
         numerical_failure(e) || rethrow()
         return false
     end
 end
-
-# The value of a number without its derivatives (#42): a method per dual number type in the extensions (ForwardDiff); a
-# float is its own value, and so are the arguments of Enzyme and of the reverse rules, whose derivatives live apart.
-primal_value(x) = x
 
 # Zygote cannot differentiate a catch (pop_exception, #40), so its rule runs the try itself, around the forward pass of
 # the loss without it; where that throws a numerical failure the loss is Inf with a zero gradient, as ForwardDiff and
