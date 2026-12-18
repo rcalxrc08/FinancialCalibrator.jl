@@ -233,6 +233,39 @@ FinancialCalibrator.jl differentiates through the calibration itself (implicit f
 any contract priced with the calibrated model to every quote is one gradient, with ForwardDiff, Zygote, Mooncake or
 Enzyme, with the smiles priced on the CPU or on CUDA arrays.
 
+### Which of them differentiate the calibration
+
+Checked in each repository in December 2026 (FinancialCalibrator.jl#65):
+
+| Package | Differentiates the calibration? | How |
+|:--|:--|:--|
+| ORE | No | Bumps each market input and recalibrates; its AAD engine starts from the model parameters. |
+| DAL | Yes, exact fits | Implicit root linearization for square systems: curves, cross-currency, Gaussian short rate. No least-squares smile model. |
+| finmath-lib | Yes, on `main` (unreleased 7.0.0) | Exact fits with AAD; least squares from second-order forward AD of the whole objective. Used on curves and a caplet surface. |
+| QuantLibAAD | Yes, as a sample (unreleased 1.44) | `AdjointHestonModel`: user code, with the Hessian from central differences of AD gradients. |
+| stochastic-rs | No | Jacobians in the parameters for Levenberg–Marquardt only. |
+| Hedgehog.jl | No | Greeks differentiate pricing only. |
+
+### Heston on DAX against QuantLibAAD
+
+On the DAX surface of QuantLib's Heston tests (5 July 2002, 104 quotes), one thread of the same 4-vCPU cloud machine.
+QuantLibAAD ran its `AdjointHestonModel` sample; FinancialCalibrator ran `CosMethod` with Zygote:
+
+| | QuantLibAAD | `CosMethod(1024)` | `CosMethod(256)` |
+|:--|--:|--:|--:|
+| Calibration | 0.12 s | 0.17 s | 0.06 s |
+| Sensitivities through the calibration | 0.49 s | ≈ 0.05 s | ≈ 0.015 s |
+| Both | 0.61 s | 0.25 s | 0.08 s |
+| Bump and recalibrate every input | 30.6 s | 23.1 s | |
+
+This is not a like-for-like comparison:
+- QuantLib fits price errors with Levenberg–Marquardt; we fit implied volatilities with LBFGS. The optima differ.
+- QuantLibAAD also differentiates the spot and the zero rates, which costs it little in reverse mode.
+- Its COS engine uses 75 terms where we need 256. Why that is enough is FinancialCalibrator.jl#66.
+- Its implicit derivatives use a Hessian from finite differences, so they are approximate; ours are exact.
+
+The versions and the scripts to reproduce both sides are in FinancialCalibrator.jl#65.
+
 ## The ecosystem
 
 [FinancialMonteCarlo.jl](https://github.com/rcalxrc08/FinancialMonteCarlo.jl) defines the models, the payoffs and the
