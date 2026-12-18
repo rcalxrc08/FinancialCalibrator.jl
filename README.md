@@ -90,3 +90,6 @@ prices on the GPU with the market data on the host too.
 FinancialCalibrator.jl differentiates through the calibration itself (implicit function theorem): the sensitivity of
 any contract priced with the calibrated model to every quote is one gradient, with ForwardDiff, Zygote, Mooncake or
 Enzyme, with the smiles priced on the CPU or on CUDA arrays.
+Of the packages above, only QuantLibAAD differentiates a least-squares smile calibration, as a sample program. On
+Heston and DAX it takes 0.61 s for the calibration plus the sensitivities, against 0.25 s here with `CosMethod(1024)`.
+The comparison and its caveats are in the documentation (Similar packages).
