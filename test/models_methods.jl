@@ -253,6 +253,8 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
         p32 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(start32))
         loss32(x) = FC.loss(x, start32, method, mkt32, cache32)
         reference = ForwardDiff.gradient(loss32, p32)
+        # priceable is a Bool check, inactive for Enzyme (its extension): called by Enzyme while compiling, so here too
+        @test Enzyme.EnzymeRules.inactive(FC.priceable, p32, start32, method, mkt32, cache32)
         @testset "Float32, $mode" for mode in (Enzyme.Reverse, Enzyme.Forward)
             @test DI.gradient(loss32, AutoEnzyme(; mode = mode, function_annotation = Enzyme.Const), p32) ≈ reference rtol = 1e-3
         end
