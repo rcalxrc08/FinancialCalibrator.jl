@@ -228,11 +228,10 @@ a closure annotated `Const`, they make Enzyme ask for runtime activity on any un
 reaches parameters that cannot be priced, and so does Enzyme on Heston with `CosMethod` since FinancialFFT 0.6.3
 (FinancialCalibrator.jl#41, tested).
 
-**Enzyme with `Float32` Fourier pricing of Heston is not supported** until
-[EnzymeAD/Enzyme.jl#4108](https://github.com/EnzymeAD/Enzyme.jl/issues/4108) is fixed: inside the code Enzyme compiles,
-`sqrt` and `inv` of a `ComplexF32` return wrong values, the derivatives and the prices with them. The loss then
-throws the `DomainError` of the prices rather than return a wrong gradient. Use ForwardDiff, or `Float64`, there.
-Variance Gamma with Lewis and the closed forms are right in `Float32` under Enzyme.
+**Enzyme with `Float32` Fourier pricing of Heston needs Enzyme 0.13.222 or later**, the package's lower bound. Before it,
+`sqrt` and `inv` of a `ComplexF32` returned wrong values inside the code Enzyme compiles
+([EnzymeAD/Enzyme.jl#4108](https://github.com/EnzymeAD/Enzyme.jl/issues/4108)). The gradients now match ForwardDiff in
+`Float32`, in both modes.
 
 Zygote and Mooncake were slower here than they need be, for reasons of the package (FinancialCalibrator.jl#41,
 2026-12-08). Zygote differentiated the keyword call of `vol_errors`, and a keyword typed `AbstractMatrix{<:Number}`

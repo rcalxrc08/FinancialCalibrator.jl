@@ -8,8 +8,8 @@
 module FinancialCalibratorEnzymeExt
 
 using FinancialCalibrator: CalibrationSolver, calibrated_variables, implicit_calibration, priceable, resize_methods!
-using EnzymeCore: Active, Annotation, make_zero, BatchDuplicated, BatchDuplicatedNoNeed, Const, Duplicated, DuplicatedNoNeed
-using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal, needs_shadow
+using EnzymeCore: Active, Annotation, BatchDuplicated, BatchDuplicatedNoNeed, Const, Duplicated, DuplicatedNoNeed
+using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal
 
 # the variables of (y, z) and of its shadows, for each return configuration of a forward rule
 variables_return(::FwdConfig{true, true, 1}, r) = Duplicated(first(r.val), first(r.dval))
@@ -56,22 +56,10 @@ function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(calibrated_variab
     return (nothing, map(a -> a isa Active ? zero(a.val) : nothing, setup)...)
 end
 
-# The check of loss that the values of the parameters can be priced (#42): a Bool, nothing to differentiate. Not
-# `inactive`: an inactive call is compiled into Enzyme's code, and so is the body of a rule, with the values Enzyme
-# computes there; where those are wrong (EnzymeAD/Enzyme.jl#4108: sqrt and inv of a ComplexF32, the Heston exponent in
-# Float32, #41 group 7) it said "cannot be priced", and loss returned Inf with a zero gradient at a point that can be
-# priced. The rules call it through invokelatest, a dynamic call into the code Julia compiles: there it says "priceable",
-# and loss throws the DomainError of the derivatives (#42).
-plain_priceable(args) = Base.invokelatest(priceable, map(a -> a.val, args)...)::Bool
-function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(priceable)}, ::Type{<:Const}, args::Vararg{Annotation, N}) where {N}
-    p = plain_priceable(args)
-    return needs_primal(config) ? p : nothing
-end
-function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(priceable)}, ::Type{<:Const}, args::Vararg{Annotation, N}) where {N}
-    p = plain_priceable(args)
-    return AugmentedReturn(needs_primal(config) ? p : nothing, nothing, nothing)
-end
-EnzymeRules.reverse(::RevConfig, ::Const{typeof(priceable)}, ::Type{<:Const}, tape, args::Vararg{Annotation, N}) where {N} = map(a -> a isa Active ? make_zero(a.val) : nothing, args)
+# The check of loss that the values of the parameters can be priced (#42): a Bool, nothing to differentiate. Until
+# Enzyme 0.13.222 an inactive call computed sqrt and inv of a ComplexF32 wrong (EnzymeAD/Enzyme.jl#4108, the Heston
+# exponent in Float32, #41 group 7): it said "cannot be priced", and the rules here called it through invokelatest instead.
+EnzymeRules.inactive(::typeof(priceable), args...) = true
 # the widening of the grids of the cache where the objective of the optimizer is Inf (#47): run as is
 EnzymeRules.inactive(::typeof(resize_methods!), args...) = true
 
