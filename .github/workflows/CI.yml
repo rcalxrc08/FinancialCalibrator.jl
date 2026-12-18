@@ -14,9 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # '1': Enzyme >= 0.13.220 runs on Julia 1.13.4 (it aborted there before, "unsupported tag
-        # julia.gc_alloc_ptr_offsets"; the test compat asks for 0.13.220, checked with 0.13.221)
-        version: ['1']
+        # 'lts', the lowest supported version, and '1', the latest release (Enzyme >= 0.13.220 runs on Julia 1.13.4; it
+        # aborted there before, "unsupported tag julia.gc_alloc_ptr_offsets")
+        version: ['lts', '1']
         os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
