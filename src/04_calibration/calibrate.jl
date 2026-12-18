@@ -98,7 +98,7 @@ function optimal_variables_and_errors(model, pricing_method, mktData::MarketData
     # evaluated again: an Inf vertex stops Nelder–Mead at once (Heston on DAX with LewisMethod(1e-6), 7 losses)
     function loss_function(x::AbstractVector{<:Real})
         value = loss(to_params(x), model, pricing_method, mktData, cache)
-        isinf(value) && resize_methods!(cache, model, to_params(primal_value.(x))) && return loss(to_params(x), model, pricing_method, mktData, cache)
+        isinf(value) && resize_methods!(cache, model, to_params(innermost_value.(x))) && return loss(to_params(x), model, pricing_method, mktData, cache)
         return value
     end
     errors(x) = quote_errors(to_params(x), model, pricing_method, mktData, cache, flat_values(mktData.Volatility))
