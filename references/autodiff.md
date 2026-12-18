@@ -90,8 +90,9 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   `sqrt(0.5f0 + 0.1f0im)` as `0 + 40002im` inside an inactive call). There `priceable` said "cannot be priced" (prices
   `NaN`) at parameters that can be, and `loss` returned `Inf` with a zero gradient, silently (relative error 1 in the
   bench). The dynamic call runs Julia's own compiled code: `priceable` is `true`, and `loss` throws the `DomainError` of
-  the derivatives, as #42 intends, until #4108 is fixed (bench `heston host32 A EnzymeF/EnzymeR`: `FAIL DomainError`
-  instead of `err 1e+00`; test "Enzyme on Heston / Cos (#41)"). Zygote on `vol_errors` needed `analytic_prices` without `.=` into `similar`: one allocating broadcast through the
+  the derivatives, as #42 intends (bench `heston host32 A EnzymeF/EnzymeR`: `FAIL DomainError` instead of `err 1e+00`).
+  Enzyme 0.13.222 fixed #4108 (2026-12-18): `priceable` is plain `inactive` again, the compat floor is 0.13.222, and the
+  Float32 gradients match ForwardDiff within 5e-4 (reverse) and 6e-5 (forward) on DAX (test "Enzyme on Heston / Cos (#41)"). Zygote on `vol_errors` needed `analytic_prices` without `.=` into `similar`: one allocating broadcast through the
   isbits callable `PriceAs{PT}`, a closure over `PT` is not isbits and a GPU broadcast refuses it. On the device Zygote (0.7.18) differentiates the
   fields of a broadcast callable by rebuilding it with dual numbers: only fields typed by a bare, unbounded type parameter
   can hold them (`LognormalMixtureKernel` has one per field, its tuples included, and an outer constructor sets `N`), and

@@ -242,8 +242,8 @@ were set at the same time.
   did not help).
 - **Consequences:** a new function on the differentiated path takes its data positionally; a new reverse rule that
   wraps a derived Mooncake rule reuses it the same way (not reentrant while its pullback is pending, so one per pending
-  call). With Enzyme, Float32 Fourier pricing of Heston raises a `DomainError` until #4108 is fixed, instead of a zero
-  gradient. Measurements in `references/autodiff.md`.
+  call). With Enzyme, Float32 Fourier pricing of Heston raised a `DomainError` until #4108 was fixed (Enzyme 0.13.222,
+  now the compat floor; `priceable` is `inactive` again, 2026-12-18). Measurements in `references/autodiff.md`.
 - **Status:** active
 
 ## D-017 (2026-12-11, #61) The loss is the broadcast form for every method and backend; the host prices of the maturities by a loop of vcats

@@ -162,14 +162,13 @@ the pricer, not this package; nothing new opened.
 | Loss on a surface (one call for all maturities) | — | #56, FinancialMonteCarlo#83 | the conversions are on the branch above (option 1, D-018); price the surface in one call where a method specializes it (option 2, rcalxrc08/FinancialFFT.jl#92; the loss keeps a method and an underlying per maturity) |
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
 | Enzyme `parmsRemoved` | `master` | #41 group 2 | toy reproducer for Enzyme |
-| Groups 6 and 7 | `master` | #41 | 7: the package part done (D-016, `priceable` outside Enzyme's code: a `DomainError` now); the gradient waits for the first Enzyme.jl release with the #4108 fix (EnzymeAD/Enzyme.jl#4150, merged 2026-12-12; latest release 0.13.221). 6: recheck with that release, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
+| Groups 6 and 7 | `master` | #41 | 7: done (2026-12-18): Enzyme 0.13.222 fixed #4108, `priceable` is `inactive` again, Float32 Heston gradients tested in both modes, compat floor 0.13.222. 6: recheck with that release, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
 | Docs and Mooncake as inner `x` timing | `master` | #41 group 8 | Heston Enzyme `calibrate` cells measured and tested (D-016); full bench rerun done 2026-12-12 (`bench/results_2026-12-12.txt`, tables of `docs/src/backends.md` updated; the previous one 2026-12-10); ForwardDiff outside now through `calibrated_parameters_function` with the default chunk (one chunk for all the quotes: 5-11x slower with ImplicitDifferentiation 0.9.5, `references/autodiff.md`); left: Mooncake as inner `x` timing |
 
 ## Known issues
 
 | Issue | Symptom | Workaround |
 |:--|:--|:--|
-| #41 group 7 | Enzyme in Float32 on Heston/Fourier: wrong values inside Enzyme's code (EnzymeAD/Enzyme.jl#4108, fixed upstream 2026-12-12, not released yet): the loss throws a `DomainError` (before D-016: `Inf` and a silent zero gradient) | ForwardDiff, or Float64 |
 | #27 | shifted lognormal mixture on DAX converges to a degenerate corner (α ≈ −234) | — (optimum is degenerate, cond ≈ 5e9) |
 
 ## Technical debt and enhancements

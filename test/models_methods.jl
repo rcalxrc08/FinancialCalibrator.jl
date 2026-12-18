@@ -225,9 +225,8 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
     end
 
     # Enzyme on Heston with CosMethod (#41): as autodiff of calibrate since FinancialFFT 0.6.3 (group 1, the Cos nodes
-    # were a float range); in Float32 Enzyme computes sqrt and inv of a ComplexF32 wrong, values included
-    # (EnzymeAD/Enzyme.jl#4108, group 7): the gradient of the loss must then be right or throw, never a zero gradient
-    # from an Inf loss at a point that can be priced (the Enzyme rules of priceable, #42).
+    # were a float range); in Float32 too since Enzyme 0.13.222, which fixed sqrt and inv of a ComplexF32
+    # (EnzymeAD/Enzyme.jl#4108, group 7; before it the loss threw a DomainError).
     @testset "Enzyme on Heston / Cos (#41)" begin
         progress("Enzyme on Heston / Cos (#41)")
         method = CosMethod(1024)
@@ -254,13 +253,11 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
         p32 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(start32))
         loss32(x) = FC.loss(x, start32, method, mkt32, cache32)
         reference = ForwardDiff.gradient(loss32, p32)
-        gradient32 = try
-            DI.gradient(loss32, AutoEnzyme(; mode = Enzyme.Reverse, function_annotation = Enzyme.Const), p32)
-        catch e
-            e isa DomainError || rethrow()
-            nothing
+        # priceable is a Bool check, inactive for Enzyme (its extension): called by Enzyme while compiling, so here too
+        @test Enzyme.EnzymeRules.inactive(FC.priceable, p32, start32, method, mkt32, cache32)
+        @testset "Float32, $mode" for mode in (Enzyme.Reverse, Enzyme.Forward)
+            @test DI.gradient(loss32, AutoEnzyme(; mode = mode, function_annotation = Enzyme.Const), p32) ≈ reference rtol = 1e-3
         end
-        @test isnothing(gradient32) || isapprox(gradient32, reference; rtol = 1e-3)
         # the shifted mixture in Float32, Enzyme reverse without runtime activity (#41 item 9): the prices of the
         # maturities went through the closure of a comprehension, which Enzyme rejected in Float32; the closed-form loss
         # takes the same path since #61 (its scalar loop is gone)
