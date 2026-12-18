@@ -214,7 +214,9 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             progress("Reverse backends through the try of the loss / $(nameof(typeof(backend)))")
             @test DI.gradient(mixture_loss, backend, p) ≈ reference rtol = 1e-12
             @test DI.value_and_gradient(bs_loss, backend, [-0.2]) == (Inf, [0.0])
-            @test_throws MethodError DI.gradient(x -> FC.loss(x, bs, und, NoPricer(), mkt), backend, [0.2])
+            # a bug propagates, it is not an Inf loss: a MethodError, which Mooncake on Julia 1.10 (the LTS) meets while
+            # compiling its rule and wraps in a MooncakeRuleCompilationError (#78)
+            @test_throws Union{MethodError, Mooncake.MooncakeRuleCompilationError} DI.gradient(x -> FC.loss(x, bs, und, NoPricer(), mkt), backend, [0.2])
             # Mooncake keeps the rule of the loss and reuses it (#41): the same gradient again, after the failures above
             @test DI.gradient(mixture_loss, backend, p) ≈ reference rtol = 1e-12
             @test isfinite(calibrate(model, und, AnalyticMethod(), mkt, LBFGS(); autodiff = backend).OptimalValue)
