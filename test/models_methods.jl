@@ -150,14 +150,14 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             f = calibrated_parameters_function(start, und0, method, smkt)
             @test f(v0) == calibrated_parameters(start, und0, method, smkt) == f(smkt.Volatility)
             memo = f.implicit.solver.memo
-            memo[] = nothing
+            empty!(memo)
             @test ForwardDiff.jacobian(f, v0) ≈ J rtol = 1e-12
-            @test memo[][1] == v0
+            @test only(memo)[1] == v0
             # on the host the conditions are linear in the quotes (#49): the byproduct of the solver
-            z = memo[][3]
+            z = only(memo)[3]
             @test z isa FC.LinearQuotes
             # inferred for every way ImplicitDifferentiation calls them, and g₀ reused only where x is not differentiated
-            cond, xs = f.implicit.conditions, memo[][2]
+            cond, xs = f.implicit.conditions, only(memo)[2]
             @test @inferred(f.implicit.solver(v0))[2] === z
             @test norm(@inferred(cond(v0, xs, z))) < 1e-8
             Vd = ForwardDiff.Dual{typeof(ForwardDiff.Tag(sum, Float64))}.(v0, 1.0)

@@ -150,7 +150,7 @@ const FC = FinancialCalibrator
         # the conditions are linear in the quotes on the device too (#50): J₀ᵀ stays on the device, the conditions on the host
         f = calibrated_parameters_function(bs, dax_und, method, gmkt)
         f(flatview(gmkt.Volatility))
-        v0, xs, z = f.implicit.solver.memo[]
+        v0, xs, z = only(f.implicit.solver.memo)
         @test z isa FC.LinearQuotes && z.Jt isa CuMatrix{Float64}
         @test @inferred(f.implicit.conditions(v0, xs, z)) isa Vector{Float64}
         @test Array(Zygote.gradient(V -> sum(f(V)), flatview(gmkt.Volatility))[1]) ≈ Array(g) rtol = 1e-10
