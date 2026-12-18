@@ -19,8 +19,9 @@ struct CalibrationSolver{M, P, D, C, O, S, Z, A, B, G, V, X, Q}
     # at 45 quotes). The solver lives as long as the implicit function, one calibrated_parameters call; the AD back-ends
     # treat it as a constant (Enzyme: Const, Mooncake: zero derivative of implicit_calibration, Zygote: inside the
     # rrule). Typed by the quotes of mktData, the variables of the start and the byproduct, so that the solver stays type
-    # stable (Enzyme needs it).
-    memo::Base.RefValue{Union{Nothing, Tuple{V, X, Q}}}
+    # stable (Enzyme needs it). A vector of at most one entry, not a Ref of a Union with Nothing: there V, X and Q were
+    # unbound parameters of the constructor for Julia 1.10 (Aqua).
+    memo::Vector{Tuple{V, X, Q}}
 end
 
 # The byproduct of the solver (#49): the errors are σ_model(x) - vols[positions], linear in the quotes, so with J₀ the
@@ -38,15 +39,18 @@ struct LinearQuotes{V, X, M, P}
 end
 
 function (s::CalibrationSolver{M, P, D, C, O, S, Z, A, B, G, V, X, Q})(vols::AbstractVector{<:Real}) where {M, P, D, C, O, S, Z, A, B, G, V, X, Q}
-    last = s.memo[]
-    !isnothing(last) && last[1] == vols && return copy(last[2]), last[3]
+    if !isempty(s.memo)
+        last = only(s.memo)
+        last[1] == vols && return copy(last[2]), last[3]
+    end
     quotes = with_volatilities(s.mktData, vols)
     # the quotes in the loss are those of the cache, chosen on mktData: the same for the solver and the conditions.
     # The polish brings the solution to where the conditions hold.
     x = convert(X, optimal_variables(s.model, s.method, quotes, s.cache, s.opt_method, s.opt_options, s.parametrization; autodiff = s.autodiff, polish = true, polish_backend = s.polish_backend))
     v0 = convert(V, copy(vols))
     z = linear_quotes(Q, s, v0, x)
-    s.memo[] = (v0, copy(x), z)
+    empty!(s.memo)
+    push!(s.memo, (v0, copy(x), z))
     return x, z
 end
 
@@ -200,7 +204,7 @@ function implicit_calibration(model, und, pricing_method, mktData, opt_method, o
     X = typeof(parametrization.from_params(FinancialMonteCarlo.get_parameters(model)))
     # the byproduct of #49, its Jacobian an array like the quotes (#50: on the device too)
     Q = LinearQuotes{V, X, typeof(similar(flat_values(mktData.Volatility), eltype(X), 0, 0)), typeof(cache.flat.positions)}
-    memo = Ref{Union{Nothing, Tuple{V, X, Q}}}(nothing)
+    memo = Tuple{V, X, Q}[]
     solver = CalibrationSolver(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization, autodiff, polish_backend, conditions_backend, memo)
     conditions = CalibrationConditions(model, pricing_method, mktData, cache, parametrization, conditions_backend, Val(implicit_backends.y isa ADTypes.AutoForwardDiff))
     # strict (ImplicitDifferentiation's default): the cotangent of sum, a FillPattern PatternVector from PatternVectors'
