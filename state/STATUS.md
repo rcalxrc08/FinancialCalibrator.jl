@@ -1,7 +1,12 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-17
+an agent reads first._ Updated: 2026-12-19
+
+**2026-12-19:** 0.6.2 released (FinancialFFT 0.11, `innermost_value`, #80, #81); #83 (`CalibratedData` in the parameters'
+type), #84 (Mooncake's own `reduce(vcat)`) merged. Full `bench/run_all.sh` again (`bench/results_2026-12-19.txt`, 301
+cases, 15 slow ones rerun): the `backends.md` tables updated; no new failure; ForwardDiff's Heston loss gradient slower
+than on 2026-12-12 (#85, partly FinancialFFT 0.10.6).
 
 ## Current focus
 
