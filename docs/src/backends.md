@@ -401,7 +401,7 @@ the derivative in the quotes by Zygote 6 ms (2026-12-10). On 99 quotes Mooncake 
 device, `Float64`: 0.30 s against 0.36 s). So on the device, or with many quotes, pass a reverse backend for `x`.
 
 Mooncake differentiates the Fourier methods on the device too (Variance Gamma and Heston, the `loss` gradient matches
-ForwardDiff to 4e-15; the concatenation of the maturities through a rule of the extension, faster on the host than Mooncake's own of 0.5.74, chalk-lab/Mooncake.jl#1484), and the closed forms (Black–Scholes and the mixtures, 1e-14): their device broadcasts
+ForwardDiff to 4e-15; the concatenation of the maturities differentiated by Mooncake itself since 0.5.74, chalk-lab/Mooncake.jl#1484), and the closed forms (Black–Scholes and the mixtures, 1e-14): their device broadcasts
 refuse a callable with state, so a rule of the CUDA and Mooncake extension differentiates the same prices with the
 numbers of the kernel passed as broadcast arguments (#41 group 3c). The Mooncake Jacobian of `vol_errors` on the device
 works since Mooncake 0.5.74, which accepts a `CuArray` output (#41 group 3d, chalk-lab/Mooncake.jl#1485).

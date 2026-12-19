@@ -75,8 +75,8 @@ const FC = FinancialCalibrator
         @test Array(J) ≈ ForwardDiff.jacobian(q -> FC.vol_errors(q, slnm, und, AnalyticMethod(), mkt), ps) rtol = 1e-8
     end
 
-    # Mooncake on the device: the prices of the maturities are concatenated by reduce(vcat), differentiated by the
-    # extension's rule (Mooncake has its own since 0.5.74, slower on the host, chalk-lab/Mooncake.jl#1484, #41 group 3b);
+    # Mooncake on the device: the prices of the maturities are concatenated by reduce(vcat), differentiated by Mooncake
+    # itself since 0.5.74 (chalk-lab/Mooncake.jl#1484, #41 group 3b; the extension's rule was removed, as fast);
     # the maturities keep different numbers of quotes. The Jacobian of vol_errors has a CuArray output, which Mooncake
     # accepts since 0.5.74 (#1485, #41 group 3d).
     @testset "Mooncake gradient on the GPU" begin
