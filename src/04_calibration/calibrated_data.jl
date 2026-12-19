@@ -18,8 +18,3 @@ struct CalibratedData{T <: AbstractFloat, S <: VectorOfVectors{T}}
     Iterations::Int
     LossCalls::Int
 end
-function CalibratedData(OptimalParameters::AbstractVector{T}, minima::Real, ModelVolatility::VectorOfVectors, converged::Bool, iterations::Integer, loss_calls::Integer) where {T <: AbstractFloat}
-    # the volatilities in the type of the parameters, as the Matrix{T} of the surface before #25
-    S = VectorOfVectors{T}(ModelVolatility)
-    return CalibratedData{T, typeof(S)}(OptimalParameters, T(minima), S, converged, iterations, loss_calls)
-end

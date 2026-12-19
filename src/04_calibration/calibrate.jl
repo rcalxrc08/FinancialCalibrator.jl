@@ -55,20 +55,24 @@ function calibrate(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCa
     return calibrate_cached(model, pricing_method, mktData, loss_cache(model, und, pricing_method, mktData; min_vega = min_vega), opt_method, opt_options; kwargs...)
 end
 
-function calibrate_cached(model::FinancialMonteCarlo.BaseProcess, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData{T}, cache, opt_method::Optim.AbstractOptimizer, opt_options::Optim.Options; parametrization::Parametrization = default_parametrization(model), kwargs...) where {T}
+function calibrate_cached(model::FinancialMonteCarlo.BaseProcess, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache, opt_method::Optim.AbstractOptimizer, opt_options::Optim.Options; parametrization::Parametrization = default_parametrization(model), kwargs...)
     x, e, result, iterations, loss_calls = optimal_variables_and_errors(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization; kwargs...)
     warn_if_stopped_by_limit(result)
     converged = Optim.converged(result)
+    # Everything in the float type P of the parameters, which may differ from that of the quotes (a Float64 model on
+    # Float32 quotes): the value and the model volatilities are built in P, as the Matrix{P} of the surface before #25
     OptimalParameters = parametrization.to_params(x)
+    P = eltype(OptimalParameters)
+    OptimalParam = convert(Vector{P}, OptimalParameters)
     # shaped as the surface, on the host: a smile per maturity (#25), NaN at the quotes left out
-    ModelVolatility = VectorOfArrays(fill(T(NaN), length(flat_values(mktData.Volatility))), copy(mktData.Volatility.elem_ptr), copy(mktData.Volatility.kernel_size), ArraysOfArrays.no_consistency_checks)
-    e === nothing && return CalibratedData(OptimalParameters, T(Inf), ModelVolatility, converged, iterations, loss_calls)
+    ModelVolatility = VectorOfArrays(fill(P(NaN), length(flat_values(mktData.Volatility))), copy(mktData.Volatility.elem_ptr), copy(mktData.Volatility.kernel_size), ArraysOfArrays.no_consistency_checks)
+    e === nothing && return CalibratedData(OptimalParam, P(Inf), ModelVolatility, converged, iterations, loss_calls)
     # the value and the model volatilities from the errors at the optimum, which the polish has already computed: the
     # surface is not priced again (#22). The errors are maturity by maturity, in the order of the positions of the
     # cache in the flat quotes.
     positions = cache.flat.positions
     flat_values(ModelVolatility)[positions] = Array(flat_values(mktData.Volatility)[positions]) .+ Array(e)
-    return CalibratedData(OptimalParameters, T(sum(abs2, e) / 2), ModelVolatility, converged, iterations, loss_calls)
+    return CalibratedData(OptimalParam, P(sum(abs2, e) / 2), ModelVolatility, converged, iterations, loss_calls)
 end
 
 # A warning when the optimizer stopped at its iteration or time limit (#46): calibrate returned an ordinary result after
