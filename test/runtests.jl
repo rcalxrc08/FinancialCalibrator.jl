@@ -126,6 +126,12 @@ progress("Running the core testset")
         @test res.OptimalParam ≈ [0.25] rtol = 1e-8
         @test length.(res.ModelVolatility) == length.(K)
         @test flatview(res.ModelVolatility) ≈ flat rtol = 1e-8
+        # a model in Float64 on quotes in Float32: the result in the type of the parameters, the volatilities converted
+        bs32 = MarketData(Float32.(bs.TimeToMaturity), bs.MaturityDates, Float32.(bs.ZeroRates), [Float32.(k) for k in bs.Strikes], [Float32.(v) for v in bs.Volatility])
+        res64 = calibrate(model, und, AnalyticMethod(), bs32)
+        @test res64 isa CalibratedData{Float64}
+        @test res64.OptimalParam ≈ [0.25] rtol = 1e-5
+        @test eltype(flatview(res64.ModelVolatility)) == Float64
         # the smiles, with the quote of low vega left out: NaN there, the errors of the polish elsewhere
         res = calibrate(model, und, AnalyticMethod(), mkt)
         cache = FC.loss_cache(model, und, AnalyticMethod(), mkt)
