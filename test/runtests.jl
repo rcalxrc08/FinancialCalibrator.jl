@@ -490,9 +490,14 @@ progress("Running the core testset")
                 @test cache.methods isa Vector{<:CosMethod{<:FinancialFFT.CosTerms{Int, Float64}}}
                 @test vol_errors(p0, start, cos, mkt, cache) == vol_errors(p0, start, cos, mkt, merge(cache, (methods = fill(cos, length(cache.active)),)))
                 @test !FC.resize_methods!(deepcopy(cache), start, p0)
-                moved = deepcopy(cache)
-                @test FC.resize_methods!(moved, start, [0.15])
-                @test all(FC.method_covers(m, c) for (m, c) in zip(moved.methods, cache.methods))
+                # Heston at a larger volatility of the variance needs more terms at every maturity (Black–Scholes at a lower
+                # volatility no longer does, with a range per strike: FinancialFFT#155)
+                heston = HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04)
+                heston_cache = FC.loss_cache(heston, und, cos, mkt)
+                moved = deepcopy(heston_cache)
+                @test FC.resize_methods!(moved, heston, [1.0, 0.2, 0.0, 1.5, -0.6, 0.04])
+                @test all(m.grid.N > c.grid.N for (m, c) in zip(moved.methods, heston_cache.methods))
+                @test all(FC.method_covers(m, c) for (m, c) in zip(moved.methods, heston_cache.methods))
                 # the optimum of the closed form, to the tolerance of the optimizer (3e-8 here)
                 @test calibrate(start, und, cos, mkt).OptimalParam ≈ ref.OptimalParam rtol = 1e-6
                 # below the floor of the fixed form (DAX strikes up to 15000, ε = 1e-11): a smaller tail, the same prices

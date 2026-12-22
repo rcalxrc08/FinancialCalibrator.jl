@@ -1,12 +1,17 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-19
+an agent reads first._ Updated: 2026-12-22
 
 **2026-12-19:** 0.6.2 released (FinancialFFT 0.11, `innermost_value`, #80, #81); #83 (`CalibratedData` in the parameters'
 type), #84 (Mooncake's own `reduce(vcat)`) merged. Full `bench/run_all.sh` again (`bench/results_2026-12-19.txt`, 301
 cases, 15 slow ones rerun): the `backends.md` tables updated; no new failure; ForwardDiff's Heston loss gradient slower
 than on 2026-12-12 (#85, partly FinancialFFT 0.10.6).
+
+**2026-12-22:** ready for the FinancialFFT after 0.11.1 (rcalxrc08/FinancialFFT.jl#157, a COS range per strike of a smile): the
+terms of `CosMethod(ε)` no longer depend on the volatility in Black–Scholes, so the resize test of `CosMethod` moves to
+Heston. The 2002 DAX surface of #66 calibrates in half the time at `CosMethod(1e-6)`. After that release: the settings of
+`bench/` and the docs (proposal 5 of #66), and the QuantLib note of `docs/src/index.md` ("75 terms where we need 256").
 
 ## Current focus
 
