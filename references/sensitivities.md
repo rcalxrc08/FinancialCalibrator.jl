@@ -4,9 +4,9 @@ _Stage 05 reference._ (Layer 3 reference: stable facts, loaded only when a stage
 
 `src/05_sensitivities/sensitivities.jl`: `calibrated_parameters` (the solver and the conditions are structs there; `implicit_variables` is
 the call of the implicit function, a separate function for the Mooncake rule) wraps the calibration in `ImplicitDifferentiation.ImplicitFunction`:
-`CalibrationSolver` (calls `optimal_variables` on plain numbers, with the cache built on `mktData`, so the solver and the
-conditions use the same quotes) and `CalibrationConditions` (∇ₚL by `DI.gradient` with `conditions_backend`; ∇ₚL(x, v₀) - J₀ᵀ(S v - S v₀) with the byproduct `LinearQuotes` of the solver, so that the quotes enter by one matrix-vector product, D-010, #49; on the device J₀ᵀ is a device matrix and the product one reduction per variable, #50), which
-ImplicitDifferentiation differentiates with `implicit_backends` (x: the quotes, y: the parameters), `MatrixRepresentation`
+`CalibrationSolver` (the solution of the result at its own inputs; elsewhere `optimal_variables` on plain numbers, on the cache
+of the calibration at the new spot, dividends and rates, from the last solution) and `CalibrationConditions` (∇ᵧL by `DI.gradient` with `conditions_backend`; ∇ᵧL(y, x₀) + B (x - x₀) with the byproduct `LinearInputs` of the solver, so that the inputs enter by one matrix-vector product, D-010, #49, D-022; on the device B is a device matrix and the product one reduction per variable, #50), which
+ImplicitDifferentiation differentiates with `implicit_backends` (x: the market inputs, y: the parameters), `MatrixRepresentation`
 and `DirectLinearSolver`, with DifferentiationInterface's strict check of the prepared pullbacks (the default). It
 was off (`strict = Val(false)`) from 2026-11-12 to 2026-12-12: Zygote's cotangent of `sum(p)` was then a lazy vector,
 not the `Vector` the pullback was prepared with. Now it is a `Vector`, or with PatternVectors loaded (by FinancialFFT) a
@@ -20,3 +20,8 @@ and where the series converges slowly (small T/κ) its derivatives are not those
 optimizer stops at |∇L| ~ 1e-3 and the implicit derivatives are wrong. Use Lewis or Carr-Madan-Lewis there.
 On the GPU (quotes as `CuArray`) `calibrate`, the ForwardDiff derivative and the Zygote gradient (a `CuVector`, the flat quotes) of
 `calibrated_parameters` work and match the host (BS 1e-13, VG/Lewis 1e-7); timings in `docs/src/backends.md`.
+
+The market inputs beyond the quotes (#75, 2026-12-22): on DAX, Variance Gamma with `LewisMethod(200, 2001)`, the columns of
+the spot, of a dividend and of a rate against bump and recalibrate (bumps of 1e-6 to 1e-5) to 6e-8, 3e-7 and 1.3e-6
+(relative, the worst parameter), a quote to 1.2e-6. The columns of the whole market cost one second derivative of the errors in three
+directions. `test/models_methods.jl` checks every column against −H⁻¹∂ₓ∇L written without the package.

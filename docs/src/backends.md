@@ -92,15 +92,16 @@ Main.DocumentationFigures.settings_table()  # hide
 
 ### From outside
 
-[`calibrated_parameters`](@ref) is a function of the quoted volatilities that every backend can differentiate, since
-its rules come from the implicit function theorem and not from tracing the optimizer:
+[`calibrated_parameters`](@ref) is a function of the market (the quotes, the spot, the dividends, the rates) that every
+backend can differentiate, since its rules come from the implicit function theorem and not from tracing the optimizer:
 
 ```julia
 using ForwardDiff, Zygote
-f(v) = calibrated_parameters(model, und, method, mkt, v)
-v = flatview(mkt.Volatility)                             # every quote, maturity by maturity
-ForwardDiff.jacobian(f, v)                               # ∂p*/∂v, forward mode
-Zygote.gradient(v -> w' * f(v), v)                       # wᵀ ∂p*/∂v, reverse mode (ChainRules)
+res = calibrate(model, und, method, mkt)
+f(x) = calibrated_parameters(res, x)
+x₀ = market_inputs(und, mkt)                             # every quote, the spot, a dividend and a rate per maturity
+ForwardDiff.jacobian(f, x₀)                              # ∂p*/∂x, forward mode
+Zygote.gradient(x -> w' * f(x), x₀)                      # wᵀ ∂p*/∂x, reverse mode (ChainRules)
 ```
 
 Mooncake has a rule of its own, in the package extension loaded with Mooncake (ImplicitDifferentiation's ChainRules
@@ -109,7 +110,7 @@ rule needs a `RuleConfig`, which `Mooncake.@from_rrule` does not pass):
 ```julia
 using Mooncake, ADTypes
 import DifferentiationInterface as DI
-DI.gradient(v -> w' * f(v), AutoMooncake(; config = nothing), flatview(mkt.Volatility))
+DI.gradient(x -> w' * f(x), AutoMooncake(; config = nothing), x₀)
 ```
 
 ### Support
@@ -137,10 +138,13 @@ device too (below).
 
 ![Compilation and run time of the gradient per AD backend](assets/figures/bench-ad-light.svg)![Compilation and run time of the gradient per AD backend](assets/figures/bench-ad-dark.svg)
 
+These timings were taken before 0.7, when `calibrated_parameters` was a function of the quotes alone and calibrated inside:
+each includes one calibration. Since 0.7 (#75) the result of the calibration is the argument, and a derivative at its
+market runs none.
+
 ¹ With one chunk for all the 15 quotes, `ForwardDiff.gradient(f, v, ForwardDiff.GradientConfig(f, v, ForwardDiff.Chunk{length(v)}()))`.
-ForwardDiff's default chunk splits the quotes, and with `calibrated_parameters` each chunk runs the whole calibration
-again: build the function once with [`calibrated_parameters_function`](@ref), whose solver remembers its last quotes,
-so that any chunk runs one calibration (#48). Keep the default chunk (at most 12) for more than a few tens of quotes:
+Since 0.7 the result remembers its solution, whatever the chunks (before, each chunk calibrated again without
+[`calibrated_parameters_function`](@ref), #48). Keep the default chunk (at most 12) for more than a few tens of quotes:
 since ImplicitDifferentiation 0.9.5 the tangents of a chunk go through one batched pushforward, whose cost explodes past
 about 30 of them (on the DAX mixture, 99 quotes in one chunk: 88 ms against 7.5 ms with the default chunk, and minutes to
 compile; 2026-12-10).
@@ -194,7 +198,7 @@ many quotes: the reverse rule needs ``(\partial_v g)^\top w``, which forward mod
 
 ```julia
 using ADTypes, Mooncake
-calibrated_parameters(model, und, method, mkt, v; implicit_backends = (x = AutoMooncake(; config = nothing), y = AutoForwardDiff()))
+calibrated_parameters(res, x; implicit_backends = (x = AutoMooncake(; config = nothing), y = AutoForwardDiff()))
 ```
 
 The table above times these combinations. Zygote works for `x` too, since the quotes enter the conditions linearly
@@ -435,9 +439,9 @@ The small linear systems (the Levenberg–Marquardt step, the implicit function 
 ```julia
 using CUDA, Adapt
 gmkt = adapt(CuArray, mkt)                                            # strikes and volatilities on the device (flat)
-calibrate(model, und, CosMethod(1024), gmkt)
-calibrated_parameters(model, und, CosMethod(1024), gmkt)
-Zygote.gradient(v -> sum(calibrated_parameters(model, und, CosMethod(1024), gmkt, v)), flatview(gmkt.Volatility))[1]   # a CuVector
+res = calibrate(model, und, CosMethod(1024), gmkt)
+x₀ = market_inputs(und, gmkt)                                         # a CuVector, as the quotes
+Zygote.gradient(x -> sum(calibrated_parameters(res, x)), x₀)[1]       # a CuVector
 ```
 
 Measured on a laptop GPU (NVIDIA MX150) with the DAX surface of 108 quotes, once compiled:

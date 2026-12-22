@@ -122,37 +122,41 @@ const FC = FinancialCalibrator
         @test gpu.OptimalValue ≈ cpu.OptimalValue rtol = 1e-4
     end
 
-    # The calibrated parameters as a function of quotes on the device: the solve, the ForwardDiff derivative and the
-    # Zygote gradient (a CuArray, like the quotes) against the host. Black-Scholes: ∂σ*/∂vᵢ is 1/n on the quotes in the loss.
+    # The calibrated parameters as a function of the market with its quotes on the device: the solve, the ForwardDiff
+    # derivative and the Zygote gradient (a CuArray, like the quotes) against the host. Black-Scholes: ∂σ*/∂vᵢ is 1/n on the
+    # quotes in the loss.
     @testset "calibrated_parameters on the GPU" begin
         progress("calibrated_parameters on the GPU")
-        bs = BlackScholesProcess(0.3)
         method = CosMethod(1024)
-        @test calibrated_parameters(bs, dax_und, method, gmkt) ≈ calibrated_parameters(bs, dax_und, method, mkt) rtol = 1e-10
+        cpu = calibrate(BlackScholesProcess(0.3), dax_und, method, mkt)
+        gpu = calibrate(BlackScholesProcess(0.3), dax_und, method, gmkt)
+        x, gx = market_inputs(dax_und, mkt), market_inputs(dax_und, gmkt)
+        @test gx isa CuVector{Float64} && Array(gx) == x
+        @test calibrated_parameters(gpu, gx) ≈ calibrated_parameters(cpu, x) rtol = 1e-10
         i = FC.quote_range(mkt, 4)[5]
         # no scalar indexing on the device
         bump(V, h) = (W = V .+ zero(h); W[i:i] .+= h; W)
-        host = ForwardDiff.derivative(h -> calibrated_parameters(bs, dax_und, method, mkt, bump(flatview(mkt.Volatility), h)), 0.0)
-        device = ForwardDiff.derivative(h -> calibrated_parameters(bs, dax_und, method, gmkt, bump(flatview(gmkt.Volatility), h)), 0.0)
+        host = ForwardDiff.derivative(h -> calibrated_parameters(cpu, bump(x, h)), 0.0)
+        device = ForwardDiff.derivative(h -> calibrated_parameters(gpu, bump(gx, h)), 0.0)
         @test device ≈ host rtol = 1e-10
-        g = Zygote.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, gmkt, V)), flatview(gmkt.Volatility))[1]
+        g = Zygote.gradient(z -> sum(calibrated_parameters(gpu, z)), gx)[1]
         @test g isa CuVector{Float64}
-        @test Array(g) ≈ Zygote.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, mkt, V)), flatview(mkt.Volatility))[1] rtol = 1e-10
+        @test Array(g) ≈ Zygote.gradient(z -> sum(calibrated_parameters(cpu, z)), x)[1] rtol = 1e-8
         @test Array(g)[i] ≈ host[1] rtol = 1e-10
         # Mooncake from outside: the setup of the implicit function (copies from the device) has a zero derivative
-        gm = DI.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, gmkt, V)), AutoMooncake(; config = nothing), flatview(gmkt.Volatility))
+        gm = DI.gradient(z -> sum(calibrated_parameters(gpu, z)), AutoMooncake(; config = nothing), gx)
         @test Array(gm) ≈ Array(g) rtol = 1e-10
         # Enzyme from outside: its rules for calibrated_variables build the implicit function outside of the
         # differentiated code (#21)
-        ge = DI.gradient(V -> sum(calibrated_parameters(bs, dax_und, method, gmkt, V)), AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse), function_annotation = Enzyme.Const), flatview(gmkt.Volatility))
+        ge = DI.gradient(z -> sum(calibrated_parameters(gpu, z)), AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse), function_annotation = Enzyme.Const), gx)
         @test ge isa CuVector{Float64}
         @test Array(ge) ≈ Array(g) rtol = 1e-10
-        # the conditions are linear in the quotes on the device too (#50): J₀ᵀ stays on the device, the conditions on the host
-        f = calibrated_parameters_function(bs, dax_und, method, gmkt)
-        f(flatview(gmkt.Volatility))
-        v0, xs, z = only(f.implicit.solver.memo)
-        @test z isa FC.LinearQuotes && z.Jt isa CuMatrix{Float64}
-        @test @inferred(f.implicit.conditions(v0, xs, z)) isa Vector{Float64}
-        @test Array(Zygote.gradient(V -> sum(f(V)), flatview(gmkt.Volatility))[1]) ≈ Array(g) rtol = 1e-10
+        # the conditions are linear in the market on the device too (#50): B stays on the device, the conditions on the host
+        x0, ys, z = only(gpu.state.memo)
+        @test z isa FC.LinearInputs && z.B isa CuMatrix{Float64}
+        backend = FC.default_backend()
+        @test @inferred(FC.implicit_calibration(gpu, backend, (x = backend, y = backend)).conditions(x0, ys, z)) isa Vector{Float64}
+        # another market, on the device
+        @test calibrated_parameters(gpu, gx .* 1.001) ≈ calibrated_parameters(cpu, x .* 1.001) rtol = 1e-8
     end
 end

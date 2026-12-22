@@ -142,17 +142,21 @@ progress("Running the core testset")
         # the derivatives of the calibrated parameters, a column per quote: on Black–Scholes every quote in the loss weighs
         # the same, the quotes left out nothing
         n = sum(length, cache.quoted)
-        J = ForwardDiff.jacobian(v -> calibrated_parameters(model, und, AnalyticMethod(), mkt, v), flatview(mkt.Volatility))
-        @test size(J) == (1, length(flatview(mkt.Volatility)))
-        @test J[cache.flat.positions] ≈ fill(1 / n, n) rtol = 1e-8
-        @test count(iszero, J) == length(J) - n
-        @test Zygote.gradient(v -> sum(calibrated_parameters(model, und, AnalyticMethod(), mkt, v)), flatview(mkt.Volatility))[1] ≈ vec(J) rtol = 1e-10
-        # the surface itself is flattened
-        @test calibrated_parameters(model, und, AnalyticMethod(), mkt, mkt.Volatility) == calibrated_parameters(model, und, AnalyticMethod(), mkt)
+        x0 = market_inputs(und, mkt)
+        J = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), x0)
+        @test size(J) == (1, length(x0))
+        ∂σ_∂v = J[1:length(flatview(mkt.Volatility))]
+        @test ∂σ_∂v[cache.flat.positions] ≈ fill(1 / n, n) rtol = 1e-8
+        @test count(iszero, ∂σ_∂v) == length(∂σ_∂v) - n
+        # the closed form does not see the market: a volatility for a volatility, whatever the spot, the dividends and the rates
+        @test norm(J[(length(∂σ_∂v)+1):end]) < 1e-10
+        @test Zygote.gradient(x -> sum(calibrated_parameters(res, x)), x0)[1] ≈ vec(J) rtol = 1e-10
+        # the surface itself is flattened by the form of the quotes alone (deprecated)
+        @test (@test_deprecated calibrated_parameters(model, und, AnalyticMethod(), mkt, mkt.Volatility)) == res.OptimalParam
         @test_throws DimensionMismatch calibrated_parameters(model, und, AnalyticMethod(), mkt, grid.Volatility)
         # the implicit function is inferred (Enzyme's rules need it): ArraysOfArrays' flatview is a Union, the package reads
         # the storage of the quotes, which MarketData checks to hold the quotes only
-        setup = (model, und, AnalyticMethod(), mkt, FC.DEFAULT_OPTIMIZER, FC.DEFAULT_OPTIONS, default_parametrization(model), FC.default_backend(), FC.default_backend(), FC.default_backend(), (x = FC.default_backend(), y = FC.default_backend()), 1e-3)
+        setup = (res, FC.default_backend(), (x = FC.default_backend(), y = FC.default_backend()))
         @test only(Base.return_types(FC.calibrated_variables, (Vector{Float64}, typeof.(setup)...))) == Vector{Float64}
         longer = FC.VectorOfArrays(zeros(30), mkt.Volatility.elem_ptr, mkt.Volatility.kernel_size, FC.ArraysOfArrays.no_consistency_checks)
         @test_throws ArgumentError MarketData(mkt.TimeToMaturity, mkt.MaturityDates, mkt.ZeroRates, mkt.Strikes, longer)
@@ -362,9 +366,8 @@ progress("Running the core testset")
             # the solver of calibrated_parameters (Optim, then the polish): Enzyme's rules for the implicit function need it
             # inferred
             bs = BlackScholesProcess(0.2)
-            cache = FC.loss_cache(bs, und, CosMethod(256), mkt)
-            options = FC.Optim.Options(iterations = 5)
-            @test (@inferred FC.optimal_variables(bs, CosMethod(256), mkt, cache, FC.DEFAULT_OPTIMIZER, options, Parametrization())) isa Vector{Float64}
+            cache = init(CalibrationProblem(bs, und, CosMethod(256), mkt; parametrization = Parametrization()), FC.DEFAULT_OPTIMIZER, FC.Optim.Options(iterations = 5))
+            @test (@inferred FC.optimal_variables(cache, mkt, cache.loss_cache, cache.start)) isa Vector{Float64}
             # the polish (#36): the ForwardDiff chunk from the number of parameters of the model, so the prepared Jacobian,
             # and the loop computed from it, are inferred; a parametrization that changes the number of variables keeps
             # the backend as given
@@ -451,29 +454,32 @@ progress("Running the core testset")
             @test res.OptimalValue ≈ FC.loss(res.OptimalParam, model, und, method, mkt)
         end
 
-        # LewisMethod(ε) (#47): the grid of each maturity chosen once, in the cache, at the start; the loss prices with
-        # fixed grids, the values of choosing them at every pricing, and calibrate checks them again at the optimum.
+        # LewisMethod(ε) (#47): the grid of each maturity chosen once, in the plan of the cache, at the start; the loss
+        # prices with fixed grids, the values of choosing them at every pricing, and calibrate checks them again at the
+        # optimum.
         @testset "Method sizes from a tolerance" begin
             progress("Method sizes from a tolerance")
             method = LewisMethod(1e-8)
             start = BlackScholesProcess(0.3)
+            # the fixed methods of the plan, by maturity
+            sized(cache) = last.(sort(collect(cache.plan.structure.methods); by = first))
+            # the prices of the plan are those of choosing the sizes at every pricing
+            prices_agree(cache, model, method) = all(FC.model_prices(model, cache, i) == pricer(model, cache.underlyings[i], cache.zero_rates[i], method, cache.smiles[i]) for i in cache.active)
             cache = FC.loss_cache(start, und, method, mkt)
-            @test cache.methods isa Vector{<:LewisMethod{<:FinancialFFT.QuadratureGrid}}
-            @test length(cache.methods) == length(cache.active)
+            @test sized(cache) isa Vector{<:LewisMethod{<:FinancialFFT.QuadratureGrid}}
+            @test length(sized(cache)) == length(cache.active)
             # a grid per maturity: the short maturities need the wider ones
-            @test first(cache.methods).grid.A > last(cache.methods).grid.A
-            # the values of choosing the grids at every pricing
-            p0 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(start))
-            choosing = merge(cache, (methods = fill(method, length(cache.active)),))
-            @test vol_errors(p0, start, method, mkt, cache) == vol_errors(p0, start, method, mkt, choosing)
+            @test first(sized(cache)).grid.A > last(sized(cache)).grid.A
+            @test prices_agree(cache, start, method)
             # the start parameters are covered by their own grids; at a lower volatility the characteristic function decays
             # more slowly, and the grids are chosen again, wider
-            @test !FC.resize_methods!(deepcopy(cache), start, p0)
-            moved = deepcopy(cache)
-            @test FC.resize_methods!(moved, start, [0.15])
-            @test all(m.grid.A > c.grid.A for (m, c) in zip(moved.methods, cache.methods))
+            p0 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(start))
+            before = sized(cache)
+            @test !FC.widen_plan!(cache, start, p0, false) && sized(cache) == before
+            @test FC.widen_plan!(cache, start, [0.15], false)
+            @test all(m.grid.A > c.grid.A for (m, c) in zip(sized(cache), before))
             # widened: they cover the start too
-            @test all(FC.method_covers(m, c) for (m, c) in zip(moved.methods, cache.methods))
+            @test !FC.widen_plan!(cache, start, p0, false)
             # calibrate chooses them again at its optimum: the optimum of the closed form
             res = calibrate(start, und, method, mkt)
             ref = calibrate(start, und, AnalyticMethod(), mkt)
@@ -483,38 +489,38 @@ progress("Running the core testset")
             # Nelder–Mead goes on (it stopped after 7 losses at the Inf vertex)
             @test calibrate(HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), und, LewisMethod(1e-6), mkt, FC.Optim.NelderMead()).LossCalls > 100
             # CosMethod(ε) (#55): the terms and the tail of each maturity chosen once, the fixed form that prices as the
-            # tolerance does at the start (FinancialFFT.cos_fixed_method; without it, the tolerance chooses at every pricing)
-            if isdefined(FinancialFFT, :cos_fixed_method)
-                cos = CosMethod(1e-8)
-                cache = FC.loss_cache(start, und, cos, mkt)
-                @test cache.methods isa Vector{<:CosMethod{<:FinancialFFT.CosTerms{Int, Float64}}}
-                @test vol_errors(p0, start, cos, mkt, cache) == vol_errors(p0, start, cos, mkt, merge(cache, (methods = fill(cos, length(cache.active)),)))
-                @test !FC.resize_methods!(deepcopy(cache), start, p0)
-                # Heston at a larger volatility of the variance needs more terms at every maturity (Black–Scholes at a lower
-                # volatility no longer does, with a range per strike: FinancialFFT#155)
-                heston = HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04)
-                heston_cache = FC.loss_cache(heston, und, cos, mkt)
-                moved = deepcopy(heston_cache)
-                @test FC.resize_methods!(moved, heston, [1.0, 0.2, 0.0, 1.5, -0.6, 0.04])
-                @test all(m.grid.N > c.grid.N for (m, c) in zip(moved.methods, heston_cache.methods))
-                @test all(FC.method_covers(m, c) for (m, c) in zip(moved.methods, heston_cache.methods))
-                # the optimum of the closed form, to the tolerance of the optimizer (3e-8 here)
-                @test calibrate(start, und, cos, mkt).OptimalParam ≈ ref.OptimalParam rtol = 1e-6
-                # below the floor of the fixed form (DAX strikes up to 15000, ε = 1e-11): a smaller tail, the same prices
-                tiny = CosMethod(1e-11)
-                small = FC.loss_cache(start, und, tiny, mkt)
-                @test any(m.grid.tail < 1e-14 for m in small.methods)
-                @test vol_errors(p0, start, tiny, mkt, small) == vol_errors(p0, start, tiny, mkt, merge(small, (methods = fill(tiny, length(small.active)),)))
-                # the union of two tails: the smaller one, with the terms of both scaled to it
-                a, b = CosMethod(100; tail = 1e-14), CosMethod(80; tail = 1e-16)
-                u = FC.method_union(a, b)
-                @test u.grid.tail == 1e-16 && FC.method_covers(u, a) && FC.method_covers(u, b)
-                @test !FC.method_covers(a, b) && !FC.method_covers(b, a)
-                # Kou, whose range widens towards its DAX optimum (FinancialFFT#101): the terms sized at the start are too
-                # few on the way, and the first stage runs again from where it stopped once they are widened (the polish
-                # alone ended at 3.6644e-3, choosing the terms at every pricing at 3.6623e-3)
-                @test calibrate(KouProcess(0.2, 3.0, 0.5, 15.0, 10.0), und, CosMethod(1e-6), mkt).OptimalValue < 3.6625e-3
-            end
+            # tolerance does at the start
+            cos = CosMethod(1e-8)
+            cache = FC.loss_cache(start, und, cos, mkt)
+            @test sized(cache) isa Vector{<:CosMethod{<:FinancialFFT.CosTerms{Int, Float64}}}
+            @test prices_agree(cache, start, cos)
+            @test !FC.widen_plan!(cache, start, p0, false)
+            # Heston at a larger volatility of the variance needs more terms at every maturity (Black–Scholes at a lower
+            # volatility no longer does, with a range per strike: FinancialFFT#155)
+            heston = HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04)
+            cache = FC.loss_cache(heston, und, cos, mkt)
+            before = sized(cache)
+            @test FC.widen_plan!(cache, heston, [1.0, 0.2, 0.0, 1.5, -0.6, 0.04], false)
+            @test all(m.grid.N > c.grid.N for (m, c) in zip(sized(cache), before))
+            # the optimum of the closed form, to the tolerance of the optimizer (3e-8 here)
+            @test calibrate(start, und, cos, mkt).OptimalParam ≈ ref.OptimalParam rtol = 1e-6
+            # below the floor of the fixed form (DAX strikes up to 15000, ε = 1e-11): a smaller tail, the same prices
+            tiny = CosMethod(1e-11)
+            small = FC.loss_cache(start, und, tiny, mkt)
+            @test any(m.grid.tail < 1e-14 for m in sized(small))
+            @test prices_agree(small, start, tiny)
+            # Kou, whose range widens towards its DAX optimum (FinancialFFT#101): the terms sized at the start are too
+            # few on the way, and the first stage runs again from where it stopped once they are widened (the polish
+            # alone ended at 3.6644e-3, choosing the terms at every pricing at 3.6623e-3)
+            @test calibrate(KouProcess(0.2, 3.0, 0.5, 15.0, 10.0), und, CosMethod(1e-6), mkt).OptimalValue < 3.6625e-3
+            # A trial point of the line search whose size exceeds that of the method: an Inf loss, not the end of the
+            # calibration (Variance Gamma stopped with an error with CosMethod(1e-4), in 0.6 too). At the optimum
+            # the error of the method is shown.
+            vg = VarianceGammaProcess(0.2, -0.03, 0.16)
+            cache = FC.loss_cache(vg, und, CosMethod(1e-4), mkt)
+            @test !FC.widen_plan!(cache, vg, [0.0001, -1.0, 100.0], true)
+            @test_throws ArgumentError FC.widen_plan!(cache, vg, [0.0001, -1.0, 100.0], false)
+            @test calibrate(vg, und, CosMethod(1e-4), mkt).OptimalParam ≈ calibrate(vg, und, CosMethod(1e-7), mkt).OptimalParam rtol = 1e-4
         end
 
         # The default parametrizations: the inverse of each other on valid parameters, and every variable a valid model
@@ -536,21 +542,27 @@ progress("Running the core testset")
             @test default_parametrization(models[6]).to_params(zeros(5))[3] == 0
         end
 
-        # The calibrated parameters as a function of the quotes, through the implicit function theorem. On Black-Scholes
+        # The calibrated parameters as a function of the market, through the implicit function theorem. On Black-Scholes
         # every quote in the loss weighs the same: ∂σ*/∂vᵢ = 1/n.
         @testset "calibrated_parameters" begin
             progress("calibrated_parameters")
             model = BlackScholesProcess(0.3)
             method = CosMethod(1024)
             n = sum(length, FC.loss_cache(model, und, method, mkt).quoted)
-            @test calibrated_parameters(model, und, method, mkt) ≈ calibrate(model, und, method, mkt).OptimalParam
+            res = calibrate(model, und, method, mkt)
+            x0 = market_inputs(und, mkt)
+            @test calibrated_parameters(res, x0) == res.OptimalParam
             i = FC.quote_range(mkt, 4)[5]
-            bump(h) = (V = flatview(mkt.Volatility) .+ zero(h); V[i] += h; V)
-            ∂σ = ForwardDiff.derivative(h -> calibrated_parameters(model, und, method, mkt, bump(h)), 0.0)
+            bump(h) = (x = x0 .+ zero(h); x[i] += h; x)
+            ∂σ = ForwardDiff.derivative(h -> calibrated_parameters(res, bump(h)), 0.0)
             @test ∂σ ≈ [1 / n] rtol = 1e-8
             h = 1e-4
-            @test ∂σ ≈ (calibrated_parameters(model, und, method, mkt, bump(h)) - calibrated_parameters(model, und, method, mkt, bump(-h))) / 2h rtol = 1e-4
-            @test_throws DimensionMismatch calibrated_parameters(model, und, method, mkt, flatview(mkt.Volatility)[2:end])
+            @test ∂σ ≈ (calibrated_parameters(res, bump(h)) - calibrated_parameters(res, bump(-h))) / 2h rtol = 1e-4
+            @test_throws DimensionMismatch calibrated_parameters(res, x0[2:end])
+            # the dividend of DAX is a curve: its flat equivalent at every maturity
+            parts = split_market_inputs(mkt, x0)
+            @test parts.vols == mkt.Volatility && parts.spot == und.S0 && parts.rates == mkt.ZeroRates
+            @test parts.dividends == [FC.implied_dividend(und, t) for t in mkt.TimeToMaturity]
         end
 
         @testset "Numerical methods agree" begin

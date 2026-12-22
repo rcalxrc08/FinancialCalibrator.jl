@@ -6,7 +6,8 @@ _Why the package exists and how to tell whether it succeeds._ (Layer 3 reference
 ## Purpose
 
 Calibrate option pricing models (Lévy processes, Heston, shifted lognormal mixture, ...) to an implied volatility
-surface, and make the calibrated parameters a differentiable function of the quotes, so that quote-to-risk derivatives
+surface, and make the calibrated parameters a differentiable function of the market (the quotes, the spot, the dividends
+and the rates), so that market-to-risk derivatives
 come from automatic differentiation (implicit function theorem) instead of bumping and recalibrating.
 
 ## Goals
@@ -14,8 +15,9 @@ come from automatic differentiation (implicit function theorem) instead of bumpi
 - Any pricing method of FinancialMonteCarlo's `pricer(model, zero_rate, method, payoff)` interface calibrates with the
   same call: FinancialFFT's Fourier methods, FinancialMonteCarlo's Monte Carlo, VibratoMonteCarlo, the closed forms of
   `AnalyticMethod`.
-- `calibrated_parameters(model, und, method, mkt, vols)` is differentiable with respect to `vols` with ForwardDiff, Zygote,
+- `calibrated_parameters(res, x)` is differentiable with respect to the market inputs `x` with ForwardDiff, Zygote,
   Mooncake and Enzyme, on the host and on the GPU (status per combination: `docs/src/backends.md`, #41).
+- The same calibration on the next market: `solve!(with_market(cache, mkt))`, from the last solution.
 - Generic number types: Float32 works, on the host and on the device.
 - Market data from files (`data/json/`) and from the CBOE.
 
@@ -29,7 +31,7 @@ come from automatic differentiation (implicit function theorem) instead of bumpi
 ## Success criteria
 
 - `test/runtests.jl`: stationarity of `calibrate` on DAX, synthetic surfaces recovered by every model × method,
-  derivatives of `calibrated_parameters` equal to −H⁻¹∂ᵥ∇L with every backend that is marked as working.
+  derivatives of `calibrated_parameters` equal to −H⁻¹∂ₓ∇L with every backend that is marked as working.
 - `docs/src/backends.md` lists every backend combination with its timing or the issue that explains its failure.
 - The Verify tables of the stage contracts pass in a fresh Kaimon session.
 

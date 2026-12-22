@@ -85,7 +85,8 @@ using Dates
 
     # ∂p*/∂v by ForwardDiff through calibrated_parameters, nothing assembled by hand; the quoted prices move the
     # quoted volatilities by 1/vega
-    calibrated(w) = calibrated_parameters(start, und, method, mkt, w; parametrization = variables, min_vega = 0)
+    numbers = market_inputs(und, mkt)[(length(v)+1):end]   # the spot, the dividends and the rates
+    calibrated(w) = calibrated_parameters(res, [w; numbers])
     ∂p_∂v = ForwardDiff.jacobian(calibrated, v)
     @test all(iszero, ∂p_∂v[3, :])
     @test model_params(∂p_∂v) ./ transpose(vegas) ≈ ∂p_∂m rtol = 1e-6

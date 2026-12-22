@@ -36,9 +36,9 @@ const SPX_DIR = joinpath(@__DIR__, "..", "..", "data", "json", "cboe", "2026-11-
     @test norm(ForwardDiff.gradient(x -> FinancialCalibrator.loss(variables.to_params(x), start, method, mkt, cache), variables.from_params(res.OptimalParam))) < 1e-8
 
     # the sensitivity of the calibrated parameters to one quote, by the implicit function theorem, against recalibrating
-    calibrated(V) = calibrated_parameters(start, und, method, mkt, V; parametrization = variables)
+    calibrated(x) = calibrated_parameters(res, x)
     i = FinancialCalibrator.quote_range(mkt, 3)[5]
-    bump(h) = (V = flatview(mkt.Volatility) .+ zero(h); V[i] += h; V)
+    bump(h) = (x = market_inputs(und, mkt) .+ zero(h); x[i] += h; x)
     ∂p = ForwardDiff.derivative(h -> calibrated(bump(h)), 0.0)
     # 1e-4: smaller bumps are below the stopping tolerance of the recalibrations (1e-6 is off by 2%)
     h = 1e-4

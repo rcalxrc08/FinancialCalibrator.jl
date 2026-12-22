@@ -21,8 +21,129 @@ first_stage(::DefaultOptimizer, ::ADTypes.AutoFiniteDiff) = DERIVATIVE_FREE_FIRS
 # 0.9 s -> 0.6 s (#22). Without the polish the default is Optim's own (FULL_OPTIONS).
 const DEFAULT_OPTIONS = Optim.Options(g_tol = 1e-6)
 const FULL_OPTIONS = Optim.Options()
-# At most this many restarts of the optimizer from an optimum where the methods sized from a tolerance were widened.
+# At most this many restarts of the optimizer from an optimum where the sizes chosen from a tolerance were widened.
 const MAX_RESIZES = 3
+
+"""
+    CalibrationProblem(model, und, pricing_method, mktData::MarketData; parametrization = default_parametrization(model), min_vega = 1e-3)
+
+What to calibrate: the parameters of `model` on the underlying `und` to the implied volatility surface `mktData`, priced
+with `pricing_method`. [`init`](@ref) sets up a calibration of it, [`solve!`](@ref) runs it.
+
+# Arguments
+- `model`: the model, whose parameters are the start of the search.
+- `und`: the `Underlying`, spot and dividends.
+- `pricing_method`: any `FinancialMonteCarlo.AbstractMethod`, see [`calibrate`](@ref).
+- `mktData`: the quotes, a [`MarketData`](@ref).
+- `parametrization`: the variables of the search, a [`Parametrization`](@ref).
+- `min_vega`: the quotes whose Black–Scholes vega is below `min_vega * S0` are left out.
+"""
+struct CalibrationProblem{modelType <: FinancialMonteCarlo.BaseProcess, undType <: FinancialMonteCarlo.AbstractUnderlying, methodType <: FinancialMonteCarlo.AbstractMethod, marketType <: MarketData, parametrizationType <: Parametrization, vegaType <: Real}
+    model::modelType
+    underlying::undType
+    method::methodType
+    market::marketType
+    parametrization::parametrizationType
+    min_vega::vegaType
+end
+CalibrationProblem(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData; parametrization::Parametrization = default_parametrization(model), min_vega::Real = 1e-3) = CalibrationProblem(model, und, pricing_method, mktData, parametrization, min_vega)
+
+# A calibration set up by init: the problem, what the loss needs that does not depend on the parameters (loss_cache, the
+# plan of the pricing method in it), the settings of the search, and the variables the next solve! starts from.
+struct CalibrationCache{problemType <: CalibrationProblem, lossType, optimizerType <: Optim.AbstractOptimizer, optionsType <: Optim.Options, autodiffType <: ADTypes.AbstractADType, polishType <: ADTypes.AbstractADType, variablesType <: AbstractVector{<:Real}}
+    problem::problemType
+    loss_cache::lossType
+    opt_method::optimizerType
+    opt_options::optionsType
+    autodiff::autodiffType
+    polish::Bool
+    polish_backend::polishType
+    verbose::Bool
+    start::variablesType
+end
+Base.show(io::IO, cache::CalibrationCache) = print(io, "CalibrationCache(", nameof(typeof(cache.problem.model)), ", ", nameof(typeof(cache.problem.method)), ", ", sum(length, cache.loss_cache.quoted), " quotes, ", length(cache.loss_cache.active), " maturities)")
+
+"""
+    init(problem::CalibrationProblem, opt_method = LBFGS(linesearch = MoreThuente()), opt_options = Optim.Options(g_tol = 1e-6); autodiff, polish = true, polish_backend, verbose = false)
+
+Set up a calibration: the quotes that enter the loss and the plan of the pricing method. [`solve!`](@ref) runs it, and
+[`with_market`](@ref) moves it to other quotes. `init` and `solve!` are the functions of CommonSolve.jl;
+`solve(problem, ...)` is `solve!(init(problem, ...))`.
+
+# Arguments
+- `problem`: the [`CalibrationProblem`](@ref).
+- `opt_method`, `opt_options`: an Optim optimizer and its `Optim.Options`.
+- `autodiff`: the backend (ADTypes) of the gradients of `opt_method`.
+- `polish`, `polish_backend`: whether to refine the result by Levenberg–Marquardt, and the backend of its Jacobian.
+- `verbose`: print the result of the optimizer.
+
+The defaults and what each does are described in [`calibrate`](@ref), which is `solve!(init(CalibrationProblem(...), ...))`.
+
+# Examples
+```julia
+cache = init(CalibrationProblem(model, und, method, mkt), LBFGS())
+res = solve!(cache)
+res_tomorrow = solve!(with_market(cache, mkt_tomorrow))   # starts from the parameters of res
+```
+"""
+init(problem::CalibrationProblem, opt_method::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, opt_options::Optim.Options = DEFAULT_OPTIONS; kwargs...) = calibration_cache(problem, opt_method, opt_options, start_variables(problem); kwargs...)
+start_variables(problem) = problem.parametrization.from_params(FinancialMonteCarlo.get_parameters(problem.model))
+function calibration_cache(problem, opt_method, opt_options, start; autodiff::ADTypes.AbstractADType = default_backend(), polish::Bool = true, polish_backend::ADTypes.AbstractADType = default_backend(), verbose::Bool = false)
+    # what does not depend on the parameters is built once, not at every evaluation of the loss
+    cache = loss_cache(problem.model, problem.underlying, problem.method, problem.market; min_vega = problem.min_vega)
+    return CalibrationCache(problem, cache, opt_method, opt_options, autodiff, polish, polish_backend, verbose, start)
+end
+
+"""
+    with_market(cache, [und,] mktData)
+
+The calibration of `cache` (from [`init`](@ref)) on other quotes `mktData`, and on another underlying `und` if given: the same
+model, pricing method, parametrization and settings. It starts from the parameters of the last [`solve!`](@ref) of
+`cache`, near the new solution when the market has moved a little; `cache` is not changed.
+
+# Arguments
+- `cache`: the calibration to move, from `init` or `with_market`.
+- `und`: the new `Underlying`; that of `cache` by default.
+- `mktData`: the new quotes, with maturities and strikes of their own.
+"""
+with_market(cache::CalibrationCache, mktData::MarketData) = with_market(cache, cache.problem.underlying, mktData)
+function with_market(cache::CalibrationCache, und::FinancialMonteCarlo.AbstractUnderlying, mktData::MarketData)
+    (; model, method, parametrization, min_vega) = cache.problem
+    problem = CalibrationProblem(model, und, method, mktData, parametrization, min_vega)
+    return calibration_cache(problem, cache.opt_method, cache.opt_options, copy(cache.start); autodiff = cache.autodiff, polish = cache.polish, polish_backend = cache.polish_backend, verbose = cache.verbose)
+end
+
+"""
+    solve!(cache) -> CalibratedData
+
+Run the calibration set up by [`init`](@ref): the result is that of [`calibrate`](@ref). The next `solve!` of `cache`, or of
+a [`with_market`](@ref) of it, starts from the parameters found.
+
+# Arguments
+- `cache`: the calibration, from `init` or `with_market`.
+"""
+function solve!(cache::CalibrationCache)
+    (; model, market, parametrization) = cache.problem
+    x, e, result, iterations, loss_calls = optimal_variables_and_errors(cache, market, cache.loss_cache, cache.start, cache.polish)
+    warn_if_stopped_by_limit(result)
+    # Everything in the float type P of the parameters, which may differ from that of the quotes (a Float64 model on
+    # Float32 quotes): the value and the model volatilities are built in P, as the Matrix{P} of the surface before #25
+    OptimalParameters = parametrization.to_params(x)
+    P = eltype(OptimalParameters)
+    OptimalParam = convert(Vector{P}, OptimalParameters)
+    # shaped as the surface, on the host: a smile per maturity (#25), NaN at the quotes left out
+    ModelVolatility = VectorOfArrays(fill(P(NaN), length(flat_values(market.Volatility))), copy(market.Volatility.elem_ptr), copy(market.Volatility.kernel_size), ArraysOfArrays.no_consistency_checks)
+    state = CalibrationState(cache, copy(x))
+    e === nothing && return CalibratedData(OptimalParam, P(Inf), ModelVolatility, Optim.converged(result), iterations, loss_calls, state)
+    # the next solve! starts here
+    cache.start .= x
+    # the value and the model volatilities from the errors at the optimum, which the polish has already computed: the
+    # surface is not priced again (#22). The errors are maturity by maturity, in the order of the positions of the
+    # cache in the flat quotes.
+    positions = cache.loss_cache.flat.positions
+    flat_values(ModelVolatility)[positions] = Array(flat_values(market.Volatility)[positions]) .+ Array(e)
+    return CalibratedData(OptimalParam, P(sum(abs2, e) / 2), ModelVolatility, Optim.converged(result), iterations, loss_calls, state)
+end
 
 """
     calibrate(model, und, pricing_method, mktData::MarketData, opt_method = LBFGS(linesearch = MoreThuente()), opt_options = Optim.Options(g_tol = 1e-6); parametrization = default_parametrization(model), autodiff, polish = true, polish_backend, min_vega = 1e-3, verbose = false)
@@ -47,33 +168,13 @@ gradient-based optimizer gets its gradients from `autodiff` (an ADTypes backend)
 refined by Levenberg–Marquardt on the volatility errors (their Jacobian by `polish_backend`, an ADTypes backend through
 DifferentiationInterface), so that the calibration ends where
 the gradient of the loss vanishes, not where the tolerances of `opt_method` stopped it: the calibrated parameters are then
-a smooth function of the quotes, which the implicit function theorem can differentiate. Nothing is printed unless
-`verbose = true`.
-"""
-function calibrate(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, opt_method::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, opt_options::Optim.Options = DEFAULT_OPTIONS; min_vega::Real = 1e-3, kwargs...)
-    # what does not depend on the parameters is built once, not at every evaluation of the loss
-    return calibrate_cached(model, pricing_method, mktData, loss_cache(model, und, pricing_method, mktData; min_vega = min_vega), opt_method, opt_options; kwargs...)
-end
+a smooth function of the market, which [`calibrated_parameters`](@ref) differentiates from the result. Nothing is printed
+unless `verbose = true`.
 
-function calibrate_cached(model::FinancialMonteCarlo.BaseProcess, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache, opt_method::Optim.AbstractOptimizer, opt_options::Optim.Options; parametrization::Parametrization = default_parametrization(model), kwargs...)
-    x, e, result, iterations, loss_calls = optimal_variables_and_errors(model, pricing_method, mktData, cache, opt_method, opt_options, parametrization; kwargs...)
-    warn_if_stopped_by_limit(result)
-    converged = Optim.converged(result)
-    # Everything in the float type P of the parameters, which may differ from that of the quotes (a Float64 model on
-    # Float32 quotes): the value and the model volatilities are built in P, as the Matrix{P} of the surface before #25
-    OptimalParameters = parametrization.to_params(x)
-    P = eltype(OptimalParameters)
-    OptimalParam = convert(Vector{P}, OptimalParameters)
-    # shaped as the surface, on the host: a smile per maturity (#25), NaN at the quotes left out
-    ModelVolatility = VectorOfArrays(fill(P(NaN), length(flat_values(mktData.Volatility))), copy(mktData.Volatility.elem_ptr), copy(mktData.Volatility.kernel_size), ArraysOfArrays.no_consistency_checks)
-    e === nothing && return CalibratedData(OptimalParam, P(Inf), ModelVolatility, converged, iterations, loss_calls)
-    # the value and the model volatilities from the errors at the optimum, which the polish has already computed: the
-    # surface is not priced again (#22). The errors are maturity by maturity, in the order of the positions of the
-    # cache in the flat quotes.
-    positions = cache.flat.positions
-    flat_values(ModelVolatility)[positions] = Array(flat_values(mktData.Volatility)[positions]) .+ Array(e)
-    return CalibratedData(OptimalParam, P(sum(abs2, e) / 2), ModelVolatility, converged, iterations, loss_calls)
-end
+To calibrate the same model again as the market moves, set the calibration up once with [`init`](@ref) and move it with
+[`with_market`](@ref).
+"""
+calibrate(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, opt_method::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, opt_options::Optim.Options = DEFAULT_OPTIONS; parametrization::Parametrization = default_parametrization(model), min_vega::Real = 1e-3, kwargs...) = solve!(init(CalibrationProblem(model, und, pricing_method, mktData; parametrization = parametrization, min_vega = min_vega), opt_method, opt_options; kwargs...))
 
 # A warning when the optimizer stopped at its iteration or time limit (#46): calibrate returned an ordinary result after
 # LBFGS spent its 1000 iterations and 49486 losses (73 s) on Kou with CosMethod(256) on DAX, whose accuracy was lost
@@ -88,27 +189,31 @@ function warn_if_stopped_by_limit(result)
     return nothing
 end
 
-# The minimizer, in the variables of the parametrization: the optimizer, then the Levenberg–Marquardt polish.
+# The minimizer, in the variables of the parametrization: the optimizer, then the Levenberg–Marquardt polish, from
+# `start`, on the quotes of `market` with the loss cache `loss_data` (those of the calibration `cache`, or others in the same
+# layout: the solver of calibrated_parameters).
 # Inferred (the result of optimize and the polish): Enzyme's rules for the implicit function need the solver of
 # calibrated_parameters inferred, they check the type of the shadow against the type of the result.
-optimal_variables(args...; kwargs...) = first(optimal_variables_and_errors(args...; kwargs...))
+optimal_variables(cache, market, loss_data, start) = first(optimal_variables_and_errors(cache, market, loss_data, start, true))
 
-# The minimizer, the volatility errors there (`nothing` if they cannot be priced), so that calibrate needs no other
+# The minimizer, the volatility errors there (`nothing` if they cannot be priced), so that solve! needs no other
 # pricing of the surface, the result of the last run of the optimizer, and the iterations and losses of all its runs.
 # With the default options and no polish, Optim runs with its own tolerances (FULL_OPTIONS).
-function optimal_variables_and_errors(model, pricing_method, mktData::MarketData, cache, opt_method::Optim.AbstractOptimizer, opt_options::Optim.Options, parametrization::Parametrization; autodiff::ADTypes.AbstractADType = default_backend(), polish::Bool = true, polish_backend::ADTypes.AbstractADType = default_backend(), verbose::Bool = false)
-    to_params = parametrization.to_params
-    # where the methods sized so far (a grid from a tolerance, #47) cannot price x, they are widened to x and the loss is
-    # evaluated again: an Inf vertex stops Nelder–Mead at once (Heston on DAX with LewisMethod(1e-6), 7 losses)
+function optimal_variables_and_errors(cache::CalibrationCache, market::MarketData, loss_data, start, polish::Bool)
+    (; opt_method, opt_options, autodiff, polish_backend, verbose) = cache
+    (; model, method) = cache.problem
+    to_params = cache.problem.parametrization.to_params
+    # where the sizes of the plan chosen so far (a grid from a tolerance, #47) cannot price x, they are widened to x and
+    # the loss is evaluated again: an Inf vertex stops Nelder–Mead at once (Heston on DAX with LewisMethod(1e-6), 7 losses)
     function loss_function(x::AbstractVector{<:Real})
-        value = loss(to_params(x), model, pricing_method, mktData, cache)
-        isinf(value) && resize_methods!(cache, model, to_params(innermost_value.(x))) && return loss(to_params(x), model, pricing_method, mktData, cache)
+        value = loss(to_params(x), model, method, market, loss_data)
+        isinf(value) && widen_plan!(loss_data, model, to_params(innermost_value.(x)), true) && return loss(to_params(x), model, method, market, loss_data)
         return value
     end
-    errors(x) = quote_errors(to_params(x), model, pricing_method, mktData, cache, flat_values(mktData.Volatility))
+    errors(x) = quote_errors(to_params(x), model, method, market, loss_data, flat_values(market.Volatility))
     options = !polish && opt_options === DEFAULT_OPTIONS ? FULL_OPTIONS : opt_options
     # the first stage, then the polish from the errors where it stopped, or nothing if they cannot be priced there (#38):
-    # then the polish is skipped, as without it, and calibrate returns the Inf result in both cases
+    # then the polish is skipped, as without it, and solve! returns the Inf result in both cases
     # (local: the names of the enclosing function, reassigned there, would otherwise be boxed and the solver not inferred)
     function first_stage_and_polish(x_start)
         local x, e, result
@@ -118,7 +223,7 @@ function optimal_variables_and_errors(model, pricing_method, mktData::MarketData
         x, e = polish && e !== nothing ? levenberg_marquardt_and_errors(errors, x, e; backend = fixed_chunk_backend(polish_backend, model, x)) : (x, e)
         return x, e, result
     end
-    x, e, result = first_stage_and_polish(parametrization.from_params(FinancialMonteCarlo.get_parameters(model)))
+    x, e, result = first_stage_and_polish(start)
     iterations, loss_calls = Optim.iterations(result), Optim.f_calls(result)
     # A method that chose its size from a tolerance at the start (#47, #55) is checked at the optimum: where it no longer
     # meets the tolerance it is chosen there again, and the first stage and the polish run again from there. A COS method
@@ -127,7 +232,7 @@ function optimal_variables_and_errors(model, pricing_method, mktData::MarketData
     # ended with a loss 0.06% above that of choosing the terms at every pricing; with the first stage again, at it.
     # Bounded: the sizes only grow.
     for _ = 1:MAX_RESIZES
-        (e !== nothing && resize_methods!(cache, model, to_params(x))) || break
+        (e !== nothing && widen_plan!(loss_data, model, to_params(x), false)) || break
         verbose && println("method sizes chosen again at the optimum: the first stage runs again from there")
         x, e, result = first_stage_and_polish(x)
         iterations += Optim.iterations(result)
@@ -174,32 +279,25 @@ function normal_equations_or_nothing(errors::F, prep, backend, x, e) where {F}
 end
 
 # Whether a step from the residuals e to e_new is accepted, with J the Jacobian and g = Jᵀe at the current point, and
-# the gradient phase: `nothing` until a step is accepted on the gradient, then the sum of squares where the phase began
-# and the last gradient accepted (each norm of Jᵀe_new with the J of its own step).
+# the gradient phase: `nothing` until a step is accepted on the gradient, then the sum of squares where the phase began.
 # Returns (accepted, phase). Outside the phase a step is accepted if it decreases the sum of squares, computed as
 # Σ (e_new - e)(e_new + e), without the cancellation of |e_new|² - |e|²; or else, starting the phase, if it leaves the
 # sum within sqrt(eps) (relative) and halves the gradient (Jᵀe_new, with the same J). In the phase every step must halve
-# the last gradient accepted and keep the sum within sqrt(eps) of where the phase began.
+# the gradient too, and keep the sum within sqrt(eps) of where the phase began.
 # Why: near the optimum the decrease a step promises is far below the noise of the residuals. On DAX with Black-Scholes
 # and GPU quotes, -6e-18 against changes of ±1e-15 from the implied volatilities (inverted to ~1e-14): tested on the
 # values alone, the polish stopped where the noise hid the decrease, 9e-10 (relative) short of the optimum, with a
 # gradient of 2e-8, which is resolved far better (noise ~1e-13). Why the phase: a step accepted on the gradient may
 # raise the sum a little, and the next one could then be accepted on a noisy "decrease"; with a FiniteDiff Jacobian the
-# two alternated for all the iterations (a random walk, 10 times slower). In the phase the gradient only halves, so the
-# polish stops after a few steps, at the noise of the gradient; halving the last gradient accepted, not g, which comes
-# from a new Jacobian at every step (a FiniteDiff Jacobian made g jump, and the phase walked as well).
+# two alternated for all the iterations (a random walk, 10 times slower). levenberg_marquardt_and_errors ends the phase when
+# the decrease that the next step promises has not halved: a few steps, down to the noise of the gradient.
 function step_accepted(e, e_new, J, g, phase)
     S = sum(abs2, e)
-    tolerance = sqrt(eps(typeof(S)))
-    gradient = norm(transpose(J) * e_new)
-    if phase === nothing
-        change = sum((e_new .- e) .* (e_new .+ e))
-        change < 0 && return true, phase
-        change <= tolerance * S && gradient < norm(g) / 2 && return true, (S = S, gradient = gradient)
-        return false, phase
-    end
-    sum(abs2, e_new) <= (1 + tolerance) * phase.S && gradient < phase.gradient / 2 && return true, (S = phase.S, gradient = gradient)
-    return false, phase
+    change = sum((e_new .- e) .* (e_new .+ e))
+    phase === nothing && change < 0 && return true, phase
+    start = phase === nothing ? S : phase
+    accepted = S + change <= (1 + sqrt(eps(typeof(S)))) * start && norm(transpose(J) * e_new) < norm(g) / 2
+    return accepted, accepted ? start : phase
 end
 
 # Levenberg–Marquardt on the residuals `errors(x)`, from `x`: (JᵀJ + μ diag(JᵀJ)) δ = -Jᵀe, with μ divided after a step
@@ -240,12 +338,22 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
     equations === nothing && return x, e
     J, A, g = equations
     phase = nothing   # the gradient phase, see step_accepted
-    rejections = 0    # in a row
+    last_promised = T(Inf)   # in that phase
+    undamped = oftype(μ, sqrt(eps(T)))   # the damping of the steps at the rounding floor, in the type of μ (a Float64 by default, whatever T)
     for _ = 1:iterations
         # a Jacobian that is not finite (an overflow in the derivatives of the pricer) gives no direction: stop here
         all(isfinite, A) && all(isfinite, g) || break
         D = Diagonal(max.(diag(A), eps(T) * maximum(diag(A))))
         δ = -((A + μ * D) \ g)
+        # the decrease of the loss that the linear model promises
+        promised = -(dot(g, δ) + dot(δ, A * δ) / 2)
+        if phase !== nothing
+            # at the noise of the gradient. Halving at every step of the phase, it cannot walk, also with a finite difference
+            # Jacobian, whose noise jumps from step to step. The promise, not |g|: Gauss-Newton steps shrink the error in
+            # the norm of A, and |g| may rise on the way (1.5e-10 to 1.5e-9 with Variance Gamma on DAX).
+            promised < last_promised / 2 || break
+            last_promised = convert(T, promised)
+        end
         x_trial .= x .+ δ
         e_new = try
             errors(x_trial)
@@ -256,21 +364,27 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
         end
         accepted, phase = e_new === nothing || !all(isfinite, e_new) ? (false, phase) : step_accepted(e, e_new, J, g, phase)
         if accepted
-            rejections = 0
             x, x_trial, e, μ = x_trial, x, e_new, μ / 3
             norm(δ) <= xtol * (1 + norm(x)) && break
             equations = normal_equations_or_nothing(errors, prep, backend, x, e)
             equations === nothing && break
             J, A, g = equations
+            phase === nothing || (μ = min(μ, undamped))
         else
             # no step decreases the loss: the rounding floor of the volatilities. A larger μ only shortens the step, so
             # a rejected step already below the tolerance ends the polish (it took 25 more rejections to reach μ > 1e12)
             norm(δ) <= xtol * (1 + norm(x)) && break
-            # at the rounding floor the steps are still ~1e-9, far above xtol, and μ, divided by 3 at every accepted
-            # step, took ~30 rejections to pass 1e12 (#37): stop after three rejections in a row once the decrease that
-            # the linear model promises, -(gᵀδ + δᵀAδ / 2), is below the resolution sqrt(eps) of the loss
-            rejections += 1
-            rejections >= 3 && -(dot(g, δ) + dot(δ, A * δ) / 2) <= sqrt(eps(T)) * sum(abs2, e) / 2 && break
+            # at the rounding floor, where the promised decrease is below the resolution sqrt(eps) of the loss, a larger μ is no way out (~30 rejections to pass 1e12, #37). What holds the
+            # step back there is the damping itself: with the curvatures of Variance Gamma on DAX, 0.006 to 248, μ = 1e-3
+            # leaves 91% of the gradient in the flattest direction. So the next step is almost without damping, and the
+            # polish ends if that one is rejected too. A calibration that starts next to its solution (with_market,
+            # calibrated_parameters at other inputs) gets here after two steps, with μ hardly reduced: stopping there, a
+            # bump of 1e-5 of a quote moved the parameters by 20% more than their derivative.
+            if promised <= sqrt(eps(T)) * sum(abs2, e) / 2
+                μ > undamped || break
+                μ = undamped
+                continue
+            end
             μ *= 4
             μ > 1e12 && break
         end

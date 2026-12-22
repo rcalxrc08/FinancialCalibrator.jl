@@ -9,7 +9,12 @@ The public API:
 ```julia
 und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()), Float64)  # last argument: float type
 calibrate(model, und, pricing_method, mkt, opt_method = LBFGS(linesearch = MoreThuente()), opt_options = Optim.Options(g_tol = 1e-6); parametrization = Parametrization(), autodiff = AutoForwardDiff(), polish = true, polish_backend = AutoForwardDiff(), min_vega = 1e-3, verbose = false)  # NelderMead() by default if autodiff is AutoFiniteDiff()
-calibrated_parameters(model, und, pricing_method, mkt, vols = flatview(mkt.Volatility), opt_method, opt_options; parametrization, autodiff, polish_backend, conditions_backend, implicit_backends = (x = ..., y = ...), min_vega)  # differentiable in vols, the flat quotes
+cache = init(CalibrationProblem(model, und, pricing_method, mkt; parametrization, min_vega), opt_method, opt_options; autodiff, polish, polish_backend, verbose)   # calibrate in two steps:
+res = solve!(cache)                                                                                                    # calibrate(...) is solve!(init(...))
+solve!(with_market(cache, [und2,] mkt2))                                                                               # the next market, from the last solution
+x = market_inputs(und, mkt)                                                                                            # [flat quotes; spot; dividend and zero rate of each maturity]
+calibrated_parameters(res, x; conditions_backend, implicit_backends = (x = ..., y = ...))                              # differentiable in x
+split_market_inputs(mkt, x)                                                                                            # the blocks of x, or of the columns of a Jacobian, by name
 Parametrization(to_params, from_params)   # the variables of the search: x -> model parameters, and its inverse
 vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = flatview(mkt.Volatility))             # residuals of the loss
 ```
@@ -23,14 +28,15 @@ vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = f
 - `MarketData{T}` holds maturities, zero rates, strikes and volatilities only, a smile per maturity with its own strikes
   (#25, D-015): `Strikes` and `Volatility` are ArraysOfArrays `VectorOfVectors`, the layout of FinancialMonteCarlo's
   `OptionSurface` (`mkt.Strikes[i]` the view of maturity `i`, `flatview` every quote, maturity by maturity). The
-  quotes are differentiated flat: `vols` of `vol_errors`, `calibrated_parameters` and its function is
-  `flatview(mkt.Volatility)` (a surface is flattened), a Jacobian has a column per quote, and
+  quotes are differentiated flat: `vols` of `vol_errors` is
+  `flatview(mkt.Volatility)` (a surface is flattened), the first entries of `market_inputs`, a Jacobian has a column per
+  quote, and
   `CalibratedData.ModelVolatility` has the layout of `mkt.Volatility`. `MarketData(T, dates, rates, strikes::Vector,
   vols::Matrix)` builds a grid (the same strikes for every maturity). `flatview` is re-exported. The flat vectors can be GPU
   arrays (`Adapt.adapt(CuArray, mkt)`, the offsets stay on the host); `src/02_pricing/pricer.jl` has the `calibration_method(method, strikes)` hook (the method as
   given), which the CUDA extension (`ext/FinancialCalibratorCUDAExt.jl`) overrides for a `CuArray` with
   `with_mode(method, CudaMode())`; `loss` and `calibrate` apply it. A `LewisMethod(ε)` is sized once per maturity in the
-  cache of the loss (the FinancialFFT extension, #47, D-011). A method already in `CudaMode` moves host strikes to the
+  plan of the loss (#47, D-011, D-020). A method already in `CudaMode` moves host strikes to the
   device itself (`FinancialMonteCarlo.to_mode` in the pricers).
 - Option surfaces (#56, D-018): `MarketData` converts both ways with FinancialMonteCarlo's `EuropeanOptionSurface`
   (0.10.2): `FinancialMonteCarlo.EuropeanOptionSurface(mkt, und)` (the out of the money options of the loss),
@@ -39,3 +45,5 @@ vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = f
   `flatview(mkt.Volatility)`. The loss itself prices maturity by maturity.
 - Floating point type is generic (`Float32` works): `MarketData`, `CalibratedData` are parametric and the signatures take
   `Real` / `AbstractVector{<:Real}`. Do not reintroduce `::Float64` annotations or Float64 literals in the pricing path.
+- `calibrated_parameters(model, und, method, mkt, vols, ...)` and `calibrated_parameters_function(...)`, functions of the
+  quotes alone, are deprecated in 0.7.0 and warn: `src/05_sensitivities/deprecated.jl` (D-022).

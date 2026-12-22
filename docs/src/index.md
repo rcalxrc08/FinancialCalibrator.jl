@@ -14,8 +14,8 @@ automatic differentiation in Julia.</p>
 <a class="fc-btn" href="https://github.com/rcalxrc08/FinancialCalibrator.jl"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> View on GitHub</a>
 </nav>
 <pre class="fc-hero-code"><code><span class="k">res</span>   = calibrate(model, und, method, mkt)            <span class="c"># p*</span>
-<span class="k">p(v)</span>  = calibrated_parameters(model, und, method, mkt, v)
-<span class="k">∂p_∂v</span> = ForwardDiff.jacobian(p, flatview(mkt.Volatility)) <span class="c"># ∂p*/∂v</span></code></pre>
+<span class="k">p(x)</span>  = calibrated_parameters(res, x)
+<span class="k">∂p_∂x</span> = ForwardDiff.jacobian(p, market_inputs(und, mkt)) <span class="c"># ∂p*/∂(market)</span></code></pre>
 </div>
 <figure class="fc-hero-figure">
 <img src="assets/figures/hero-surface-dark.svg" alt="Implied volatility surface of a Heston model calibrated to the DAX, with the market quotes as dots">
@@ -39,7 +39,7 @@ at the optimum, never from unrolling the optimizer, so every risk number downstr
 gradient away.</p>
 <div class="fc-grid fc-features">
 <article class="fc-card"><div class="fc-icon"><svg viewBox="0 0 32 32"><path d="M3 24 C9 24 10 8 16 8 S23 20 29 12"/><circle cx="16" cy="8" r="2.4"/></svg></div>
-<h3>Differentiable calibration</h3><p><code>calibrated_parameters</code> is the calibration as a function of the quoted volatilities, with its own derivative rules.</p><p class="fc-why">Sensitivities without bump-and-recalibrate: one call instead of two calibrations per quote.</p></article>
+<h3>Differentiable calibration</h3><p><code>calibrated_parameters</code> is the calibration as a function of the market (quotes, spot, dividends, rates), with its own derivative rules.</p><p class="fc-why">Sensitivities without bump-and-recalibrate: one call instead of two calibrations per quote.</p></article>
 <article class="fc-card"><div class="fc-icon"><svg viewBox="0 0 32 32"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="12.5" y="4" width="7" height="7" rx="1.5"/><rect x="21" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="12.5" width="7" height="7" rx="1.5"/><rect x="12.5" y="12.5" width="7" height="7" rx="1.5" class="hl"/><rect x="21" y="12.5" width="7" height="7" rx="1.5"/><path d="M16 21v7"/></svg></div>
 <h3>Quote-to-risk sensitivities</h3><p>The derivative of any contract priced with the calibrated model, an exotic or a whole position, with respect to every quote of the surface.</p><p class="fc-why">Bucketed vega that is consistent with the model you price with, from a single gradient.</p></article>
 <article class="fc-card"><div class="fc-icon"><svg viewBox="0 0 32 32"><path d="M4 9h24M4 16h24M4 23h24"/><circle cx="10" cy="9" r="2.4"/><circle cx="20" cy="16" r="2.4"/><circle cx="14" cy="23" r="2.4"/></svg></div>
@@ -179,13 +179,15 @@ res.OptimalParam
 ```
 
 ```@raw html
-<div class="fc-step"><span class="fc-step-n">5</span><div><h3>Compute sensitivities</h3><p>∂p*/∂v for all 108
-quotes, by the implicit function theorem.</p></div></div>
+<div class="fc-step"><span class="fc-step-n">5</span><div><h3>Compute sensitivities</h3><p>∂p*/∂x for all 108
+quotes, the spot, the dividends and the rates, by the implicit function theorem.</p></div></div>
 ```
 
 ```@example quickstart
-∂p_∂v = ForwardDiff.jacobian(v -> calibrated_parameters(model, und, method, mkt, v), flatview(mkt.Volatility))
-size(∂p_∂v)   # parameters × quotes, maturity by maturity
+J = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), market_inputs(und, mkt))
+∂p = split_market_inputs(mkt, J)   # the columns by name: vols (a block per maturity), spot, dividends, rates
+∂p_∂v = reduce(hcat, ∂p.vols)      # parameters × quotes, maturity by maturity
+size(∂p_∂v)
 ```
 
 ```@raw html

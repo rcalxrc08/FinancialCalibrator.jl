@@ -14,11 +14,11 @@ squares rejected, `step_accepted`: a step is taken if it lowers the sum of squar
 cancellation) or, within sqrt(eps) of it, halves the gradient Jᵀe; near the optimum the noise of the implied vols
 (~1e-14, ±1e-15 on the sum) hides the decrease a step promises (6e-18 on DAX/BS), and the GPU polish stopped 9e-10
 short of σ* = mean of the quotes; a step accepted on the gradient starts a phase in which every step must halve the
-last gradient and stay within sqrt(eps) of the sum where it began (with a FiniteDiff Jacobian the two criteria
-alternated for all 100 iterations); a rejected step below `xtol`, a non-finite Jacobian (Kou on DAX), or (#37) three rejections in a row once the
-decrease the linear model promises, `-(gᵀδ + δᵀAδ/2)`, is below `sqrt(eps)` times the loss, ends the polish (at the floor
-the steps are ~1e-9, above `xtol`, and μ needed ~30 rejections to pass 1e12; measured 2026-11-26 on DAX: Heston
-`LewisMethod(100, 4001)` 37 -> 23 calls of the errors, 0.43 -> 0.27 s, NIG 33 -> 27, BS 9 -> 9, end points bit-identical);
+gradient and stay within sqrt(eps) of the sum where it began, and which ends when the decrease the next step promises,
+`-(gᵀδ + δᵀAδ/2)`, has not halved (with a FiniteDiff Jacobian the two criteria alternated for all 100 iterations). At the
+rounding floor, a promise below `sqrt(eps)` times the loss, a rejected step is followed by one almost without damping
+(`μ = sqrt(eps)`) and the polish ends if that one is rejected too (D-023; three rejections in a row before, #37);
+a rejected step below `xtol` or a non-finite Jacobian (Kou on DAX) ends it as well;
 the Jacobian is recomputed only after an accepted step; with J on the GPU, JᵀJ and Jᵀe are formed there and the p × p solve is on the host, timings in the
 comment above the function). The polish is what makes the
 end point stationary (|∇L| ~ 1e-8 on DAX instead of NelderMead's ~1e-3).
@@ -111,9 +111,9 @@ Same end point and loss. The 40 reports left are in Base (`show` and string hand
 
 ## Methods sized from a tolerance (#47, D-011)
 
-`LewisMethod(ε)` and `CosMethod(ε)` (#55) are sized once per maturity in the cache, at the start. Where the optimizer reaches parameters that those
+`LewisMethod(ε)` and `CosMethod(ε)` (#55) are sized once per maturity in the plan of the cache, at the start. Where the optimizer reaches parameters that those
 grids cannot price (a negative price, `Inf` loss), the objective widens them to cover those parameters too
-(`resize_methods!`, `method_union`: the wider range at the finer spacing, so the grids only grow) and evaluates the
+(`widen_plan!`, FinancialMonteCarlo's `widen!`: the wider range at the finer spacing, so the grids only grow) and evaluates the
 loss again: without it an `Inf` vertex of the first simplex stopped Nelder–Mead after 7 losses (Heston on DAX,
 `LewisMethod(1e-6)`). After the polish the grids are checked at the optimum; where they were widened, the first stage and
 the polish run again from there (#55, at most `MAX_RESIZES = 3` times; `CalibratedData` counts the iterations and losses

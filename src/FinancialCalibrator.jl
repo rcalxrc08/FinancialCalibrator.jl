@@ -11,6 +11,10 @@ using FinancialToolbox.PrimalValues: innermost_value
 import DifferentiationInterface as DI
 using ImplicitDifferentiation: ImplicitFunction, MatrixRepresentation, DirectLinearSolver
 import FinancialMonteCarlo: pricer
+# the verbs of the pricing plans and of a calibration (FinancialMonteCarlo.jl#94): init, solve and solve! are CommonSolve's, the
+# functions of the SciML packages; solve(problem, ...) is CommonSolve's solve!(init(problem, ...))
+import CommonSolve: init, solve, solve!
+import FinancialMonteCarlo: with_model, with_market
 using FinancialMonteCarlo: BlackScholesProcess, LogNormalMixture, ShiftedProcess
 # a smile per maturity in one flat vector, the layout of FinancialMonteCarlo's OptionSurface (#25); flatview re-exported
 using ArraysOfArrays: ArraysOfArrays, VectorOfVectors, VectorOfArrays, flatview
@@ -37,10 +41,12 @@ include("03_loss/backends.jl")
 # 04: the optimizer and the Levenberg-Marquardt polish
 include("04_calibration/calibrated_data.jl")
 include("04_calibration/calibrate.jl")
-# 05: the calibrated parameters as a differentiable function of the quotes (implicit function theorem)
+# 05: the calibrated parameters as a differentiable function of the market inputs (implicit function theorem)
 include("05_sensitivities/sensitivities.jl")
+include("05_sensitivities/deprecated.jl")
 
-export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters, calibrated_parameters_function
+export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters, calibrated_parameters_function, market_inputs, split_market_inputs
+export CalibrationProblem, init, solve, solve!, with_market
 export AnalyticMethod, CalibratedData, MarketData, RawMarketData, Parametrization, default_parametrization, vol_errors, flatview
 
 end # module

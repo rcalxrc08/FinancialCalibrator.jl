@@ -6,8 +6,8 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
 
 | Load | Why |
 |:--|:--|
-| `calibrate.jl` | `calibrate`, `calibrate_cached`, `warn_if_stopped_by_limit`, `optimal_variables_and_errors`, `levenberg_marquardt`, `step_accepted`, `normal_equations_or_nothing` (#33) |
-| `calibrated_data.jl` | `CalibratedData` |
+| `calibrate.jl` | `CalibrationProblem`, `init`, `with_market`, `solve!` on a `CalibrationCache`, `calibrate` (`solve!(init(...))`, D-021), `warn_if_stopped_by_limit`, `optimal_variables_and_errors`, `levenberg_marquardt`, `step_accepted`, `normal_equations_or_nothing` (#33) |
+| `calibrated_data.jl` | `CalibratedData`, and the `CalibrationState` it keeps for stage 05: the calibration, its solution and the memo (D-022) |
 | `references/optimization.md` | the defaults, the acceptance rules of the polish, the time split |
 | `references/loss.md` | what the polish minimizes |
 
@@ -20,10 +20,12 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
 - The polish prepares its Jacobian once (`polish_backend` through DifferentiationInterface), so the solver is inferred:
   the Enzyme rules of stage 05 need it. A ForwardDiff backend without a chunk size gets the chunk from
   `FinancialMonteCarlo.parameter_count` (`fixed_chunk_backend`, #36), so the loop is inferred too.
-- Methods sized from a tolerance (#47, D-011): the objective of the optimizer widens the grids of the cache where the
-  loss is `Inf` (`resize_methods!`) and evaluates it again; after the polish they are checked at the optimum, and the
+- Methods sized from a tolerance (#47, D-011): the objective of the optimizer widens the sizes of the plan where the
+  loss is `Inf` (`widen_plan!`; a trial point that needs more nodes than the method allows stays `Inf`) and evaluates it again; after the polish they are checked at the optimum, and the
   first stage and the polish run again from there if they were widened (#55, at most `MAX_RESIZES` times; the
   iterations and losses of `CalibratedData` count every run). `optimal_variables_and_errors` returns them.
+- A calibration may start next to its solution (`with_market`, `calibrated_parameters` at other inputs): the polish must
+  converge from there too, on its own (the steps at the rounding floor, D-023).
 
 ## Outputs
 
