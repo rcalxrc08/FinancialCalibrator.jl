@@ -294,6 +294,29 @@ ChainRulesCore.@non_differentiable check_differentiable(::Any)
 # ImplicitDifferentiation. Mooncake traces it, with its rules for implicit_calibration and implicit_variables.
 calibrated_variables(x::AbstractVector{<:Real}, setup::Vararg{Any, N}) where {N} = implicit_variables(implicit_calibration(setup...), x)
 
+# ImplicitDifferentiation's direct solver, after a check of the matrix it factorizes: the Hessian of the loss at the solution, in
+# the variables. A solution is a minimum, so a Hessian with a negative eigenvalue says that the second derivatives of the
+# prices are not those of the loss that was minimised, and the sensitivities were then wrong by any factor without a sign of it
+# (#88: NIG with CosMethod(256), before FinancialFFT 0.11.5). A warning, once per calibration (the matrix is built for every
+# chunk of ForwardDiff); p × p, so it costs nothing.
+struct CheckedHessianSolver <: AbstractSolver
+    method::Symbol
+    calibration::UInt
+end
+function ImplicitDifferentiation.prepare_operator(solver::CheckedHessianSolver, A::AbstractMatrix)
+    warn_if_not_minimum(solver, A)
+    return ImplicitDifferentiation.prepare_operator(DirectLinearSolver(), A)
+end
+ImplicitDifferentiation.solve(::CheckedHessianSolver, A, Aᵀ, b, x0) = ImplicitDifferentiation.solve(DirectLinearSolver(), A, Aᵀ, b, x0)
+ImplicitDifferentiation.solve_batch(::CheckedHessianSolver, A, Aᵀ, bs, x0s) = ImplicitDifferentiation.solve_batch(DirectLinearSolver(), A, Aᵀ, bs, x0s)
+# Below the rounding of the largest eigenvalue a negative one is a flat direction (Kou on DAX), not a sign of anything.
+function warn_if_not_minimum(solver, A)
+    all(isfinite, A) || return nothing
+    smallest, largest = extrema(eigvals(Symmetric(Matrix(A))))
+    smallest < -sqrt(eps(typeof(largest))) * abs(largest) && @warn "calibrated_parameters: the Hessian of the loss at the calibrated parameters has a negative eigenvalue ($smallest, the largest is $largest), so these derivatives are not reliable. The pricing method ($(solver.method)) is probably too coarse for the model: more terms, or a tolerance such as CosMethod(1e-6)." maxlog = 1 _id = Symbol(:negative_eigenvalue_, solver.calibration)
+    return nothing
+end
+
 # The implicit function of a calibration: what does not depend on the market inputs being differentiated, in a function
 # of its own with positional arguments, which has no derivative.
 function implicit_calibration(res::CalibratedData, conditions_backend, implicit_backends)
@@ -302,6 +325,6 @@ function implicit_calibration(res::CalibratedData, conditions_backend, implicit_
     # strict (ImplicitDifferentiation's default): the cotangent of sum, a FillPattern PatternVector from PatternVectors'
     # rule (loaded with FinancialFFT) or a Vector from ChainRules' rule (Zygote 0.7), passes the check of the prepared
     # pullback (checked 2026-12-12 with Zygote 0.7.22 and ImplicitDifferentiation 0.9.5)
-    return ImplicitFunction(solver, conditions; representation = MatrixRepresentation(), linear_solver = DirectLinearSolver(), backends = implicit_backends)
+    return ImplicitFunction(solver, conditions; representation = MatrixRepresentation(), linear_solver = CheckedHessianSolver(nameof(typeof(res.state.cache.problem.method)), objectid(res.state.memo)), backends = implicit_backends)
 end
 ChainRulesCore.@non_differentiable implicit_calibration(::Any...)

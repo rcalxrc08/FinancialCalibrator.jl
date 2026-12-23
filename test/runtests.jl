@@ -32,6 +32,14 @@ failing_derivative(::ForwardDiff.Dual, _) = throw(DomainError(NaN, "a derivative
 failing_derivative(::Real, prices) = prices
 FinancialMonteCarlo.pricer(model::BlackScholesProcess, und::FinancialMonteCarlo.AbstractUnderlying, r::FinancialMonteCarlo.AbstractZeroRateCurve, ::DerivativeFails, smile::FinancialMonteCarlo.EuropeanOptionSmile) = failing_derivative(model.σ, pricer(model, und, r, AnalyticMethod(), smile))
 
+# a method whose second derivatives are not those of its prices, as those of a series with too few terms can be (#88): the
+# closed form, less a term whose value and first derivative are zero
+struct WrongSecondDerivative <: FinancialMonteCarlo.AbstractMethod end
+function FinancialMonteCarlo.pricer(model::BlackScholesProcess, und::FinancialMonteCarlo.AbstractUnderlying, r::FinancialMonteCarlo.AbstractZeroRateCurve, ::WrongSecondDerivative, smile::FinancialMonteCarlo.EuropeanOptionSmile)
+    dσ = model.σ - FinancialToolbox.PrimalValues.innermost_value(model.σ)
+    return pricer(model, und, r, AnalyticMethod(), smile) .- 1e3 * und.S0 * dσ^2 .* (smile.K .> und.S0)
+end
+
 function smile_prices(model, und, method, p, K, r, T)
     smile = FinancialMonteCarlo.EuropeanOptionSmile(T, K, fill!(similar(K, Bool), true))
     return vec(pricer(FinancialMonteCarlo.set_parameters!(model, p), und, ZeroRate(r), FC.calibration_method(method, K), smile))
@@ -584,6 +592,13 @@ progress("Running the core testset")
             h = 1e-4
             @test ∂σ ≈ (calibrated_parameters(res, bump(h)) - calibrated_parameters(res, bump(-h))) / 2h rtol = 1e-4
             @test_throws DimensionMismatch calibrated_parameters(res, x0[2:end])
+            # a Hessian that is not that of a minimum is reported, not used in silence (#88)
+            sensitivities(res) = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), market_inputs(und, mkt))
+            wrong = calibrate(BlackScholesProcess(0.3), und, WrongSecondDerivative(), mkt)
+            right = calibrate(BlackScholesProcess(0.3), und, AnalyticMethod(), mkt)
+            @test wrong.OptimalParam ≈ right.OptimalParam rtol = 1e-8
+            @test_logs (:warn, r"negative eigenvalue.*WrongSecondDerivative") sensitivities(wrong)
+            @test_logs sensitivities(right)
             # the dividend of DAX is a curve: its flat equivalent at every maturity
             parts = split_market_inputs(mkt, x0)
             @test parts.vols == mkt.Volatility && parts.spot == und.S0 && parts.rates == mkt.ZeroRates
