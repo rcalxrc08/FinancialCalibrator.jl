@@ -192,10 +192,11 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             for i in (FC.quote_range(smkt, 2)[3], n + 1, n + 3, n + m + 3), h in (1e-4, 1e-6) .* (i == n + 1 ? und0.S0 : 1)
                 @test J[:, i] ≈ (recalibrate(i, h) - recalibrate(i, -h)) / 2h rtol = 1e-3 atol = 1e-9   # zeros for Black–Scholes, but for the quotes
             end
-            # without ForwardDiff, finite differences give the market columns, to the truncation of the outer step (1e-5 here)
+            # without ForwardDiff, finite differences give the market columns, to the truncation of the outer step (1e-5 here);
+            # those of Black–Scholes are zeros, on which the noise of nested differences is 0.5e-9 to 1.7e-9
             state = res.state
             columns(backends...) = FC.market_columns(state.cache.problem, FC.market_at(state, x0)..., x0[1:n], ys, backends...)
-            @test columns(FC.nested_backends(AutoFiniteDiff(), Float64)...) ≈ columns(AutoForwardDiff(), AutoForwardDiff()) rtol = 1e-4 atol = 1e-9   # zeros for Black–Scholes
+            @test columns(FC.nested_backends(AutoFiniteDiff(), Float64)...) ≈ columns(AutoForwardDiff(), AutoForwardDiff()) rtol = 1e-4 atol = 1e-8
             # the blocks of the Jacobian by name
             blocks = split_market_inputs(smkt, J)
             @test reduce(hcat, blocks.vols) == J[:, 1:n] && blocks.spot == J[:, n+1]
