@@ -19,18 +19,17 @@ models = ["Black–Scholes" => BlackScholesProcess(0.2), "Merton" => MertonProce
 # reference, and the cost of one loss, for each model at two points: its starting point and the optimum that calibrate
 # reaches from it with the recommended method. Both matter: a calibration walks to parameters the start does not
 # show, Kou to p -> 0 and λ₊ -> 1, where the Chernoff range of COS grows to [-4, 32] (a bound of L / λ₊ that
-# ignores how rare the up jumps are) and CosMethod(512) is 43 bp off; LBFGS then needs 1000 iterations and 50000
-# evaluations (128 s) instead of 1 s. The reference is a Lewis quadrature of a range wide enough for Variance Gamma,
+# ignores how rare the up jumps are) and CosMethod(512) is 21 bp off. The reference is a Lewis quadrature of a range wide enough for Variance Gamma,
 # whose characteristic function decays only as a power at the short maturities (2e-8 at its optimum, against
-# CosMethod(16384) and a Lewis range of 12800). The recommended setting of each model is the cheapest one at about
-# 1e-6 or below (0.01 bp) at both points whose derivatives are those of its prices: not COS for Variance Gamma and
-# NIG, whose truncation range is held constant under differentiation (FinancialFFT.jl#64), a derivative error of 4e-5
-# for Variance Gamma with CosMethod(1024).
+# CosMethod(16384) and a Lewis range of 12800). The recommended setting is CosMethod(1e-6), at
+# 1e-7 or below at both points for every model (FinancialFFT 0.11.2), and cheaper than any fixed size as accurate;
+# CosMethod(1e-4) for Variance Gamma, whose shortest maturity needs many terms at 1e-6. The derivatives of COS are those of
+# its prices since FinancialFFT 0.10.6 (its #64).
 reference = LewisMethod(3200.0, 512001)
 # The tolerance forms (FinancialFFT 0.9, 0.10) choose the size per maturity from a price tolerance ε, in the units of the
 # prices (DAX: S0 ≈ 10514, so ε = 1e-4 is 1e-8 of the spot; the volatility error is about ε / vega): no tuning.
-# CosMethod(ε) chooses it at every loss; LewisMethod(ε) once, in the cache of the loss, at the parameters the cache is
-# built with, and calibrate chooses it again at its optimum (#47): so each point is priced with the cache of its own
+# Both choose it once, in the cache of the loss, at the parameters the cache is
+# built with, and calibrate chooses it again at its optimum (#47, #55): so each point is priced with the cache of its own
 # parameters. Where ε needs more than N_max nodes (Lewis on Variance Gamma, whose characteristic function decays as a
 # power), the cell says so.
 settings = [CosMethod(128), CosMethod(256), CosMethod(512), CosMethod(1024), CosMethod(2048), LewisMethod(100.0, 1001), LewisMethod(100.0, 2001), LewisMethod(100.0, 4001), LewisMethod(200.0, 4001), LewisMethod(400.0, 8001), LewisMethod(800.0, 16001), CosMethod(1e-4), CosMethod(1e-6), LewisMethod(1e-4), LewisMethod(1e-6), CarrMadanLewisMethod(400.0, 14), CarrMadanMethod(400.0, 14)]
@@ -39,7 +38,7 @@ method_name(m::LewisMethod{<:FinancialFFT.QuadratureGrid}) = "LewisMethod($(roun
 method_name(m::Union{CosMethod{<:FinancialFFT.CosTolerance}, LewisMethod{<:FinancialFFT.QuadratureTolerance}}) = "$(nameof(typeof(m)))($(m.grid.ε))"
 method_name(m::CarrMadanLewisMethod) = "CarrMadanLewisMethod(400, 14)"
 method_name(m::CarrMadanMethod) = "CarrMadanMethod(400, 14)"
-recommended = Dict("Black–Scholes" => CosMethod(256), "Merton" => CosMethod(256), "Kou" => LewisMethod(200.0, 4001), "Variance Gamma" => LewisMethod(800.0, 16001), "NIG" => LewisMethod(400.0, 8001), "Heston" => CosMethod(512))
+recommended = Dict(name => CosMethod(name == "Variance Gamma" ? 1e-4 : 1e-6) for (name, _) in models)
 setting_rows = Dict{String, Any}[]
 for (name, model) in models
     start = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))

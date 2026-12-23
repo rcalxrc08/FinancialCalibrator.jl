@@ -14,7 +14,7 @@
 - `index.md` "Similar packages" summarizes #65 and #66 (which packages differentiate the calibration; Heston on DAX against
   QuantLibAAD): update the table and the numbers from those issues, with their caveats.
 Benchmarks are not timed at build time: `benchmarks.jl` is run by hand and writes `src/assets/benchmarks.toml` (method
-settings at the start and at the optimum of each model, the tolerance forms `CosMethod(ε)` and `LewisMethod(ε)` included, #10; it needs FinancialFFT 0.10.1; optimizers with the recommended method; engines; scaling).
+settings at the start and at the optimum of each model, the tolerance forms `CosMethod(ε)` and `LewisMethod(ε)` included, #10; it needs FinancialFFT 0.10.6; recommended: `CosMethod(1e-6)`, `CosMethod(1e-4)` for Variance Gamma; optimizers with the recommended method; engines; scaling).
 Measured numbers say on which machine they were taken. The "Which backend" tables of `backends.md` come from
 `bench/` (its own contract).
 - `make.jl` sets `canonical = "https://rcalxrc08.github.io/FinancialCalibrator.jl/"` in `Documenter.HTML`, so search engines index one copy of each page; change it with the deployment.
