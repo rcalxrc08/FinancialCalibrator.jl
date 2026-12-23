@@ -24,8 +24,8 @@ said that the GPU overtakes the CPU near 500 strikes: on this laptop the CPU sta
 Benchmarks on AirspeedVelocity.jl (2026-12-24, D-026): the first suite of the pull requests, compared with master in a comment, the same workflow in every
 package of the author; `bench/` and `docs/benchmarks.jl` moved to `benchmark/`.
 
-0.7.1 (2026-12-23, unreleased): #88, the sensitivities with a coarse `CosMethod`: exact second derivatives in FinancialFFT 0.11.5, and a warning
-for a Hessian that is not that of a minimum (D-025).
+0.7.1 (2026-12-24, LocalRegistry): #88 (PR #91), the sensitivities with a coarse `CosMethod`: exact second derivatives in FinancialFFT 0.11.5, and a
+warning for a Hessian that is not that of a minimum (D-025). GPU suite 51 of 51 (the 52 noted for 0.7.0 counted one test twice).
 
 0.7.0 (2026-12-23, LocalRegistry, breaking; PR #90): rcalxrc08/FinancialMonteCarlo.jl#94 and #75. Needs FinancialMonteCarlo 0.12.2 and
 FinancialFFT 0.11.4. Whole calibrations on DAX over 0.6.2, three GitHub runners: 0.46-0.89 with `LewisMethod(400, 8001)`, 0.62-1.04 with the
