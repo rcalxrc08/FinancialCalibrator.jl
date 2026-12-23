@@ -136,6 +136,16 @@ function linear_inputs(::Type{Q}, s, market, loss_data, x0, y) where {M, Q <: Li
     return Q(x0, copy(y), B, g0, positions)
 end
 
+# With the quotes on the device the numbers of the market (t) and of the model (params) get both levels of ForwardDiff's dual
+# numbers before they meet in a broadcast. ForwardDiff nests two numbers with a level each by the order of a counter, tagcount, a
+# generated function that the GPU compiler runs again in the order of the kernel: there they nested the other way round than on the
+# host, which gives the array its type (InvalidIRError with CosMethod; ForwardDiff 1.5.1, CUDA 6.6.0, Julia 1.13.4). On the
+# host each keeps its own level: fewer partials.
+market_level(::Type{T}, z, ::Array) where {T} = T
+market_level(::Type, z, ::AbstractArray) = eltype(z)
+both_levels(params, t, ::Array) = params
+both_levels(params, t, ::AbstractArray) = params .+ zero(eltype(t))
+
 # The columns of B for the spot, the dividends and the zero rates, on the host. With eᵢ the errors of maturity i,
 # ∇ᵧL = ∇ᵧ Σᵢ ½|eᵢ|², so that ∂ₓ∇ᵧL is the Jacobian in y of the products eᵢᵀ∂ₓeᵢ. eᵢ depends on the spot and on its own
 # dividend and rate only: three directions, the spot, all the dividends together and all the rates together, give every
@@ -150,8 +160,8 @@ function market_columns(problem, market, loss_data, v0, y::AbstractVector{T}, in
     rows = [(stop-length(quoted[i])+1):stop for (i, stop) in zip(active, last_rows)]
     function products(z)
         params = problem.parametrization.to_params(z)
-        errors(t) = quote_errors(params, problem.model, problem.method, market, with_market_numbers(loss_data, S0 * (1 + t[1]), dividends .+ t[2], rates .+ t[3]), v0)
-        e, E = DI.value_and_jacobian(errors, inner, zeros(T, 3))
+        errors(t) = quote_errors(both_levels(params, t, v0), problem.model, problem.method, market, with_market_numbers(loss_data, S0 * (1 + t[1]), dividends .+ t[2], rates .+ t[3]), v0)
+        e, E = DI.value_and_jacobian(errors, inner, zeros(market_level(T, z, v0), 3))
         return [sum(view(e, r) .* view(E, r, k)) for k = 1:3 for r in rows]
     end
     # variables × maturities with quotes × directions
