@@ -139,7 +139,7 @@ end
 # With the quotes on the device the numbers of the market (t) and of the model (params) get both levels of ForwardDiff's dual
 # numbers before they meet in a broadcast. ForwardDiff nests two numbers with a level each by the order of a counter, tagcount, a
 # generated function that the GPU compiler runs again in the order of the kernel: there they nested the other way round than on the
-# host, which gives the array its type (InvalidIRError with CosMethod; ForwardDiff 1.5.1, CUDA 6.6.0, Julia 1.13.4). On the
+# host, which gives the array its type (InvalidIRError with CosMethod; JuliaDiff/ForwardDiff.jl#886, ForwardDiff 1.5.1, CUDA 6.6.0, Julia 1.13.4). On the
 # host each keeps its own level: fewer partials.
 market_level(::Type{T}, z, ::Array) where {T} = T
 market_level(::Type, z, ::AbstractArray) = eltype(z)

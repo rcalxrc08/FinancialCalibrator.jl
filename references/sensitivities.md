@@ -24,7 +24,7 @@ In `market_columns` two levels of ForwardDiff meet, the variables' and the marke
 (`tagcount`, a generated function), which the GPU compiler runs again in the order of the kernel: (market, variables) was (8, 4)
 on the host and (9, 10) on the device, so the kernel's numbers did not fit the array (an `InvalidIRError` with `CosMethod`; ForwardDiff
 1.5.1, CUDA 6.6.0, Julia 1.13.4). With the quotes on the device every number has both levels before the broadcasts
-(`market_level`, `both_levels`), so that no kernel orders them. Recheck with new ForwardDiff and CUDA releases.
+(`market_level`, `both_levels`), so that no kernel orders them. Reported as JuliaDiff/ForwardDiff.jl#886; recheck with new ForwardDiff and CUDA releases.
 
 The market inputs beyond the quotes (#75, 2026-12-22): on DAX, Variance Gamma with `LewisMethod(200, 2001)`, the columns of
 the spot, of a dividend and of a rate against bump and recalibrate (bumps of 1e-6 to 1e-5) to 6e-8, 3e-7 and 1.3e-6
