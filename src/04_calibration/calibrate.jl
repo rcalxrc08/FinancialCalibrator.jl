@@ -212,31 +212,30 @@ function optimal_variables_and_errors(cache::CalibrationCache, market::MarketDat
     end
     errors(x) = quote_errors(to_params(x), model, method, market, loss_data, flat_values(market.Volatility))
     options = !polish && opt_options === DEFAULT_OPTIONS ? FULL_OPTIONS : opt_options
-    # the first stage, then the polish from the errors where it stopped, or nothing if they cannot be priced there (#38):
-    # then the polish is skipped, as without it, and solve! returns the Inf result in both cases
-    # (local: the names of the enclosing function, reassigned there, would otherwise be boxed and the solver not inferred)
-    function first_stage_and_polish(x_start)
-        local x, e, result
-        result = optimize(loss_function, x_start, first_stage(opt_method, autodiff), options; autodiff = autodiff)
-        x = result.minimizer
-        e = numerical_or_nothing(errors, x)
-        x, e = polish && e !== nothing ? levenberg_marquardt_and_errors(errors, x, e; backend = fixed_chunk_backend(polish_backend, model, x)) : (x, e)
-        return x, e, result
-    end
-    x, e, result = first_stage_and_polish(start)
-    iterations, loss_calls = Optim.iterations(result), Optim.f_calls(result)
+    # The first stage, then the polish from the errors where it stopped, or nothing if they cannot be priced there (#38):
+    # then the polish is skipped, as without it, and solve! returns the Inf result in both cases.
     # A method that chose its size from a tolerance at the start (#47, #55) is checked at the optimum: where it no longer
     # meets the tolerance it is chosen there again, and the first stage and the polish run again from there. A COS method
     # with too few terms is inaccurate without an Inf loss to widen it on the way, and the polish alone stayed where they
     # had led the first stage: Kou on DAX with CosMethod(1e-6), whose range widens towards its optimum (FinancialFFT#101),
     # ended with a loss 0.06% above that of choosing the terms at every pricing; with the first stage again, at it.
+    # Checked before the polish too, which would be lost (a third of the calibration of Heston on DAX with CosMethod(1e-6)).
     # Bounded: the sizes only grow.
-    for _ = 1:MAX_RESIZES
-        (e !== nothing && widen_plan!(loss_data, model, to_params(x), false)) || break
-        verbose && println("method sizes chosen again at the optimum: the first stage runs again from there")
-        x, e, result = first_stage_and_polish(x)
+    x, iterations, loss_calls = start, 0, 0
+    local e, result
+    for resizes = 0:MAX_RESIZES
+        resizes > 0 && verbose && println("method sizes chosen again at the optimum: the first stage runs again from there")
+        result = optimize(loss_function, x, first_stage(opt_method, autodiff), options; autodiff = autodiff)
         iterations += Optim.iterations(result)
         loss_calls += Optim.f_calls(result)
+        x = result.minimizer
+        e = numerical_or_nothing(errors, x)
+        e === nothing && break
+        outgrown(x) = resizes < MAX_RESIZES && widen_plan!(loss_data, model, to_params(x), false)
+        outgrown(x) && continue
+        polish || break
+        x, e = levenberg_marquardt_and_errors(errors, x, e; backend = fixed_chunk_backend(polish_backend, model, x))
+        outgrown(x) || break
     end
     if verbose
         println(result)

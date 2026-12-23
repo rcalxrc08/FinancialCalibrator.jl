@@ -24,8 +24,8 @@ parameters once (`with_model`), then to the underlying and the rate of each matu
 (`maturity_prices`). FinancialFFT's methods then evaluate the characteristic exponent of a Lévy model once for all the
 maturities. A method that sizes itself from a tolerance (`LewisMethod(ε)`, #47, `CosMethod(ε)`, #55, and the Carr-Madan
 methods) is sized once per maturity, at the start parameters. Where the optimizer meets an `Inf` loss, and at the
-optimum after the polish, `widen_plan!` widens the sizes that no longer meet the tolerance; widened at the optimum, the
-first stage and the polish run again from there (#55, D-011).
+optimum, before the polish and after it, `widen_plan!` widens the sizes that no longer meet the tolerance; widened at the
+optimum, the first stage and the polish run again from there (#55, D-011).
 
 `vol_errors` returns model minus quoted vols of those quotes, maturity by maturity, generic in the number type of the
 parameters and of `vols` (a keyword, so the quotes can be dual numbers while `MarketData` stays `AbstractFloat`). It throws

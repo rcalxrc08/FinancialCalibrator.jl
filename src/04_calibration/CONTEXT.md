@@ -21,8 +21,8 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
   the Enzyme rules of stage 05 need it. A ForwardDiff backend without a chunk size gets the chunk from
   `FinancialMonteCarlo.parameter_count` (`fixed_chunk_backend`, #36), so the loop is inferred too.
 - Methods sized from a tolerance (#47, D-011): the objective of the optimizer widens the sizes of the plan where the
-  loss is `Inf` (`widen_plan!`; a trial point that needs more nodes than the method allows stays `Inf`) and evaluates it again; after the polish they are checked at the optimum, and the
-  first stage and the polish run again from there if they were widened (#55, at most `MAX_RESIZES` times; the
+  loss is `Inf` (`widen_plan!`; a trial point that needs more nodes than the method allows stays `Inf`) and evaluates it again; they are checked at the optimum before the polish (which would be
+  lost) and after it, and the first stage and the polish run again from there if they were widened (#55, at most `MAX_RESIZES` times; the
   iterations and losses of `CalibratedData` count every run). `optimal_variables_and_errors` returns them.
 - A calibration may start next to its solution (`with_market`, `calibrated_parameters` at other inputs): the polish must
   converge from there too, on its own (the steps at the rounding floor, D-023).

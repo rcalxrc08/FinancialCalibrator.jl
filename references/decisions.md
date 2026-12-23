@@ -145,7 +145,8 @@ the details stay in the reference each entry points to.
   methods of the cache share one type; one covers another where its tail is as small and its terms as many once scaled
   by the ratio of the logs of the tails (never below the ratio of the widths). Without `cos_fixed_method` the
   extension leaves `CosMethod(ε)` choosing at every pricing.
-- **Status:** active; since D-020 the sizes live in the plan
+- **Status:** active; since D-020 the sizes live in the plan, and since 0.7.0 they are checked at the optimum before the polish
+  too: Heston on DAX with `CosMethod(1e-6)` needs 14 Jacobians in the polish, 27 when it ran on sizes about to change
 
 ## D-012 (2026-12-08, #33, #52) The default first stage is LBFGS with MoreThuente when autodiff differentiates
 
@@ -321,7 +322,7 @@ were set at the same time.
 - **Why:** the maturities of a Lévy model share the characteristic exponent, evaluated nine times on DAX; and the hooks
   of D-011 were the calibrator's knowledge of FinancialFFT's grids, which the plan keeps on their own side. Any package
   that gives its method a plan is faster here with no code of the calibrator.
-- **Consequences:** FinancialMonteCarlo 0.12.2, FinancialFFT 0.11.3. The same prices, bit for bit. A method without a plan of
+- **Consequences:** FinancialMonteCarlo 0.12.2, FinancialFFT 0.11.4. The same prices, bit for bit. A method without a plan of
   its own (Monte Carlo, Vibrato, the closed forms) goes through the generic one, `pricer` at every solve. A trial point whose
   tolerance needs more nodes than the method allows is an `Inf` loss, no longer the end of the calibration (Variance
   Gamma on DAX with `CosMethod(1e-4)`); at the start and at the optimum the error is thrown.
