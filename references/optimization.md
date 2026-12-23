@@ -11,13 +11,15 @@ options `DEFAULT_OPTIONS = Optim.Options(g_tol = 1e-6)`, which hand over to the 
 `autodiff` (an ADTypes backend, used by gradient optimizers), then with `polish = true` `levenberg_marquardt` on
 `vol_errors` (Jacobian by `polish_backend` through DifferentiationInterface; steps that throw or do not decrease the sum of
 squares rejected, `step_accepted`: a step is taken if it lowers the sum of squares (`Σ (e_new - e)(e_new + e)`, no
-cancellation) or, within sqrt(eps) of it, halves the gradient Jᵀe; near the optimum the noise of the implied vols
+cancellation) or, within sqrt(eps) of it, halves the gradient Jᵀe + S δ; near the optimum the noise of the implied vols
 (~1e-14, ±1e-15 on the sum) hides the decrease a step promises (6e-18 on DAX/BS), and the GPU polish stopped 9e-10
 short of σ* = mean of the quotes; a step accepted on the gradient starts a phase in which every step must halve the
 gradient and stay within sqrt(eps) of the sum where it began, and which ends when the decrease the next step promises,
-`-(gᵀδ + δᵀAδ/2)`, has not halved (with a FiniteDiff Jacobian the two criteria alternated for all 100 iterations). At the
+`-(gᵀδ + δᵀHδ/2)`, has not halved (with a FiniteDiff Jacobian the two criteria alternated for all 100 iterations). At the
 rounding floor, a promise below `sqrt(eps)` times the loss, a rejected step is followed by one almost without damping
-(`μ = sqrt(eps)`) and the polish ends if that one is rejected too (D-023; three rejections in a row before, #37);
+(`μ = sqrt(eps)`) and the polish ends if that one is rejected too (D-023; three rejections in a row before, #37). The Hessian of
+a step is `JᵀJ + S`, with `S` the curvature of the residuals learnt from the change of J over the last step (`residual_curvature`,
+D-024): 3 to 5 Jacobians on DAX, 17 along the flat valley of Kou, where the polish ends when the undamped step promises nothing;
 a rejected step below `xtol` or a non-finite Jacobian (Kou on DAX) ends it as well;
 the Jacobian is recomputed only after an accepted step; with J on the GPU, JᵀJ and Jᵀe are formed there and the p × p solve is on the host, timings in the
 comment above the function). The polish is what makes the

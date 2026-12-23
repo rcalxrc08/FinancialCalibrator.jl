@@ -375,3 +375,23 @@ were set at the same time.
   seven inputs). With a method too coarse for the model they do not agree at any bump (#88). It cannot walk: every step of
   the phase halves the promise.
 - **Status:** active, replaces the three rejections of #37
+
+## D-024 (2026-12-23, #75) The polish learns the curvature of the residuals
+
+- **Decision:** the Hessian of a polish step is `JᵀJ + S`, with `S ≈ Σ eᵢ ∇²eᵢ` a symmetric rank one update from the change of
+  the Jacobian over the last step, `(J_new - J)ᵀ e_new ≈ S δ` (`residual_curvature`, after Dennis, Gay and Welsch 1981),
+  which prices nothing. `S` is left out where `JᵀJ + S` is not positive definite, forgotten where it exceeds `JᵀJ` along the step,
+  and reset after a rejected step. Where the undamped step is short (`eps^(1/4)`) and promises less than the rounding floor, the
+  steps are undamped from the start instead of after a rejection (D-023). Where it is long and promises less than 1/128 of the
+  floor, the polish ends: a flat valley.
+- **Why:** the undamped steps of D-023 reach the optimum but converge linearly, with a ratio of 0.18 for Variance Gamma and
+  0.37 for Heston on DAX, 7 and 13 Jacobians where 0.6.2 stopped early: whole calibrations 14% slower for Variance Gamma with
+  `CosMethod(1e-4)`, 4% for Heston `CosMethod(256)`. The jumps up of Kou vanish on DAX (condition number 1e15): without the rule for
+  the valley its polish walked up to 82 Jacobians for 1e-9 of the loss, until a singular solve happened to be rejected.
+- **Consequences:** 3 to 5 Jacobians instead of 5 to 14 for Variance Gamma, NIG, Heston and Merton, 17 instead of 22 for Kou,
+  and a Newton step at the end of 1e-13 to 2e-11 instead of 2e-12 to 1e-10. The losses are the same to 1e-9. The largest component
+  of the gradient at the end is 1e-14 to 1e-12 for the first four models (0.6.2: 1e-13 to 4e-8; one case of Merton rose, 1e-12 to
+  3e-11), and 1e-12 to 1e-8 for Kou, larger than that of 0.6.2 from one start of three with `CosMethod(1e-6)` (1e-9 to 1.5e-8).
+- **Alternatives:** the exact second derivatives (a Hessian of the residuals costs more than the Jacobians it saves); a frozen
+  Jacobian (it converges to another point); polishing before the size check as 0.6.2 (no faster).
+- **Status:** active, extends D-023

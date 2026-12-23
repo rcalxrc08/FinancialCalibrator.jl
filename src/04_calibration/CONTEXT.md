@@ -6,7 +6,7 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
 
 | Load | Why |
 |:--|:--|
-| `calibrate.jl` | `CalibrationProblem`, `init`, `with_market`, `solve!` on a `CalibrationCache`, `calibrate` (`solve!(init(...))`, D-021), `warn_if_stopped_by_limit`, `optimal_variables_and_errors`, `levenberg_marquardt`, `step_accepted`, `normal_equations_or_nothing` (#33) |
+| `calibrate.jl` | `CalibrationProblem`, `init`, `with_market`, `solve!` on a `CalibrationCache`, `calibrate` (`solve!(init(...))`, D-021), `warn_if_stopped_by_limit`, `optimal_variables_and_errors`, `levenberg_marquardt`, `polish_step`, `residual_curvature` (D-024), `step_accepted`, `normal_equations_or_nothing` (#33) |
 | `calibrated_data.jl` | `CalibratedData`, and the `CalibrationState` it keeps for stage 05: the calibration, its solution and the memo (D-022) |
 | `references/optimization.md` | the defaults, the acceptance rules of the polish, the time split |
 | `references/loss.md` | what the polish minimizes |

@@ -29,7 +29,7 @@ Needs FinancialMonteCarlo 0.12.2 and FinancialFFT 0.11.4, released in this order
 - `CalibrationProblem`, `init`, `solve!`, `with_market` (D-021); `calibrate` is `solve!(init(...))`.
 - `calibrated_parameters(res, x)`, `x = market_inputs(und, mkt)` (D-022): the sensitivities to the spot, the dividends and
   the rates too. The forms of the quotes alone are deprecated, to delete in 0.8 (`src/05_sensitivities/deprecated.jl`).
-- The polish takes undamped steps at the rounding floor (D-023).
+- The polish takes undamped steps at the rounding floor (D-023) and learns the curvature of the residuals (D-024).
 - The sizes of `CosMethod(ε)` and `LewisMethod(ε)` are checked at the optimum before the polish too (D-011): one polish less where
   they grow, Heston on DAX with `CosMethod(1e-6)` 91 → 68 ms.
 - `test/reactant` runs again. Found on the way: with a method too coarse the sensitivities are silently wrong (#88).

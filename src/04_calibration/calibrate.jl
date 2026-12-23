@@ -277,11 +277,33 @@ function normal_equations_or_nothing(errors::F, prep, backend, x, e) where {F}
     end
 end
 
-# Whether a step from the residuals e to e_new is accepted, with J the Jacobian and g = Jᵀe at the current point, and
-# the gradient phase: `nothing` until a step is accepted on the gradient, then the sum of squares where the phase began.
+# The step δ of the quadratic model with the Hessian A + S, that Hessian and the decrease of the loss it promises: the Gauss-Newton A = JᵀJ, plus S, what is known of
+# the curvature of the residuals (residual_curvature). Without S where the sum is not positive definite.
+function polish_step(A, S, damping, g)
+    H = A + S
+    factors = cholesky(Symmetric(H + damping); check = false)
+    issuccess(factors) || (H = A)
+    δ = issuccess(factors) ? -(factors \ g) : -((A + damping) \ g)
+    return δ, H, -(dot(g, δ) + dot(δ, H * δ) / 2)
+end
+# S ≈ Σ eᵢ ∇²eᵢ, the part of the Hessian of the loss that JᵀJ leaves out, from the last step δ: y = J(x + δ)ᵀe - J(x)ᵀe, both with
+# the residuals e at x + δ, is S δ to first order, and needs no other pricing. A symmetric update of rank one, as the secant
+# methods for least squares (Dennis, Gay and Welsch, 1981). Without it the steps next to the solution shrink by a
+# constant factor, 0.18 for Variance Gamma and 0.37 for Heston on DAX, 7 and 13 Jacobians; with it 4 and 6 (D-024).
+# Forgotten where it exceeds JᵀJ along the step: Gauss-Newton would diverge there, so y is the noise of a finite difference Jacobian.
+function residual_curvature(S, A, y, δ)
+    abs(dot(y, δ)) < dot(δ, A * δ) || return zero(S)
+    w = y - S * δ
+    curvature = dot(w, δ)
+    abs(curvature) > sqrt(eps(eltype(S))) * norm(w) * norm(δ) || return S
+    return S + w * transpose(w) / curvature
+end
+
+# Whether a step from the residuals e to e_new is accepted, with g = Jᵀe the gradient at the current point and g_new that
+# at the new one, estimated without its Jacobian (Jᵀe_new, plus S δ), and the gradient phase: `nothing` until a step is accepted on the gradient, then the sum of squares where the phase began.
 # Returns (accepted, phase). Outside the phase a step is accepted if it decreases the sum of squares, computed as
 # Σ (e_new - e)(e_new + e), without the cancellation of |e_new|² - |e|²; or else, starting the phase, if it leaves the
-# sum within sqrt(eps) (relative) and halves the gradient (Jᵀe_new, with the same J). In the phase every step must halve
+# sum within sqrt(eps) (relative) and halves the gradient. In the phase every step must halve
 # the gradient too, and keep the sum within sqrt(eps) of where the phase began.
 # Why: near the optimum the decrease a step promises is far below the noise of the residuals. On DAX with Black-Scholes
 # and GPU quotes, -6e-18 against changes of ±1e-15 from the implied volatilities (inverted to ~1e-14): tested on the
@@ -290,16 +312,17 @@ end
 # raise the sum a little, and the next one could then be accepted on a noisy "decrease"; with a FiniteDiff Jacobian the
 # two alternated for all the iterations (a random walk, 10 times slower). levenberg_marquardt_and_errors ends the phase when
 # the decrease that the next step promises has not halved: a few steps, down to the noise of the gradient.
-function step_accepted(e, e_new, J, g, phase)
+function step_accepted(e, e_new, g, g_new, phase)
     S = sum(abs2, e)
     change = sum((e_new .- e) .* (e_new .+ e))
     phase === nothing && change < 0 && return true, phase
     start = phase === nothing ? S : phase
-    accepted = S + change <= (1 + sqrt(eps(typeof(S)))) * start && norm(transpose(J) * e_new) < norm(g) / 2
+    accepted = S + change <= (1 + sqrt(eps(typeof(S)))) * start && norm(g_new) < norm(g) / 2
     return accepted, accepted ? start : phase
 end
 
-# Levenberg–Marquardt on the residuals `errors(x)`, from `x`: (JᵀJ + μ diag(JᵀJ)) δ = -Jᵀe, with μ divided after a step
+# Levenberg–Marquardt on the residuals `errors(x)`, from `x`: (JᵀJ + S + μ diag(JᵀJ)) δ = -Jᵀe, with S the curvature of the
+# residuals learnt on the way (residual_curvature; zero at the start and after a rejected step), with μ divided after a step
 # that decreases the sum of squares, which is accepted, and multiplied after one that does not (or whose parameters are
 # invalid: `errors` throws), which is rejected.
 # When J lives on the GPU, the products JᵀJ and Jᵀe are computed there and only the p × p system comes to the host: a
@@ -337,6 +360,7 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
     equations = normal_equations_or_nothing(errors, prep, backend, x, e)
     equations === nothing && return x, e
     J, A, g = equations
+    S = zero(A)   # the curvature of the residuals, see residual_curvature
     phase = nothing   # the gradient phase, see step_accepted
     last_promised = T(Inf)   # in that phase
     resolution = sqrt(eps(T)) / 256   # the relative step that ends the gradient phase, 6e-11 in Float64
@@ -345,9 +369,18 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
         # a Jacobian that is not finite (an overflow in the derivatives of the pricer) gives no direction: stop here
         all(isfinite, A) && all(isfinite, g) || break
         D = Diagonal(max.(diag(A), eps(T) * maximum(diag(A))))
-        δ = -((A + μ * D) \ g)
-        # the decrease of the loss that the linear model promises
-        promised = -(dot(g, δ) + dot(δ, A * δ) / 2)
+        # the rounding floor of the loss, against which promised is compared: the decrease that the quadratic model promises
+        floor_of_loss = sqrt(eps(T)) * sum(abs2, e) / 2
+        # Next to the solution the damping only delays the steps below, by one to three Jacobians on DAX: no damping where the
+        # undamped step promises less than the floor and is short, two quadratic steps from eps. A long step that promises
+        # nothing is a flat valley, as that of Kou on DAX, whose jumps up vanish (condition number 1e15): what is left is far below the
+        # floor and the parameters along it are not identified, so the polish ends instead of walking on (60 steps).
+        δ, H, promised = polish_step(A, S, undamped * D, g)
+        short = norm(δ) <= eps(T)^(1 // 4) * (1 + norm(x))
+        phase === nothing && !short && promised <= floor_of_loss / 128 && break
+        if μ > undamped
+            short && promised <= floor_of_loss ? (μ = undamped) : ((δ, H, promised) = polish_step(A, S, μ * D, g))
+        end
         if phase !== nothing
             # at the noise of the gradient. Halving at every step of the phase, it cannot walk, also with a finite difference
             # Jacobian, whose noise jumps from step to step. The promise, not |g|: Gauss-Newton steps shrink the error in
@@ -363,29 +396,35 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
             @debug "levenberg_marquardt: invalid step, rejected" x δ exception = err
             nothing
         end
-        accepted, phase = e_new === nothing || !all(isfinite, e_new) ? (false, phase) : step_accepted(e, e_new, J, g, phase)
+        valid = e_new !== nothing && all(isfinite, e_new)
+        # the gradient at the trial point with the Jacobian at x
+        g_frozen = valid ? Array(transpose(J) * e_new) : g
+        accepted, phase = valid ? step_accepted(e, e_new, g, g_frozen + S * δ, phase) : (false, phase)
         if accepted
-            x, x_trial, e, μ = x_trial, x, e_new, μ / 3
-            # in the gradient phase every step is undamped and about a third of the one before (Heston on DAX): what is left
-            # after a step below resolution is smaller than that step
+            x, x_trial, e, μ = x_trial, x, e_new, max(μ / 3, undamped)
+            # in the gradient phase every step is undamped and at most about a third of the one before: what is left after a step
+            # below resolution is smaller than that step
             norm(δ) <= (phase === nothing ? xtol : resolution) * (1 + norm(x)) && break
             equations = normal_equations_or_nothing(errors, prep, backend, x, e)
             equations === nothing && break
             J, A, g = equations
+            S = residual_curvature(S, A, g - g_frozen, T.(δ))
             phase === nothing || (μ = min(μ, undamped))
         else
             # no step decreases the loss: the rounding floor of the volatilities. A larger μ only shortens the step, so
             # a rejected step already below the tolerance ends the polish (it took 25 more rejections to reach μ > 1e12)
             norm(δ) <= xtol * (1 + norm(x)) && break
-            # at the rounding floor, where the promised decrease is below the resolution sqrt(eps) of the loss, a larger μ is no way out (~30 rejections to pass 1e12, #37). What holds the
-            # step back there is the damping itself: with the curvatures of Variance Gamma on DAX, 0.006 to 248, μ = 1e-3
-            # leaves 91% of the gradient in the flattest direction. So the next step is almost without damping, and the
-            # polish ends if that one is rejected too. A calibration that starts next to its solution (with_market,
-            # calibrated_parameters at other inputs) gets here after two steps, with μ hardly reduced: stopping there, a
+            gauss_newton = iszero(S)
+            S = zero(A)
+            # at the rounding floor a larger μ is no way out (~30 rejections to pass 1e12, #37). What holds the step back there is
+            # the damping itself: with the curvatures of Variance Gamma on DAX, 0.006 to 248, μ = 1e-3 leaves 91% of the
+            # gradient in the flattest direction. So the next step is almost without damping, and the polish ends if that
+            # one is rejected too, without S. Stopping at the first rejection, with μ hardly reduced, a calibration that
+            # starts near its solution (with_market, calibrated_parameters at other inputs) ended before its optimum: a
             # bump of 1e-5 of a quote moved the parameters by 20% more than their derivative.
-            if promised <= sqrt(eps(T)) * sum(abs2, e) / 2
-                μ > undamped || break
-                μ = undamped
+            if promised <= floor_of_loss
+                μ > undamped || !gauss_newton || break
+                μ, last_promised = min(μ, undamped), convert(T, Inf)
                 continue
             end
             μ *= 4

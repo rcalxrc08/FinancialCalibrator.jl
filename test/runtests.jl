@@ -348,6 +348,31 @@ progress("Running the core testset")
             @test isfinite(res.OptimalValue)
         end
 
+        # The polish learns the curvature of the residuals from its own Jacobians: 5 of them where the residuals at the
+        # solution are of size 1 (13 with Gauss–Newton steps). It ends along a flat valley, e = exp(x₂) → 0, where it
+        # took all of its 100 iterations (D-024).
+        @testset "Jacobians of the polish" begin
+            progress("Jacobians of the polish")
+            function polished(errors, x)
+                jacobians = Ref(0)
+                counted(x) = (jacobians[] += eltype(x) <: ForwardDiff.Dual; errors(x))
+                return FC.levenberg_marquardt_and_errors(counted, x, errors(x))..., jacobians[]
+            end
+            for T in (Float64, Float32)
+                curved(x) = [x[1] - x[2], x[1] + 2 * x[2] + x[1]^2 / 5 - 1, 1 + 2 * x[2]^2 / 5, (1 + x[2]) / 10]
+                x, e, jacobians = polished(curved, T[0.4, 0.3])
+                loss(x) = sum(abs2, curved(x)) / 2
+                @test x isa Vector{T} && e == curved(x)
+                @test norm(ForwardDiff.hessian(loss, x) \ ForwardDiff.gradient(loss, x)) < 16 * eps(T)
+                @test jacobians <= 6
+                valley(x) = [one(x[1]) / 10, x[1] - 1, exp(x[2]) / 1000]
+                x, e, jacobians = polished(valley, T[0.9, 0.0])
+                @test x[1] ≈ 1
+                @test sum(abs2, e) ≈ T(0.01) rtol = sqrt(eps(T)) / 64
+                @test jacobians <= 12
+            end
+        end
+
         # The loss and the closed-form pricer are inferred: set_parameters! is not, hence the function barrier in loss.
         @testset "Inferred" begin
             progress("Inferred")
