@@ -36,7 +36,7 @@ the out of the money quotes whose vega is at least `min_vega * S0`.
 The same calibration on the next market starts from the last solution:
 
 ```julia
-calibration = init(CalibrationProblem(model, und, CosMethod(256), mkt))
+calibration = init(CalibrationProblem(model, und, LewisMethod(400.0, 8001), mkt))
 res = solve!(calibration)                                               # what calibrate returns
 res2 = solve!(with_market(calibration, mkt2))                           # with_market(calibration, und2, mkt2) if the spot moved
 ```

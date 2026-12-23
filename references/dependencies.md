@@ -20,7 +20,7 @@ AD support (CPU and GPU timings, failures) is the table in `docs/src/backends.md
 (Mooncake also on the GPU); Mooncake as inner `x` fails on the GPU (dual numbers broadcast over a CuArray); Enzyme
 works in both modes on the host and in reverse mode on GPU quotes through `ext/FinancialCalibratorEnzymeExt.jl` (see
 Gotchas, #20, #21). Reactant is a weak dependency too (`ext/FinancialCalibratorReactantExt.jl`, D-008): no ReactantCore in `src/`.
-FinancialFFT is a test dependency only (from 0.11.2: the plans that the loss prices on): the extension that sized its methods from
+FinancialFFT is a test dependency only (from 0.11.3: the plans that the loss prices on): the extension that sized its methods from
 a tolerance (#47) is gone, FinancialMonteCarlo's `widen!` does it (0.12.2, D-020). CommonSolve (`init`, `solve`,
 `solve!`: names and their contract, one small dependency) is hard: SciMLBase exports the same functions, so the two
 do not clash. Removed as unused:

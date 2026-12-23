@@ -324,7 +324,8 @@ levenberg_marquardt(errors, x::AbstractVector{<:Real}; kwargs...) = first(levenb
 # The polish and the residuals at its end point.
 levenberg_marquardt_and_errors(errors, x::AbstractVector{<:Real}; kwargs...) = levenberg_marquardt_and_errors(errors, x, errors(x); kwargs...)
 # e: the residuals at x, already computed by the caller
-function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend::ADTypes.AbstractADType = default_backend(), iterations::Integer = 100, μ::Real = 1e-2, xtol::Real = 1e-12) where {T <: Real}
+# xtol: relative, 1e-12 but never below what the type of x resolves: no Float32 step passed 1e-12
+function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend::ADTypes.AbstractADType = default_backend(), iterations::Integer = 100, μ::Real = 1e-2, xtol::Real = max(T(1e-12), 4 * eps(T))) where {T <: Real}
     # The Jacobian is prepared once (not at every step). Its type, and the loop, are inferred when the backend fixes the
     # chunk (calibrate passes fixed_chunk_backend, #36); a ForwardDiff backend without a chunk size picks it from
     # length(x) at run time. For that case the trial point is written into an array of the type of x: the variables
@@ -339,6 +340,7 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
     J, A, g = equations
     phase = nothing   # the gradient phase, see step_accepted
     last_promised = T(Inf)   # in that phase
+    resolution = sqrt(eps(T)) / 256   # the relative step that ends the gradient phase, 6e-11 in Float64
     undamped = oftype(μ, sqrt(eps(T)))   # the damping of the steps at the rounding floor, in the type of μ (a Float64 by default, whatever T)
     for _ = 1:iterations
         # a Jacobian that is not finite (an overflow in the derivatives of the pricer) gives no direction: stop here
@@ -365,7 +367,9 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
         accepted, phase = e_new === nothing || !all(isfinite, e_new) ? (false, phase) : step_accepted(e, e_new, J, g, phase)
         if accepted
             x, x_trial, e, μ = x_trial, x, e_new, μ / 3
-            norm(δ) <= xtol * (1 + norm(x)) && break
+            # in the gradient phase every step is undamped and about a third of the one before (Heston on DAX): what is left
+            # after a step below resolution is smaller than that step
+            norm(δ) <= (phase === nothing ? xtol : resolution) * (1 + norm(x)) && break
             equations = normal_equations_or_nothing(errors, prep, backend, x, e)
             equations === nothing && break
             J, A, g = equations

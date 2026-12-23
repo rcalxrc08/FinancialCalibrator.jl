@@ -4,7 +4,7 @@
 #     julia --project=test/reactant -e 'import Pkg; Pkg.instantiate(); include("test/reactant/runtests.jl")'
 # The XLA backend comes from the environment variable REACTANT_BACKEND ("cpu" by default, "cuda" on Linux with a GPU).
 # On Windows the XLA CPU compiler cannot link the implied volatility (EnzymeAD/Reactant.jl#3848): Linux CPU and CUDA.
-using Test, Reactant, Enzyme, ForwardDiff, FinancialCalibrator, FinancialMonteCarlo
+using Test, Reactant, Enzyme, ForwardDiff, FinancialCalibrator, FinancialClosedForms, FinancialMonteCarlo
 const FC = FinancialCalibrator
 
 const BACKEND = get(ENV, "REACTANT_BACKEND", "cpu")

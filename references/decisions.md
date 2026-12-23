@@ -321,7 +321,7 @@ were set at the same time.
 - **Why:** the maturities of a Lévy model share the characteristic exponent, evaluated nine times on DAX; and the hooks
   of D-011 were the calibrator's knowledge of FinancialFFT's grids, which the plan keeps on their own side. Any package
   that gives its method a plan is faster here with no code of the calibrator.
-- **Consequences:** FinancialMonteCarlo 0.12.2, FinancialFFT 0.11.2. The same prices, bit for bit. A method without a plan of
+- **Consequences:** FinancialMonteCarlo 0.12.2, FinancialFFT 0.11.3. The same prices, bit for bit. A method without a plan of
   its own (Monte Carlo, Vibrato, the closed forms) goes through the generic one, `pricer` at every solve. A trial point whose
   tolerance needs more nodes than the method allows is an `Inf` loss, no longer the end of the calibration (Variance
   Gamma on DAX with `CosMethod(1e-4)`); at the start and at the optimum the error is thrown.
@@ -367,6 +367,10 @@ were set at the same time.
   derivative. A calibration from afar hid it: two of them stop at the same distance from their optima, and the
   difference is right. The promised decrease and not |∇L|: Gauss–Newton steps shrink the error in the norm of JᵀJ, and
   |∇L| may rise on the way.
-- **Consequences:** |∇L| ~1e-13 at the end on DAX instead of ~1e-9, bumps of 1e-6 agree with the derivatives to 1e-5, for a few
-  more Jacobians. It cannot walk: every step of the phase halves the promise.
+  The phase also ends at a relative step of `sqrt(eps) / 256` (6e-11): Heston's Gauss–Newton steps shrink by a third only, and
+  the last digits cost four Jacobians. `sqrt(eps) / 16` was too early: bumps of 1e-6 were then 5e-3 off.
+- **Consequences:** central differences of recalibrated parameters agree with the derivatives to 6e-6 for bumps of 1e-4,
+  4e-5 for 1e-5 and 3e-4 for 1e-6 (Heston `CosMethod(1024)` and Variance Gamma `LewisMethod(400, 8001)` on DAX, the worst of
+  seven inputs). With a method too coarse for the model they do not agree at any bump (#88). It cannot walk: every step of
+  the phase halves the promise.
 - **Status:** active, replaces the three rejections of #37

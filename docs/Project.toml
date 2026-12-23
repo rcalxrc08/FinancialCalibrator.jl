@@ -22,7 +22,7 @@ FinancialCalibrator = {path = ".."}
 Documenter = "1"
 FinancialCalibrator = "0.7"
 FinancialClosedForms = "0.1.4"
-FinancialFFT = "0.11.2"
+FinancialFFT = "0.11.3"
 FinancialMonteCarlo = "0.12.2"
 FinancialToolbox = "0.8.7"
 ForwardDiff = "0.10, 1"

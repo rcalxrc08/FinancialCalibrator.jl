@@ -16,7 +16,7 @@ Heston. The 2002 DAX surface of #66 calibrates in half the time at `CosMethod(1e
 ## Current focus
 
 Branch `claude/ecstatic-einstein-pxb4xu` (2026-12-22, for review, 0.7.0, breaking): rcalxrc08/FinancialMonteCarlo.jl#94 and #75.
-Needs FinancialMonteCarlo 0.12.2 and FinancialFFT 0.11.2, released in this order (their branches have the same name).
+Needs FinancialMonteCarlo 0.12.2 and FinancialFFT 0.11.3, released in this order (their branches have the same name).
 
 - The loss prices on one plan (D-020): the exponent of a Lévy model once for all the maturities. The FinancialFFT extension is
   gone.
