@@ -46,10 +46,10 @@ surfaces) merged before it.
 0.5.0 released 2026-12-17 (PR #70, LocalRegistry): everything below that says "unreleased" (#67, #63, #61, #59/#50,
 #58/#25/#41/#54, #53/#19, #33/#52), compat FinancialMonteCarlo 0.10.1, 0.11. Suite on a clean checkout of the release
 commit with FinancialFFT 0.10.8 and FinancialMonteCarlo 0.11.2: 593 passed (GPU 50 and SPX 8 included, MX150).
-Open since: #69 (implicit sensitivities from the polish Jacobian), #71 (Chebyshev proxies, the method in a new
-package FinancialChebyshev.jl).
+Open since: #69 (implicit sensitivities from the polish Jacobian), #71 (Chebyshev proxies: closed
+2026-12-23, FinancialChebyshev.jl 0.2.0 with `calibrate` here).
 
-Branch `claude/elegant-planck-pfdw89` (2026-12-14, for review; master merged in 2026-12-17): #56 option 1 (D-018). `MarketData` converts both ways
+PR #68 (2026-12-14, released in 0.5.0): #56 option 1 (D-018). `MarketData` converts both ways
 with FinancialMonteCarlo's `EuropeanOptionSurface`: `ZeroRate(mkt)`, `EuropeanOptionSurface(mkt, und)`,
 `MarketData(surface, und, zero_rate; vols | prices, refDate | maturityDates)`. The surface priced on `ZeroRate(mkt)` has the prices of
 the loss (DAX: closed form 1.4e-13, Heston/COS and VG/Lewis bit for bit). Compat FinancialMonteCarlo 0.10.2, 0.11. Option 2,
@@ -209,7 +209,7 @@ the pricer, not this package; nothing new opened.
 - #64 opt-in truncated-SVD linear solver for the implicit derivatives at ill-conditioned optima (#27), through
   ImplicitDifferentiation 0.9.5's custom solver interface (2026-12-13); #56 calibrate from a FinancialMonteCarlo `OptionSurface` (option 1 on the branch above; option 2 waits for FinancialFFT#92).
 - #44 SLNM loss allocations: parametrization done (4fd3176), scalar-loop loss done (D-014); #54 Zygote on the loop: done (D-016, the broadcast form under Zygote).
-- #37 linear convergence of the polish; #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
+- #37 linear convergence of the polish: solved in 0.7.0 by the curvature of the residuals (D-024); #32 Halley steps: measured, not worth it (Newton/Halley 1.9–3.6× slower), proposed won't-fix.
 - #33 derivative-based first stage instead of Nelder–Mead (in Float32 wait for #52); #34 avoid the p×n matrix for one direction.
 - #52 LBFGS in Float32: 2.5x the loss calls on Heston (line search). Measured 2026-12-07 (comment 7495660440): `MoreThuente` 77 → 31 calls (535 → 253 ms, and 317 → 243 ms in Float64), a `g_tol` scaled by `sqrt(eps(T))` 156 ms; both change defaults, decide with #33. #51 closed as not planned (2026-12-03): the secant polish saves 30% of the Jacobians only on Heston, and stops early on Kou.
 - #25 a strike grid per maturity: done, on `master` since 2026-12-09 (D-015); #19 moved to FinancialClosedForms.jl as its #1 (2026-12-08);
