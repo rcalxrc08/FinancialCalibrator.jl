@@ -21,8 +21,9 @@ said that the GPU overtakes the CPU near 500 strikes: on this laptop the CPU sta
 
 ## Current focus
 
-Branch `claude/ecstatic-einstein-pxb4xu` (2026-12-22, for review, 0.7.0, breaking): rcalxrc08/FinancialMonteCarlo.jl#94 and #75.
-Needs FinancialMonteCarlo 0.12.2 and FinancialFFT 0.11.4, released in this order (their branches have the same name).
+0.7.0 (2026-12-23, LocalRegistry, breaking; PR #90): rcalxrc08/FinancialMonteCarlo.jl#94 and #75. Needs FinancialMonteCarlo 0.12.2 and
+FinancialFFT 0.11.4. Whole calibrations on DAX over 0.6.2, three GitHub runners: 0.46-0.89 with `LewisMethod(400, 8001)`, 0.62-1.04 with the
+COS methods (the worst: Variance Gamma with `CosMethod(1e-4)`; tables on the PR).
 
 - The loss prices on one plan (D-020): the exponent of a Lévy model once for all the maturities. The FinancialFFT extension is
   gone.
@@ -33,7 +34,9 @@ Needs FinancialMonteCarlo 0.12.2 and FinancialFFT 0.11.4, released in this order
 - The sizes of `CosMethod(ε)` and `LewisMethod(ε)` are checked at the optimum before the polish too (D-011): one polish less where
   they grow, Heston on DAX with `CosMethod(1e-6)` 91 → 68 ms.
 - `test/reactant` runs again. Found on the way: with a method too coarse the sensitivities are silently wrong (#88).
-- Not run: `test/gpu.jl` (updated, no GPU there), `bench/run_all.sh` (the timings of `docs/src/backends.md` are of 0.6.2).
+- `test/gpu.jl` passes (MX150): the sensitivities needed both levels of ForwardDiff on every number of the device
+  (`references/sensitivities.md`).
+- Open: `bench/run_all.sh` was not run on 0.7.0, so the timings of `docs/src/backends.md` are of 0.6.2.
 
 0.6.0 released 2026-12-17 (PR #72, D-019): `Parametrization.from_params` takes `get_parameters(model)`, a NamedTuple
 (FinancialMonteCarlo 0.12), and the defaults read the parameters by name; `to_params` still gives the flat vector.
