@@ -1,7 +1,7 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-23
+an agent reads first._ Updated: 2026-12-24
 
 **2026-12-19:** 0.6.2 released (FinancialFFT 0.11, `innermost_value`, #80, #81); #83 (`CalibratedData` in the parameters'
 type), #84 (Mooncake's own `reduce(vcat)`) merged. Full `bench/run_all.sh` again (`bench/results_2026-12-19.txt`, 301
@@ -20,6 +20,9 @@ said that the GPU overtakes the CPU near 500 strikes: on this laptop the CPU sta
 `CosMethod(1024)`, so that its results compare with the older ones.
 
 ## Current focus
+
+0.7.1 (2026-12-24, LocalRegistry): #88 (PR #91), the sensitivities with a coarse `CosMethod`: exact second derivatives in FinancialFFT 0.11.5, and a
+warning for a Hessian that is not that of a minimum (D-025). GPU suite 51 of 51 (the 52 noted for 0.7.0 counted one test twice).
 
 0.7.0 (2026-12-23, LocalRegistry, breaking; PR #90): rcalxrc08/FinancialMonteCarlo.jl#94 and #75. Needs FinancialMonteCarlo 0.12.2 and
 FinancialFFT 0.11.4. Whole calibrations on DAX over 0.6.2, three GitHub runners: 0.46-0.89 with `LewisMethod(400, 8001)`, 0.62-1.04 with the

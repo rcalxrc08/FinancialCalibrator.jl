@@ -9,7 +9,7 @@ using FinancialToolbox.PrimalValues: innermost_value
 # ImplicitDifferentiation builds the rules of calibrated_parameters on them: the packages that differentiate are weak
 # dependencies, see backends.jl and ext/.
 import DifferentiationInterface as DI
-using ImplicitDifferentiation: ImplicitFunction, MatrixRepresentation, DirectLinearSolver
+using ImplicitDifferentiation: ImplicitDifferentiation, ImplicitFunction, MatrixRepresentation, DirectLinearSolver, AbstractSolver
 import FinancialMonteCarlo: pricer
 # the verbs of the pricing plans and of a calibration (FinancialMonteCarlo.jl#94): init, solve and solve! are CommonSolve's, the
 # functions of the SciML packages; solve(problem, ...) is CommonSolve's solve!(init(problem, ...))

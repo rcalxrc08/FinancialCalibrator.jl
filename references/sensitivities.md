@@ -15,9 +15,10 @@ either way; the whole suite, GPU included). All backends default to ForwardDiff 
 duals, and the ChainRules rrule (Zygote tested, equal to ForwardDiff to 5e-16; Mooncake via `@from_chainrules`). With
 Zygote outside, `x = AutoMooncake` is also exact (3.9e-16) but 160 s against 22 s on 15 quotes, mostly compilation;
 `x = AutoZygote` fails (Zygote cannot differentiate the inner `ForwardDiff.gradient`: tag ordering error). Checked on DAX against central differences of recalibrations: BS with Cos (∂σ*/∂vᵢ = 1/n exactly, n the quotes in the loss), VG and NIG
-with Lewis to ~1e-3. **Not with `CosMethod` on VG/NIG**: FinancialFFT holds the Cos truncation range constant under AD,
-and where the series converges slowly (small T/κ) its derivatives are not those of its values (FinancialFFT#64), so the
-optimizer stops at |∇L| ~ 1e-3 and the implicit derivatives are wrong. Use Lewis or Carr-Madan-Lewis there.
+with Lewis to ~1e-3. `CosMethod` needs FinancialFFT 0.11.5: the second derivatives of its truncation range were wrong before, and with few terms the
+sensitivities with them (#88: NIG with `CosMethod(256)` on DAX off by about 100% against recalibrations, 2e-5 since). With too few
+terms the derivatives are now those of the method, which is not those of the model: 5% to 37% on NIG with 256 terms, 0.03% and 0.2% with `CosMethod(1e-4)`. `CheckedHessianSolver` warns,
+once per calibration, when the Hessian of the loss has a negative eigenvalue beyond rounding (D-025).
 On the GPU (quotes as `CuArray`) `calibrate`, the ForwardDiff derivative and the Zygote gradient (a `CuVector`, the flat quotes) of
 `calibrated_parameters` work and match the host (BS 1e-13, VG/Lewis 1e-7); timings in `docs/src/backends.md`.
 In `market_columns` two levels of ForwardDiff meet, the variables' and the market's. ForwardDiff nests them by the order of a counter

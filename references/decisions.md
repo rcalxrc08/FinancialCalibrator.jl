@@ -395,3 +395,16 @@ were set at the same time.
 - **Alternatives:** the exact second derivatives (a Hessian of the residuals costs more than the Jacobians it saves); a frozen
   Jacobian (it converges to another point); polishing before the size check as 0.6.2 (no faster).
 - **Status:** active, extends D-023
+
+## D-025 (2026-12-23, #88) A warning when the Hessian of the loss is not that of a minimum
+
+- **Decision:** ImplicitDifferentiation factorizes the Hessian through `CheckedHessianSolver`: its direct solver, after a look at the eigenvalues. One
+  below `-sqrt(eps)` times the largest gives a warning, once per calibration, that names the pricing method.
+- **Why:** at a calibrated solution such a Hessian is not that of the loss, so the sensitivities are wrong by any factor. #88: NIG with
+  `CosMethod(256)`, eigenvalues -0.53, 0.64 and 27.7, the derivatives off by about 100% in silence. The cause was in FinancialFFT (0.11.5 has
+  exact second derivatives), but another method, or two reverse modes on floats, can do the same.
+- **Consequences:** no cost (p × p, a few parameters). It does not say that the derivatives are accurate: a coarse method with exact derivatives of its
+  own prices passes. The docs say how to check that.
+- **Alternatives:** an error (a flat direction next to rounding would stop calibrations that work); a comparison with a finer method at every
+  call (a second pricing method to choose, left to the user).
+- **Status:** active

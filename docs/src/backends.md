@@ -60,6 +60,11 @@ Main.DocumentationFigures.settings_table()  # hide
 - **`CosMethod(1e-4)` for Variance Gamma.** Its characteristic function decays only as a power of the frequency at short
   maturities, which then need many terms: at 1e-4 a loss costs about a quarter of one at 1e-6, and the volatility error is
   still below 1e-7.
+- **The sensitivities need more terms than the parameters.** They come from second derivatives, which converge later. On NIG,
+  `CosMethod(256)` finds the parameters to 0.5%, and its [`calibrated_parameters`](@ref) derivatives are 5% to 37% away from the converged ones (two quotes);
+  `CosMethod(1e-4)` gives 0.03% and 0.2%, `CosMethod(1e-6)` 2e-6 and 6e-6. A warning says when the derivatives cannot be those of a minimum
+  (a Hessian of the loss with a negative eigenvalue): then the method is too coarse. No warning does not say that they are accurate:
+  compare with a tighter tolerance.
 - **A looser tolerance is not faster otherwise.** On the DAX surface of 2002 of #66, a Heston calibration takes 55 ms at
   1e-6, and 154, 124 and 116 ms at 1e-4, 1e-3 and 1e-2.
 - **A fixed `CosMethod(N)` must be large enough at the optimum too**, which the starting point does not show. The DAX optimum
