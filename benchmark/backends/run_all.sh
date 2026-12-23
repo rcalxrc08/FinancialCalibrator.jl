@@ -10,6 +10,9 @@ run() {
   if grep -qa "^RES" "logs/$name.log"; then grep -a "^RES" "logs/$name.log" >> results.txt
   else echo "RES | $* | CRASH rc=$rc $(grep -a -m1 'ERROR\|error' logs/$name.log | cut -c1-120)" >> results.txt; fi
 }
+# 0. The table of 15 quotes (docs/src/backends.md, "Support"): Variance Gamma with LewisMethod(100, 4001), host and device
+for c in "FD FD FD FD" "Zygote FD FD FD" "Mooncake FD FD FD" "Zygote FD Mooncake FD" "Mooncake FD Mooncake FD" "EnzymeR FD FD FD" "EnzymeF FD FD FD"; do run vg15 host64 C $c; done
+for c in "Zygote FD FD FD" "Mooncake FD FD FD" "Zygote FD Mooncake FD" "Mooncake FD Mooncake FD" "EnzymeR FD FD FD"; do run vg15 dev64 C $c; done
 # 1. Host, DAX underlying (dividend curve), Float64
 for s in slnm vg heston; do
   for b in FD EnzymeF EnzymeR Zygote Mooncake; do run $s dax64 A $b; done

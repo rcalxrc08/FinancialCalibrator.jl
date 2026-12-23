@@ -19,7 +19,7 @@ sections styled by `docs/src/assets/home.css` (scoped with `.content:has(.fc-her
 written, painter's algorithm), smiles, residuals, ∂p*/∂v heatmaps, a loss landscape (shown full width one at a time, behind tabs made of radio
 buttons and CSS, no script), and the benchmark charts. The
 stat tiles and the engines table are `HTML` returned by hidden `@example` blocks calling `Main.DocumentationFigures`.
-Benchmarks are **not** timed at build time: `docs/benchmarks.jl` is run by hand on the laptop (i7-8550U, MX150) and
+Benchmarks are **not** timed at build time: `benchmark/home_page.jl` is run by hand on the laptop (i7-8550U, MX150) and
 writes `docs/src/assets/benchmarks.toml`, which the build reads; the AD chart is the table of `backends.md`
 (`AD_TABLE` in `home.jl`). The visualisation palette is blue, teal, amber, cyan, green (`VIZ` in `home.jl`,
 `THEMES` in `figures.jl`), darker steps in the light theme. `figures.css` hides the other theme's figure with

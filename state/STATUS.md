@@ -1,10 +1,10 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-23
+an agent reads first._ Updated: 2026-12-24
 
 **2026-12-19:** 0.6.2 released (FinancialFFT 0.11, `innermost_value`, #80, #81); #83 (`CalibratedData` in the parameters'
-type), #84 (Mooncake's own `reduce(vcat)`) merged. Full `bench/run_all.sh` again (`bench/results_2026-12-19.txt`, 301
+type), #84 (Mooncake's own `reduce(vcat)`) merged. Full `benchmark/backends/run_all.sh` again (`benchmark/backends/results/2026-12-19.txt`, 301
 cases, 15 slow ones rerun): the `backends.md` tables updated; no new failure; ForwardDiff's Heston loss gradient slower
 than on 2026-12-12 (#85, partly FinancialFFT 0.10.6).
 
@@ -15,11 +15,14 @@ Heston.
 **2026-12-23:** FinancialFFT 0.11.2 is out (suite 615/615 with it, GPU 50 included). Use 0.11.3: on Julia 1.10,
 0.11.2 throws under Enzyme over ForwardDiff, which this package's CI found (rcalxrc08/FinancialFFT.jl#161). Docs settings (proposal 5 of #66): the
 recommended method is `CosMethod(1e-6)`, `CosMethod(1e-4)` for Variance Gamma, with LBFGS 1.3-11x faster calibrations than the former fixed
-sizes on the DAX surface; the tables of `docs/benchmarks.jl` measured again; QuantLib's 75 terms are enough here too. The docs
-said that the GPU overtakes the CPU near 500 strikes: on this laptop the CPU stays ahead up to 5000. `bench/` stays at
+sizes on the DAX surface; the tables of `benchmark/home_page.jl` measured again; QuantLib's 75 terms are enough here too. The docs
+said that the GPU overtakes the CPU near 500 strikes: on this laptop the CPU stays ahead up to 5000. `benchmark/backends/` stays at
 `CosMethod(1024)`, so that its results compare with the older ones.
 
 ## Current focus
+
+Benchmarks on AirspeedVelocity.jl (2026-12-24, D-026): the first suite of the pull requests, compared with master in a comment, the same workflow in every
+package of the author; `bench/` and `docs/benchmarks.jl` moved to `benchmark/`.
 
 0.7.1 (2026-12-23, unreleased): #88, the sensitivities with a coarse `CosMethod`: exact second derivatives in FinancialFFT 0.11.5, and a warning
 for a Hessian that is not that of a minimum (D-025).
@@ -39,7 +42,7 @@ COS methods (the worst: Variance Gamma with `CosMethod(1e-4)`; tables on the PR)
 - `test/reactant` runs again. Found on the way: with a method too coarse the sensitivities are silently wrong (#88).
 - `test/gpu.jl` passes (MX150): the sensitivities needed both levels of ForwardDiff on every number of the device
   (`references/sensitivities.md`).
-- Open: `bench/run_all.sh` was not run on 0.7.0, so the timings of `docs/src/backends.md` are of 0.6.2.
+- Open: `benchmark/backends/run_all.sh` was not run on 0.7.0, so the timings of `docs/src/backends.md` are of 0.6.2.
 
 0.6.0 released 2026-12-17 (PR #72, D-019): `Parametrization.from_params` takes `get_parameters(model)`, a NamedTuple
 (FinancialMonteCarlo 0.12), and the defaults read the parameters by name; `to_params` still gives the flat vector.
@@ -89,7 +92,7 @@ and the conditions returning an array per branch: the mixture (`x`, `y`, conditi
 tested); Enzyme forward as `conditions_backend` also needed the DI#754 `TupleArray` converted. VG/Lewis and Heston/Cos
 fail to compile in all three roles: EnzymeAD/Enzyme.jl#4193 (`exp2` of a run-time integer, from ForwardDiff's `ldexp`
 in Base's complex `sqrt` and division of duals; reduction posted there). The
-`backends.md` tables come from the full `bench/run_all.sh` of 2026-12-12 on this branch (`bench/results_2026-12-12.txt`,
+`backends.md` tables come from the full `benchmark/backends/run_all.sh` of 2026-12-12 on this branch (`benchmark/backends/results/2026-12-12.txt`,
 301 cases, 10 hours): no case fails that passed on 2026-12-10; the mixture with Enzyme as `x` or `y` works; ForwardDiff
 inside 8-44% faster on the Fourier methods (VG loss gradient 8.7 → 4.9 ms), so Enzyme forward now ties with it in
 `calibrate`; Zygote outside is the fastest on the Jacobian (Heston 1.1 → 0.26 s); the device Jacobian on 1929 quotes
@@ -97,7 +100,7 @@ inside 8-44% faster on the Fourier methods (VG loss gradient 8.7 → 4.9 ms), so
 FinancialToolbox's last bits, which HagerZhang follows in `Float32` (77 loss calls with 0.8.3, 154 with 0.8.7, the same
 cost per call; MoreThuente 31 → 40; #52).
 
-FinancialToolbox 0.8.4 and FinancialClosedForms 0.1.3 (2026-12-11), measured on `bench/bench.jl` (fresh processes,
+FinancialToolbox 0.8.4 and FinancialClosedForms 0.1.3 (2026-12-11), measured on `benchmark/backends/bench.jl` (fresh processes,
 alternating): ForwardDiff unchanged, the reverse-mode Jacobians of `vol_errors` slower (Enzyme 1.43 → 3.60 ms, Zygote
 +50%, Mooncake +10%); fixed by rcalxrc08/FinancialToolbox.jl#102 (Enzyme's batched reverse) and
 rcalxrc08/FinancialClosedForms.jl#6 (the kernel below 32 strikes): 1.75, 116 and 9.5 ms. FinancialToolbox.jl#103
@@ -161,7 +164,7 @@ FinancialFFT calibration page again at `rtol = 1e-8` (FinancialFFT#102, 2026-11-
 AD backend combinations that fail in the benchmark (#41). Fixed: groups 1, 3a, 3b, 4 (FinancialFFT 0.6.3, c1e256c), 3c (2aaa5ef), 3d (Mooncake 0.5.74, the compat floor since 2026-11-29: the device Jacobian works; the `reduce(vcat)` rule is kept, faster than Mooncake's own on the host).
 The status table is #41 comment 7059648077 (edited in place); open points and next steps are comment 7061673022.
 
-Float32 against Float64 (2026-12-02, FinancialFFT 0.10.4, `bench/results_2026-12-02.txt`, arrays table of
+Float32 against Float64 (2026-12-02, FinancialFFT 0.10.4, `benchmark/backends/results/2026-12-02.txt`, arrays table of
 `docs/src/backends.md`): on the 1929-quote Heston surface host `Float32` is 2-4x faster than `Float64` (it was 2-4x slower
 before FinancialFFT#96) and beats the MX150 in either type; on 99 quotes the two cost about the same. Accuracy: parameters
 1e-5 to 2e-4, derivatives of the calibrated parameters 4e-5 to 4e-3 against `Float64`. `LBFGS()` in `Float32` makes 2.5x
@@ -199,7 +202,7 @@ the pricer, not this package; nothing new opened.
 | Enzyme on the device (forward and reverse) | `master` | #41 group 5 | same assertion and warnings as Enzyme#4094 in both modes: comment there with the reverse case |
 | Enzyme `parmsRemoved` | `master` | #41 group 2 | toy reproducer for Enzyme |
 | Groups 6 and 7 | `master` | #41 | 7: done (2026-12-18): Enzyme 0.13.222 fixed #4108, `priceable` is `inactive` again, Float32 Heston gradients tested in both modes, compat floor 0.13.222. 6: recheck with that release, meanwhile reduce it (batched reverse over a `ComplexF32` Cos sum) |
-| Docs and Mooncake as inner `x` timing | `master` | #41 group 8 | Heston Enzyme `calibrate` cells measured and tested (D-016); full bench rerun done 2026-12-12 (`bench/results_2026-12-12.txt`, tables of `docs/src/backends.md` updated; the previous one 2026-12-10); ForwardDiff outside now through `calibrated_parameters_function` with the default chunk (one chunk for all the quotes: 5-11x slower with ImplicitDifferentiation 0.9.5, `references/autodiff.md`); left: Mooncake as inner `x` timing |
+| Docs and Mooncake as inner `x` timing | `master` | #41 group 8 | Heston Enzyme `calibrate` cells measured and tested (D-016); full bench rerun done 2026-12-12 (`benchmark/backends/results/2026-12-12.txt`, tables of `docs/src/backends.md` updated; the previous one 2026-12-10); ForwardDiff outside now through `calibrated_parameters_function` with the default chunk (one chunk for all the quotes: 5-11x slower with ImplicitDifferentiation 0.9.5, `references/autodiff.md`); left: Mooncake as inner `x` timing |
 
 ## Known issues
 
@@ -224,4 +227,4 @@ the pricer, not this package; nothing new opened.
 
 Notes of an active initiative go next to this file as `state/YYYY-MM-DD-<topic>.md`; when it ends, what stays true
 moves to `references/` or `references/decisions.md` and the note is deleted. The AD study of 2026-11-19/20 is already
-in `references/autodiff.md`, `docs/src/backends.md` and `bench/results_2026-11-20.txt`.
+in `references/autodiff.md`, `docs/src/backends.md` and `benchmark/backends/results/2026-11-20.txt`.

@@ -12,7 +12,7 @@ Find the task, open the contract it points to, and load only the inputs listed t
 | Rules for Enzyme, Mooncake, CUDA | `ext/CONTEXT.md` |
 | Adding or running tests, CI | `test/CONTEXT.md` |
 | Documentation pages, figures, benchmarks | `docs/CONTEXT.md` |
-| The AD benchmark of every backend combination | `bench/CONTEXT.md` |
+| Benchmarks: the suite of the pull requests, every backend combination, the home page | `benchmark/CONTEXT.md` |
 | The logo and the favicon | `etc/CONTEXT.md` |
 | Releases, compat, formatting | `references/workflows.md` |
 | What is being worked on, open issues by priority, known problems | `state/STATUS.md` |

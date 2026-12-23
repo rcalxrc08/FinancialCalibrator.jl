@@ -42,7 +42,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   ForwardDiff's `GradientConfig` (the mixture does not). Enzyme over Enzyme stops at EnzymeAD/Enzyme.jl#4005. As
   `conditions_backend`, DI returns Enzyme forward's `TupleArray` (JuliaDiff/DifferentiationInterface.jl#754, by design):
   `loss_gradient` converts it to the asserted `Vector`.
-- Benchmark of every combination, 2026-11-20 (`bench/`, results in `bench/results_2026-11-20.txt`, tables in
+- Benchmark of every combination, 2026-11-20 (`benchmark/backends/`, results in `benchmark/backends/results/2026-11-20.txt`, tables in
   `docs/src/backends.md` "Which backend"): inside, Enzyme forward is the fastest (up to a third less than ForwardDiff on
   Lewis/Cos), reverse modes build the `vol_errors` Jacobian per quote (100-300x slower); outside, Zygote and Enzyme reverse
   tie with ForwardDiff on 99 quotes, ForwardDiff for the full Jacobian; the device pays from ~1000 quotes, Float32 only on
@@ -143,7 +143,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
 - **Enzyme and functions that return their argument** (#41, 2026-12-08). The flat quotes went through `flat_quotes`,
   the identity on a flat vector (#25). Enzyme compiled it as a call (`@inline` did not change that) that returns the
   quotes, and when those are the constant data of the market (the default of `vol_errors`, in a closure over globals,
-  as in `bench/` or a script) it could not prove the returned memory inactive: the `vol_errors` Jacobian on Lewis and
+  as in `benchmark/backends/` or a script) it could not prove the returned memory inactive: the `vol_errors` Jacobian on Lewis and
   Cos asked for runtime activity in both modes (the closed form, and every loss gradient, were fine). `quote_errors`
   and `half_squared_errors` now dispatch on the layout instead (D-016). Tested with module-level `const` data in
   `test/models_methods.jl`: the locals of a testset do not show it.
