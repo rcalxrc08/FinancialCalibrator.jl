@@ -28,8 +28,8 @@ models = ["Black–Scholes" => BlackScholesProcess(0.2), "Merton" => MertonProce
 reference = LewisMethod(3200.0, 512001)
 # The tolerance forms (FinancialFFT 0.9, 0.10) choose the size per maturity from a price tolerance ε, in the units of the
 # prices (DAX: S0 ≈ 10514, so ε = 1e-4 is 1e-8 of the spot; the volatility error is about ε / vega): no tuning.
-# Both choose it once, in the cache of the loss, at the parameters the cache is
-# built with, and calibrate chooses it again at its optimum (#47, #55): so each point is priced with the cache of its own
+# Both choose it once, in the plan of the loss, at the parameters the plan is
+# built with, and calibrate chooses it again at its optimum (#47, #55): so each point is priced with the plan of its own
 # parameters. Where ε needs more than N_max nodes (Lewis on Variance Gamma, whose characteristic function decays as a
 # power), the cell says so.
 settings = [CosMethod(128), CosMethod(256), CosMethod(512), CosMethod(1024), CosMethod(2048), LewisMethod(100.0, 1001), LewisMethod(100.0, 2001), LewisMethod(100.0, 4001), LewisMethod(200.0, 4001), LewisMethod(400.0, 8001), LewisMethod(800.0, 16001), CosMethod(1e-4), CosMethod(1e-6), LewisMethod(1e-4), LewisMethod(1e-6), CarrMadanLewisMethod(400.0, 14), CarrMadanMethod(400.0, 14)]

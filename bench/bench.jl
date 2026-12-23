@@ -8,8 +8,8 @@
 #             host64 | host32 | dev64 | dev32  (flat dividend, so that the same data go to the GPU)
 #   PART      A <backend>                   gradient of loss and Jacobian of vol_errors in the variables
 #             B <autodiff> <polish> <opt>   calibrate(…, opt; autodiff, polish_backend), opt NM or LBFGS
-#             C <outer> <conditions> <x> <y> gradient of w' calibrated_parameters(v)
-#             J <backend>                   full Jacobian ∂p*/∂v
+#             C <outer> <conditions> <x> <y> gradient of w' calibrated_parameters(res, x) in the market inputs
+#             J <backend>                   full Jacobian ∂p*/∂x, over the quotes, the spot, the dividends and the rates
 # Quotes are synthetic (a known model on the DAX strikes and maturities): a well-conditioned optimum.
 using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, Optim, LinearAlgebra, Printf, Dates
 import ForwardDiff, Zygote, Mooncake, Enzyme
@@ -103,26 +103,27 @@ elseif part == "B"
     end
     println("RES | $tag | autodiff ", ARGS[4], " polish ", ARGS[5], " ", ARGS[6], " | ", res)
 elseif part in ("C", "J")
-    v0 = copy(flatview(mkt.Volatility))
+    v0 = market_inputs(und, mkt)
     np = length(FMC.parameter_vector(FMC.get_parameters(model)))
     w = T.(collect(1:np))
-    # the reference, on the Float64 host problem: ForwardDiff through calibrated_parameters_function (default chunk), Zygote
-    # outer on the big surface
-    vh = flatview(mh.Volatility)
-    fh(v) = calibrated_parameters(modelh, und64, methodh, mh, v)
-    Fh = calibrated_parameters_function(modelh, und64, methodh, mh)
+    # the reference, on the Float64 host problem: ForwardDiff outside (default chunk), Zygote on the big surface
+    xh = market_inputs(und64, mh)
+    resh = calibrate(modelh, und64, methodh, mh)
+    fh(x) = calibrated_parameters(resh, x)
     big = scen == "big"
-    calibrated_parameters(model, und, method, mkt, v0)   # one calibration: the first call below is the compilation of the derivatives
+    calibrate(model, und, method, mkt)   # one calibration: the first call below is the compilation of the derivatives
+    # each timing includes a calibration, as before 0.7 (#75), when calibrated_parameters calibrated inside. ForwardDiff with
+    # the default chunk: one chunk for all the inputs hits a cliff of DifferentiationInterface's batched pushforward with
+    # ImplicitDifferentiation 0.9.5 (2026-12-10: 8 → 88 ms on the mixture; 234 s to compile 100 tangents)
     if part == "C"
         outer, cb, xb, yb = ARGS[4], backend(ARGS[5]), backend(ARGS[6]), backend(ARGS[7])
-        f(v) = dot(w, calibrated_parameters(model, und, method, mkt, v; conditions_backend = cb, implicit_backends = (x = xb, y = yb)))
-        gref = big ? Zygote.gradient(v -> dot(Float64.(w), fh(v)), vh)[1] : ForwardDiff.gradient(v -> dot(Float64.(w), Fh(v)), vh)
+        gref = big ? Zygote.gradient(x -> dot(Float64.(w), fh(x)), xh)[1] : ForwardDiff.gradient(x -> dot(Float64.(w), fh(x)), xh)
         res = try
-            # ForwardDiff: a fresh calibrated_parameters_function per gradient (one calibration, then every chunk reuses it)
-            # and the default chunk. One chunk for all the quotes hits a cliff of DifferentiationInterface's batched
-            # pushforward with ImplicitDifferentiation 0.9.5 (2026-12-10: 8 → 88 ms on the mixture; 234 s to compile 100 tangents)
-            fresh_fd() = (F = calibrated_parameters_function(model, und, method, mkt; conditions_backend = cb, implicit_backends = (x = xb, y = yb)); ForwardDiff.gradient(v -> dot(w, F(v)), v0))
-            grad = outer == "FD" ? fresh_fd : (() -> DI.gradient(f, backend(outer), v0))
+            function grad()
+                cal = calibrate(model, und, method, mkt)
+                f(x) = dot(w, calibrated_parameters(cal, x; conditions_backend = cb, implicit_backends = (x = xb, y = yb)))
+                return outer == "FD" ? ForwardDiff.gradient(f, v0) : DI.gradient(f, backend(outer), v0)
+            end
             g, t1, t = timed(grad; n = 3)
             @sprintf("first %s | run %s | err %.0e", fmt(t1), fmt(t), norm(Array(g) - gref) / norm(gref))
         catch e
@@ -130,11 +131,14 @@ elseif part in ("C", "J")
         end
         println("RES | $tag | outer ", ARGS[4], " cond ", ARGS[5], " x ", ARGS[6], " y ", ARGS[7], " | ", res)
     else
-        Jref = big ? Zygote.jacobian(fh, vh)[1] : ForwardDiff.jacobian(Fh, vh)
+        Jref = big ? Zygote.jacobian(fh, xh)[1] : ForwardDiff.jacobian(fh, xh)
         bname = ARGS[4]
-        pstar(v) = calibrated_parameters(model, und, method, mkt, v)
         res = try
-            jac = bname == "FD" ? (() -> ForwardDiff.jacobian(calibrated_parameters_function(model, und, method, mkt), v0)) : (() -> DI.jacobian(pstar, backend(bname), v0))
+            function jac()
+                cal = calibrate(model, und, method, mkt)
+                pstar(x) = calibrated_parameters(cal, x)
+                return bname == "FD" ? ForwardDiff.jacobian(pstar, v0) : DI.jacobian(pstar, backend(bname), v0)
+            end
             J, t1, t = timed(jac; n = 3)
             @sprintf("first %s | run %s | err %.0e", fmt(t1), fmt(t), norm(Array(J) - Jref) / norm(Jref))
         catch e

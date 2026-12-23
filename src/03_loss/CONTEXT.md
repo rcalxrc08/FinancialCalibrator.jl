@@ -6,7 +6,7 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
 
 | Load | Why |
 |:--|:--|
-| `loss.jl` | `loss_cache` (with `methods`, one per maturity with quotes), `resize_methods!`, `vol_errors` (and `quote_errors`, positional, D-016), `maturity_errors`, `active_prices`, `loss`, `half_squared_errors` (the broadcast form for every method, D-017; `all_active_prices`, a loop of `vcat`s on the host, #41 item 9), `numerical_failure`, `priceable` |
+| `loss.jl` | `loss_cache` (with the pricing `plan`), `with_market_numbers` (the cache on another spot, dividends and rates, #75), `widen_plan!`, `vol_errors` (and `quote_errors`, positional, D-016), `maturity_errors`, `maturity_prices`, `loss`, `half_squared_errors` (the broadcast form for every method, D-017; `all_active_prices`, a loop of `vcat`s on the host, #41 item 9), `numerical_failure`, `priceable` |
 | `parametrization.jl` | `Parametrization`, `default_parametrization` per model |
 | `backends.jl` | `default_backend()`: ForwardDiff when loaded, FiniteDiff otherwise |
 | `ext/FinancialCalibratorMooncakeExt.jl` | the Mooncake rule of `loss`, when changing `loss` or `loss_value` |
@@ -17,9 +17,10 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
 ## Process
 
 - `loss_cache` builds once what does not depend on the parameters, and must not mutate arrays (Zygote traces it).
-  The method of each maturity is `cache.methods[j]` for `cache.active[j]`: a method that sizes itself from a tolerance
-  is sized there once, and `resize_methods!` (called by the solver at the optimum, never differentiated) sizes it again
-  where it no longer meets its tolerance (D-011).
+  Every maturity is priced on `cache.plan`, moved to the parameters once per loss (`with_model`) and to the market of
+  each maturity (`with_market`): the exponent of a Lévy model is evaluated once (D-020). A method that sizes itself
+  from a tolerance is sized there once, and `widen_plan!` (called by the solver, never differentiated) widens it where it no
+  longer meets its tolerance (D-011).
 - The quotes are flat (`flatview(mkt.Volatility)`, maturity by maturity, #25): `cache.flat.positions` index them, from
   the offsets of the maturities (`quote_range`). `vols` may also be shaped as the surface (`VectorOfVectors`), flattened
   by `flat_quotes` after `check_surface_size`.

@@ -21,6 +21,20 @@ said that the GPU overtakes the CPU near 500 strikes: on this laptop the CPU sta
 
 ## Current focus
 
+Branch `claude/ecstatic-einstein-pxb4xu` (2026-12-22, for review, 0.7.0, breaking): rcalxrc08/FinancialMonteCarlo.jl#94 and #75.
+Needs FinancialMonteCarlo 0.12.2 and FinancialFFT 0.11.4, released in this order (their branches have the same name).
+
+- The loss prices on one plan (D-020): the exponent of a Lévy model once for all the maturities. The FinancialFFT extension is
+  gone.
+- `CalibrationProblem`, `init`, `solve!`, `with_market` (D-021); `calibrate` is `solve!(init(...))`.
+- `calibrated_parameters(res, x)`, `x = market_inputs(und, mkt)` (D-022): the sensitivities to the spot, the dividends and
+  the rates too. The forms of the quotes alone are deprecated, to delete in 0.8 (`src/05_sensitivities/deprecated.jl`).
+- The polish takes undamped steps at the rounding floor (D-023) and learns the curvature of the residuals (D-024).
+- The sizes of `CosMethod(ε)` and `LewisMethod(ε)` are checked at the optimum before the polish too (D-011): one polish less where
+  they grow, Heston on DAX with `CosMethod(1e-6)` 91 → 68 ms.
+- `test/reactant` runs again. Found on the way: with a method too coarse the sensitivities are silently wrong (#88).
+- Not run: `test/gpu.jl` (updated, no GPU there), `bench/run_all.sh` (the timings of `docs/src/backends.md` are of 0.6.2).
+
 0.6.0 released 2026-12-17 (PR #72, D-019): `Parametrization.from_params` takes `get_parameters(model)`, a NamedTuple
 (FinancialMonteCarlo 0.12), and the defaults read the parameters by name; `to_params` still gives the flat vector.
 Suite 619/619 with FinancialMonteCarlo 0.12.0 and FinancialFFT 0.10.9 (GPU 50 and SPX 8 included). PR #68 (option

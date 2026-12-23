@@ -145,7 +145,8 @@ the details stay in the reference each entry points to.
   methods of the cache share one type; one covers another where its tail is as small and its terms as many once scaled
   by the ratio of the logs of the tails (never below the ratio of the widths). Without `cos_fixed_method` the
   extension leaves `CosMethod(ε)` choosing at every pricing.
-- **Status:** active
+- **Status:** active; since D-020 the sizes live in the plan, and since 0.7.0 they are checked at the optimum before the polish
+  too: Heston on DAX with `CosMethod(1e-6)` needs 14 Jacobians in the polish, 27 when it ran on sizes about to change
 
 ## D-012 (2026-12-08, #33, #52) The default first stage is LBFGS with MoreThuente when autodiff differentiates
 
@@ -310,3 +311,87 @@ were set at the same time.
 - **Consequences:** breaking (0.6.0): a user's `from_params` receives a `NamedTuple` (positional `p[i]` still works on
   scalar fields; `log.(p)` does not). Compat FinancialMonteCarlo 0.12.
 - **Status:** active
+
+## D-020 (2026-12-22, rcalxrc08/FinancialMonteCarlo.jl#94) The loss prices on one plan
+
+- **Decision:** `loss_cache` keeps one pricing plan (`calibration_plan`, FinancialMonteCarlo's `init(method, model, und,
+  zero_rate)`) instead of a method per maturity. A loss moves it to its parameters once (`with_model`), to the underlying
+  and the rate of each maturity (`with_market`) and solves it on the smile. The sizes of a method from a tolerance live in
+  the plan, sized at the start and widened by FinancialMonteCarlo's `widen!`. `maturity_method`, `method_covers`,
+  `method_union` and the FinancialFFT extension (D-011) are gone.
+- **Why:** the maturities of a Lévy model share the characteristic exponent, evaluated nine times on DAX; and the hooks
+  of D-011 were the calibrator's knowledge of FinancialFFT's grids, which the plan keeps on their own side. Any package
+  that gives its method a plan is faster here with no code of the calibrator.
+- **Consequences:** FinancialMonteCarlo 0.12.2, FinancialFFT 0.11.4. The same prices, bit for bit. A method without a plan of
+  its own (Monte Carlo, Vibrato, the closed forms) goes through the generic one, `pricer` at every solve. A trial point whose
+  tolerance needs more nodes than the method allows is an `Inf` loss, no longer the end of the calibration (Variance
+  Gamma on DAX with `CosMethod(1e-4)`); at the start and at the optimum the error is thrown.
+- **Status:** active, supersedes the hooks of D-011
+
+## D-021 (2026-12-22, rcalxrc08/FinancialMonteCarlo.jl#94) A calibration is init and solve!, moved by with_market
+
+- **Decision:** `CalibrationProblem` says what to calibrate, `init(problem, optimizer, options; ...)` sets it up,
+  `solve!(cache)` runs it, `with_market(cache, [und,] mkt)` moves it to another market and starts from the last solution.
+  `calibrate(...)` is `solve!(init(CalibrationProblem(...), ...))`. The functions are CommonSolve's.
+- **Why:** the same surface is calibrated again as the market moves, and `calibrate` started from the model every time. The
+  names are those of the SciML packages, and the plans of FinancialMonteCarlo use them too. CommonSolve brings the names and
+  the contract, not speed: what is faster is what the cache keeps.
+- **Consequences:** `with_market` returns a new calibration (the quotes in the loss depend on the market) and leaves the
+  first one, whose result keeps its derivatives; only the start is updated by `solve!`. No `reinit!`: it is SciMLBase's, and a
+  mutation that dual numbers and Zygote do not go through.
+- **Status:** active
+
+## D-022 (2026-12-22, #75) The sensitivities come from the result, in every market input
+
+- **Decision:** `calibrated_parameters(res, x)` differentiates the calibration `res`, which keeps its cache, its solution and
+  the memo of D-009. `x = market_inputs(und, mkt)` is one flat vector: the quotes, the spot, a dividend and a zero rate per
+  maturity. The conditions stay linear in the inputs (D-010): B = ∂ₓ∇ᵧL at the solution, -Jᵀ for the quotes and
+  `market_columns` for the rest. The forms of the quotes alone are deprecated for one release.
+- **Why:** the old form took the arguments of `calibrate` again, calibrated again, and nothing checked that they were
+  the same; the spot, the dividends and the rates had no derivative. A flat vector is what every AD package takes. A
+  dividend per maturity even for a flat yield: the underlying may have a curve, and the layout then depends on nothing
+  but the surface (sum the columns for a flat yield).
+- **Consequences:** breaking (0.7.0). A result holds its market data and plan (a compact `show`). Every maturity depends on its
+  own dividend and rate only, so three directions, the spot, all the dividends, all the rates, give the 1 + 2m
+  columns. The strikes are fixed: the spot column is at fixed strikes and fixed quoted volatilities. An `ArgumentError`
+  without `polish = true` or with an `Inf` loss: the theorem needs the optimum.
+- **Status:** active, extends D-009 and D-010
+
+## D-023 (2026-12-22, #75) At the rounding floor the polish takes undamped steps
+
+- **Decision:** where the decrease a step promises is below `sqrt(eps)` of the loss and the step is rejected, the next one
+  has `μ = sqrt(eps)`; the polish ends if it is rejected too. In the gradient phase the steps stay undamped, and it ends when
+  the promised decrease has not halved.
+- **Why:** a calibration started next to its solution reaches the floor after two steps, with `μ` hardly reduced from
+  1e-2. The curvatures of Variance Gamma on DAX go from 0.006 to 248, so `μ = 1e-3` left 91% of the gradient in the flattest
+  direction, and the polish raised `μ` and stopped: a bump of 1e-5 of a quote moved the parameters 20% more than their
+  derivative. A calibration from afar hid it: two of them stop at the same distance from their optima, and the
+  difference is right. The promised decrease and not |∇L|: Gauss–Newton steps shrink the error in the norm of JᵀJ, and
+  |∇L| may rise on the way.
+  The phase also ends at a relative step of `sqrt(eps) / 256` (6e-11): Heston's Gauss–Newton steps shrink by a third only, and
+  the last digits cost four Jacobians. `sqrt(eps) / 16` was too early: bumps of 1e-6 were then 5e-3 off.
+- **Consequences:** central differences of recalibrated parameters agree with the derivatives to 6e-6 for bumps of 1e-4,
+  4e-5 for 1e-5 and 3e-4 for 1e-6 (Heston `CosMethod(1024)` and Variance Gamma `LewisMethod(400, 8001)` on DAX, the worst of
+  seven inputs). With a method too coarse for the model they do not agree at any bump (#88). It cannot walk: every step of
+  the phase halves the promise.
+- **Status:** active, replaces the three rejections of #37
+
+## D-024 (2026-12-23, #75) The polish learns the curvature of the residuals
+
+- **Decision:** the Hessian of a polish step is `JᵀJ + S`, with `S ≈ Σ eᵢ ∇²eᵢ` a symmetric rank one update from the change of
+  the Jacobian over the last step, `(J_new - J)ᵀ e_new ≈ S δ` (`residual_curvature`, after Dennis, Gay and Welsch 1981),
+  which prices nothing. `S` is left out where `JᵀJ + S` is not positive definite, forgotten where it exceeds `JᵀJ` along the step,
+  and reset after a rejected step. Where the undamped step is short (`eps^(1/4)`) and promises less than the rounding floor, the
+  steps are undamped from the start instead of after a rejection (D-023). Where it is long and promises less than 1/128 of the
+  floor, the polish ends: a flat valley.
+- **Why:** the undamped steps of D-023 reach the optimum but converge linearly, with a ratio of 0.18 for Variance Gamma and
+  0.37 for Heston on DAX, 7 and 13 Jacobians where 0.6.2 stopped early: whole calibrations 14% slower for Variance Gamma with
+  `CosMethod(1e-4)`, 4% for Heston `CosMethod(256)`. The jumps up of Kou vanish on DAX (condition number 1e15): without the rule for
+  the valley its polish walked up to 82 Jacobians for 1e-9 of the loss, until a singular solve happened to be rejected.
+- **Consequences:** 3 to 5 Jacobians instead of 5 to 14 for Variance Gamma, NIG, Heston and Merton, 17 instead of 22 for Kou,
+  and a Newton step at the end of 1e-13 to 2e-11 instead of 2e-12 to 1e-10. The losses are the same to 1e-9. The largest component
+  of the gradient at the end is 1e-14 to 1e-12 for the first four models (0.6.2: 1e-13 to 4e-8; one case of Merton rose, 1e-12 to
+  3e-11), and 1e-12 to 1e-8 for Kou, larger than that of 0.6.2 from one start of three with `CosMethod(1e-6)` (1e-9 to 1.5e-8).
+- **Alternatives:** the exact second derivatives (a Hessian of the residuals costs more than the Jacobians it saves); a frozen
+  Jacobian (it converges to another point); polishing before the size check as 0.6.2 (no faster).
+- **Status:** active, extends D-023

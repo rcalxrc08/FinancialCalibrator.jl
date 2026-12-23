@@ -54,8 +54,10 @@ mkt = MarketData(maturities, [Date(2026) + Day(round(Int, 365 * T)) for T in mat
 variables = Parametrization(x -> [exp(x[1]), exp(x[2]), zero(x[1]), exp(x[3]), tanh(x[4]), exp(x[5])],
                             p -> [log(p[1]), log(p[2]), log(p[4]), atanh(p[5]), log(p[6])])
 start = HestonProcess(0.3, 0.25, 0.0, 1.0, -0.3, 0.06)
-calibrated(w) = calibrated_parameters(start, underlying, method, mkt, w; parametrization = variables, min_vega = 0)
-quotes = flatview(mkt.Volatility)   # every quote, maturity by maturity
+res = calibrate(start, underlying, method, mkt; parametrization = variables, min_vega = 0)
+x₀ = market_inputs(underlying, mkt)
+quotes = flatview(mkt.Volatility)   # every quote, maturity by maturity: the first entries of x₀
+calibrated(w) = calibrated_parameters(res, [w; x₀[length(w)+1:end]])   # at the spot, dividends and rates of the market
 nothing # hide
 ```
 

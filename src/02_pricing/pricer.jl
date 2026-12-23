@@ -3,13 +3,16 @@
 # strikes live. A method already in CudaMode moves host strikes to the device by itself.
 calibration_method(method::FinancialMonteCarlo.AbstractMethod, ::AbstractArray) = method
 
-# The method that prices the smile of one maturity in the loss (#47): the method as given. A method that chooses its
-# size from a tolerance at every pricing (FinancialFFT's LewisMethod(ε): about one and a half prices each time) gets
-# its size here, once per maturity, at the parameters of the model the cache is built with (the extension for
-# FinancialFFT); the loss then prices with fixed sizes, constants for every AD back-end.
-maturity_method(method::FinancialMonteCarlo.AbstractMethod, model, und, zero_rate, smile) = method
-# Whether the fixed method of a maturity is at least as accurate as the one its tolerance gives at other parameters (see
-# resize_methods!): always for a method without a tolerance. If not, the method that covers both replaces it.
-method_covers(fixed, required) = true
-method_union(fixed, required) = fixed
-ChainRulesCore.@non_differentiable maturity_method(::Any, ::Any, ::Any, ::Any, ::Any)
+# The plan that prices the smiles of the loss (FinancialMonteCarlo.jl#94): the method set up at `model`. It keeps what the
+# method can reuse when the parameters change (FinancialFFT: the grids, the exponent of a Lévy model shared by the maturities, the
+# sizes that a tolerance needs at each maturity). Its sizes are chosen here, at `model`: the loss prices with them until
+# widen_plan! changes them.
+function calibration_plan(method::FinancialMonteCarlo.AbstractMethod, model, underlyings, zero_rates, smiles)
+    plan = init(method, model, first(underlyings), first(zero_rates))
+    foreach((und, zero_rate, smile) -> widen_sizes!(plan, model, und, zero_rate, smile), underlyings, zero_rates, smiles)
+    return plan
+end
+# The sizes that price `smile` widened where they no longer meet the tolerance of the method at `model`, and chosen where
+# none was yet. Returns whether a size of before changed; false for a method without a tolerance.
+widen_sizes!(plan, model, und, zero_rate, smile) = FinancialMonteCarlo.widen!(model, und, zero_rate, plan.method, plan.structure, smile)
+ChainRulesCore.@non_differentiable calibration_plan(::Any, ::Any, ::Any, ::Any, ::Any)

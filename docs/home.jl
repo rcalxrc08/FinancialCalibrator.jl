@@ -31,7 +31,7 @@ function model_surface(d, strikes, maturities)
     cache = FinancialCalibrator.loss_cache(d.calibrated, d.und, d.method, grid; min_vega = 0)
     vols = fill(NaN, length(maturities), length(strikes))
     for i in eachindex(maturities)
-        prices = vec(pricer(d.calibrated, cache.underlyings[i], cache.zero_rates[i], cache.method, cache.smiles[i]))
+        prices = vec(pricer(d.calibrated, cache.underlyings[i], cache.zero_rates[i], d.method, cache.smiles[i]))
         for (n, j) in enumerate(cache.quoted[i])
             prices[n] > 3e-5 * S0 || continue                  # below the accuracy of the quadrature
             vols[i, j] = try
@@ -174,7 +174,7 @@ function error_figure(theme, d)
 end
 
 # ∂p*/∂v of the calibrated Heston parameters, one heatmap per parameter over the surface: the implicit derivatives of
-# calibrated_parameters, a 6 × 108 Jacobian from one ForwardDiff call.
+# calibrated_parameters, the columns of the 108 quotes in the Jacobian of one ForwardDiff call.
 const PARAMETER_NAMES = ["σ (vol of variance)", "σ₀ (initial vol)", "λ", "κ (mean reversion)", "ρ (correlation)", "θ (long-run variance)"]
 function sensitivity_figure(theme, d, J)
     v = viz(theme)
@@ -335,7 +335,7 @@ let d = DAX, S0 = DAX.und.S0
     smiles = model_surface(d, smile_strikes, d.mkt.TimeToMaturity)
     save_themes(theme -> smiles_figure(theme, d, smile_strikes, smiles), "home-smiles")
     save_themes(theme -> error_figure(theme, d), "home-errors")
-    J = ForwardDiff.jacobian(w -> calibrated_parameters(d.model, d.und, d.method, d.mkt, w), flatview(d.mkt.Volatility))
+    J = ForwardDiff.jacobian(x -> calibrated_parameters(d.res, x), market_inputs(d.und, d.mkt))[:, eachindex(flatview(d.mkt.Volatility))]
     save_themes(theme -> sensitivity_figure(theme, d, J), "home-sensitivities")
     p = d.res.OptimalParam
     cache = FinancialCalibrator.loss_cache(d.model, d.und, d.method, d.mkt)

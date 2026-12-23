@@ -1,12 +1,13 @@
 # Stage 05: sensitivities
 
-The calibrated parameters as a differentiable function of the quoted volatilities.
+The calibrated parameters as a differentiable function of the market: the quotes, the spot, the dividends, the zero rates.
 
 ## Inputs
 
 | Load | Why |
 |:--|:--|
-| `sensitivities.jl` | `CalibrationSolver` (memo of the last quotes, solution and byproduct, #48), `LinearQuotes` (the byproduct: B = -J₀ᵀ S, #49), `CalibrationConditions` (linear in the quotes, D-010; on the device `quotes_term` reduces J₀ᵀ (S v - S v₀) to host numbers, #50), `implicit_calibration`, `calibrated_parameters`, `calibrated_parameters_function` |
+| `sensitivities.jl` | `market_inputs` and `split_market_inputs` (the layout of `x`, #75), `CalibrationSolver` (memo of the last inputs, solution and byproduct, kept in the result, #48), `LinearInputs` (the byproduct, B = ∂ₓ∇ᵧL, #49) and `market_columns` (its columns for the spot, the dividends and the rates), `CalibrationConditions` (linear in the inputs, D-010, D-022; on the device `inputs_term` reduces B (x - x₀) to host numbers, #50), `implicit_calibration`, `calibrated_parameters` |
+| `deprecated.jl` | the forms of the quotes alone, `calibrated_parameters(model, ...)` and `calibrated_parameters_function`: to delete in 0.8 |
 | `references/sensitivities.md` | backends verified, the methods whose derivatives are wrong (Cos on VG/NIG) |
 | `references/autodiff.md` | the outer and inner backends, the Enzyme rules of the extension |
 | `ext/CONTEXT.md` | when touching the Enzyme or Mooncake rules |
@@ -14,18 +15,22 @@ The calibrated parameters as a differentiable function of the quoted volatilitie
 ## Process
 
 - The optimizer is never differentiated: ImplicitDifferentiation applies ∂x*/∂v = −(∂ₓ∇ₓL)⁻¹ ∂ᵥ∇ₓL at the solution.
-- The quotes `v` are flat, `flatview(mkt.Volatility)` (every quote, maturity by maturity; #25, D-015): the solver, the
-  conditions and `implicit_variables` take an `AbstractVector`. `calibrated_parameters` and the function of
-  `calibrated_parameters_function` also take the surface (`VectorOfVectors`), which they flatten before the implicit
-  function (`flat_quotes`).
+- The inputs `x` are one flat vector, `market_inputs(und, mkt)`: the quotes `flatview(mkt.Volatility)` (every quote,
+  maturity by maturity; #25, D-015), the spot, then a dividend and a zero rate per maturity. The solver, the conditions and
+  `implicit_variables` take an `AbstractVector`. The quotes in the loss, their call flags and the sizes of the plan are
+  those of the result, for every `x`.
+- The result (`CalibratedData`) is a constant for every backend: `NoTangent` for Mooncake, `inactive_type` for Enzyme.
+- `market_columns` differentiates the market inside and the variables outside: the other nesting was wrong with
+  FinancialToolbox ≤ 0.8.10 (its D-017).
 - The derivatives are only as good as the Hessian: at an ill-conditioned optimum (the shifted mixture on DAX goes to the
   Bachelier limit, condition number 5e9) they depend on rounding, whatever the backend.
 
 ## Outputs
 
-`calibrated_parameters(model, und, method, mkt, vols; conditions_backend, implicit_backends, ...)`, `vols` the flat
-quotes. Checked by `test/runtests.jl` (BS against 1/n, recalibration, a strike grid per maturity) and
-`test/models_methods.jl` (−H⁻¹∂ᵥ∇L, Zygote, Mooncake, Enzyme, on surfaces with strikes of their own per maturity).
+`calibrated_parameters(res, x; conditions_backend, implicit_backends)`, `res` from `calibrate` with `polish = true`.
+Checked by `test/runtests.jl` (BS against 1/n, recalibration, a strike grid per maturity) and
+`test/models_methods.jl` (−H⁻¹∂ₓ∇L over every input, recalibration, Zygote, Mooncake, Enzyme, on surfaces with strikes of
+their own per maturity).
 
 ## Verify (Kaimon)
 
@@ -33,5 +38,5 @@ Run in a session of this project after a change here (`ex(q = false, ...)`; setu
 
 | Check | Expect |
 |:--|:--|
-| `calibrated_parameters(bs, AnalyticMethod(), msyn)` on the synthetic surface of stage 04 | equal to `calibrate(...).OptimalParam` |
-| derivatives (−H⁻¹∂ᵥ∇L, every backend): need ForwardDiff/Zygote/Mooncake/Enzyme, which are test dependencies only | `run_tests()` green (the session's project env cannot load them) |
+| `res = calibrate(bs, und, AnalyticMethod(), msyn)`; `calibrated_parameters(res, market_inputs(und, msyn))` on the synthetic surface of stage 04 | equal to `res.OptimalParam` |
+| derivatives (−H⁻¹∂ₓ∇L, every backend): need ForwardDiff/Zygote/Mooncake/Enzyme, which are test dependencies only | `run_tests()` green (the session's project env cannot load them) |

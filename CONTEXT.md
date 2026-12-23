@@ -5,10 +5,10 @@ Find the task, open the contract it points to, and load only the inputs listed t
 | Task | Contract |
 |:--|:--|
 | New data source, a change in parsing, dates, the CBOE chain, `MarketData` | `src/01_market_data/CONTEXT.md` |
-| A closed form for a model, the `pricer` hook, the GPU mode of a method | `src/02_pricing/CONTEXT.md` |
+| A closed form for a model, the pricing plan of the loss, the GPU mode of a method | `src/02_pricing/CONTEXT.md` |
 | Which quotes enter the loss, `vol_errors`, `loss`, a parametrization, the default backend | `src/03_loss/CONTEXT.md` |
-| The optimizer, the polish, `calibrate`, `CalibratedData` | `src/04_calibration/CONTEXT.md` |
-| `calibrated_parameters`, implicit derivatives, AD backends inside them | `src/05_sensitivities/CONTEXT.md` |
+| The optimizer, the polish, `calibrate`, `CalibrationProblem`, `init`/`solve!`, `CalibratedData` | `src/04_calibration/CONTEXT.md` |
+| `calibrated_parameters`, `market_inputs`, implicit derivatives, AD backends inside them | `src/05_sensitivities/CONTEXT.md` |
 | Rules for Enzyme, Mooncake, CUDA | `ext/CONTEXT.md` |
 | Adding or running tests, CI | `test/CONTEXT.md` |
 | Documentation pages, figures, benchmarks | `docs/CONTEXT.md` |
@@ -24,4 +24,5 @@ data flow), `conventions.md`, `autodiff.md`, `dependencies.md`, `workflows.md`, 
 
 The stages communicate through Julia values, not files: 01 returns `(underlying, mkt::MarketData)`; 02 gives
 `pricer(model, ZeroRate(r), method, smile)`; 03 builds `loss_cache` and evaluates `vol_errors`/`loss`; 04 returns
-`CalibratedData`; 05 returns the parameters as a differentiable function of the flat quotes, `flatview(mkt.Volatility)`.
+`CalibratedData`, which keeps its calibration; 05 turns it into the parameters as a differentiable function of the market,
+`market_inputs(und, mkt)`: the flat quotes, the spot, the dividends and the zero rates.

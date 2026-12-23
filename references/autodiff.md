@@ -6,8 +6,8 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   on fixed paths: right for smooth payoffs, biased for barriers and binaries (the knock-out is not differentiated).
 - Timings (VG/Lewis, 15 quotes, `docs/src/backends.md`): once compiled a gradient of `calibrated_parameters` costs about
   one calibration (0.1-0.2 s: NelderMead 128 loss evaluations at 0.75 ms, then the polish); the implicit derivatives ~8 ms.
-  ForwardDiff's default chunk re-runs the calibration per chunk with `calibrated_parameters`: use
-  `calibrated_parameters_function` (one calibration, #48) and keep the default chunk. Not one chunk for all the quotes:
+  `calibrated_parameters(res, x)` calibrates nothing at the inputs of `res`, whatever ForwardDiff's chunk (the memo of the
+  result, #48, D-022): keep the default chunk. Not one chunk for all the inputs:
   since ImplicitDifferentiation 0.9.5 (its #238) a chunk is one batched pushforward of the conditions, and
   DifferentiationInterface's ForwardDiff duals for B tangents cost ~B² and compile for minutes past B ≈ 30 (`Dual.(x,
   tx...)`, a broadcast with one argument per tangent: 100 tangents 77 ms and 234 s to compile, 12 tangents 7 μs;
@@ -17,7 +17,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   calibration are compilation (ForwardDiff 14 s, Zygote 29 s, Mooncake 30 s, Enzyme 80-90 s; Mooncake as inner `x` is
   reverse over forward through the pricer: ~140 s, 4x slower at run time). On the MX150 the device is launch-bound on
   DAX (a loss 7-9 ms whatever the precision): Float32 pays only on large smiles (2000 strikes, Cos 4096: 6.7 ms vs 14 ms). Benchmark each backend in a fresh process: in one process later cases reuse compiled code.
-  Enzyme (#20, #21): `calibrated_parameters` calls `calibrated_variables(vols, setup...)` (build the implicit function
+  Enzyme (#20, #21): `calibrated_parameters` calls `calibrated_variables(x, setup...)` (build the implicit function
   and call it); `ext/FinancialCalibratorEnzymeExt.jl` (weak dep EnzymeCore) gives it forward, augmented primal and
   reverse rules that build the implicit function as plain Julia code and delegate to ImplicitDifferentiation's own
   Enzyme rules with `Const(implicit)`, keeping only `y` of `(y, z)`, and with the return activity of `(y, z)`, not that of

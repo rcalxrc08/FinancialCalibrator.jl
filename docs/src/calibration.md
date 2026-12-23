@@ -194,18 +194,22 @@ and where ``\partial_x g`` is invertible
 ```
 
 since ``\partial_v g = -J^\top``. The FinancialFFT page computes ``H``, ``J`` and the product by hand. Here
-[`calibrated_parameters`](@ref) is the calibration as a function of the quoted volatilities, with these derivatives
+[`calibrated_parameters`](@ref) is the calibration as a function of the market, with these derivatives
 as its rules ([ImplicitDifferentiation.jl](https://github.com/JuliaDecisionFocusedLearning/ImplicitDifferentiation.jl)
 builds them from the solver and the conditions ``g = 0``): a method for ForwardDiff's dual numbers and a ChainRules
-reverse rule. The whole ``6 \times n`` Jacobian is one call:
+reverse rule. It takes the result of [`calibrate`](@ref), and calibrates nothing at its market. The market is one vector,
+[`market_inputs`](@ref): the quotes, the spot, and a dividend and a zero rate per maturity. The whole
+``6 \times (n + 1 + 2m)`` Jacobian is one call, and [`split_market_inputs`](@ref) names its blocks of columns (`vols` has one per maturity):
 
 ```@example calibration
-v = flatview(mkt.Volatility)   # the quotes, maturity by maturity
-∂p_∂v = ForwardDiff.jacobian(w -> calibrated_parameters(start, underlying, method, mkt, w; parametrization = variables, min_vega = 0), v)
-size(∂p_∂v)
+x₀ = market_inputs(underlying, mkt)
+∂p_∂x = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), x₀)
+∂p = split_market_inputs(mkt, ∂p_∂x)
+∂p_∂v = reduce(hcat, ∂p.vols)   # a column per quote
+(quotes = size(∂p_∂v), spot = size(∂p.spot), dividends = size(∂p.dividends), rates = size(∂p.rates))
 ```
 
-Its columns follow the quotes, maturity by maturity: the strikes of the first maturity, then those of the second, and
+The columns of the quotes go maturity by maturity: the strikes of the first maturity, then those of the second, and
 so on. Row by row, on the grid of the quotes:
 
 ![The sensitivity of each calibrated parameter to each quote](assets/figures/implicit-light.svg)![The sensitivity of each calibrated parameter to each quote](assets/figures/implicit-dark.svg)
@@ -223,8 +227,8 @@ recalibrating:
 
 ```@example calibration
 i = 2 * length(strikes) + 4   # the fourth strike of the third maturity
-bump(h) = (w = copy(v); w[i] += h; w)
-recalibrate(h) = calibrated_parameters(start, underlying, method, mkt, bump(h); parametrization = variables, min_vega = 0)
+bump(h) = (x = copy(x₀); x[i] += h; x)
+recalibrate(h) = calibrated_parameters(res, bump(h))
 h = 1e-4
 (implicit = ∂p_∂v[:, i], recalibrated = (recalibrate(h) - recalibrate(-h)) / 2h)
 ```
@@ -232,6 +236,34 @@ h = 1e-4
 The implicit derivatives match the recalibration to the accuracy of the finite difference, and cost one solve and one
 pass of dual numbers instead of two calibrations per quote. The parameters ``\lambda`` (row 3), which the
 parametrization fixes, have no sensitivity.
+
+The spot, the dividends and the rates move the model prices of the quotes at fixed strikes and fixed quoted
+volatilities. A flat dividend yield moves the dividends of all the maturities, so its sensitivity is the sum of their
+columns:
+
+```@example calibration
+(spot = ∂p.spot, yield = vec(sum(∂p.dividends; dims = 2)), rates = ∂p.rates[:, 3])
+```
+
+## Calibrating again as the market moves
+
+[`CalibrationProblem`](@ref) says what to calibrate and [`init`](@ref) sets it up; `calibrate` is
+[`solve!`](@ref) on that. [`with_market`](@ref) moves the calibration to another market: it starts from the last
+solution, on the grids and the optimizer it already has.
+
+```@example calibration
+problem = CalibrationProblem(start, underlying, method, mkt; parametrization = variables, min_vega = 0)
+cache = init(problem)
+today = solve!(cache)
+moved = MarketData(mkt.TimeToMaturity, mkt.MaturityDates, mkt.ZeroRates, strikes, vols .+ 0.002)
+tomorrow = solve!(with_market(cache, moved))   # every quote 20 bp higher
+(losses = (today.LossCalls, tomorrow.LossCalls), first_order = today.OptimalParam + 0.002 * vec(sum(∂p_∂v; dims = 2)), calibrated = tomorrow.OptimalParam)
+```
+
+Each result keeps its own market and its derivatives. The names are those of
+[CommonSolve.jl](https://github.com/SciML/CommonSolve.jl), as for the
+[pricing plans](https://rcalxrc08.github.io/FinancialMonteCarlo.jl/) of FinancialMonteCarlo, on which the loss
+prices every maturity.
 
 !!! note "A smooth loss at the optimum"
     The theorem holds where ``g = 0`` and ``L`` is twice differentiable. [`calibrate`](@ref) reaches ``g = 0`` with the

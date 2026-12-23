@@ -12,21 +12,20 @@ derivative). The optimizer and the polish work on `x`;
 
 `loss_cache(model, method, mktData; min_vega = 1e-3)` builds once per calibration what does not depend on the parameters:
 for each maturity the indices of the quotes that enter the loss (`quoted`, on the host), their strikes and call flags, the
-smile, the rate and the dividend, and the method moved to the mode of the strikes (`calibration_method`), so a
+smile, the rate and the dividend, and the plan of the method moved to the mode of the strikes (`calibration_method`), so a
 `MonteCarloConfiguration` (whose `with_mode` rebuilds its random state) or a Vibrato method can be the `pricing_method`
 too. The quotes are **out of the money** (puts below the forward `S0 exp((r - d) T)`, calls above it: an in the money
 implied vol is ill-conditioned) with Black–Scholes vega at the quoted vol `>= min_vega * S0` (on DAX 9 of 108 are left
 out; the one at T = 0.17, moneyness 1.75 is priced ~1e-10 by Cos and made the loss jitter at 1e-6, so no optimizer reached
 a stationary point). `ModelVolatility` of `CalibratedData` is `NaN` at the quotes left out.
 
-`cache.methods` holds the method of each maturity with quotes (`cache.methods[j]` prices `cache.active[j]`,
-`active_prices`): `maturity_method(method, model, und, zero_rate, smile)`, the method as given except for a method that
-sizes itself from a tolerance at every pricing, which is sized once here at the start parameters (through the
-FinancialFFT extension: `LewisMethod(ε)` by `quadrature_grid`, then `LewisMethod(A, N)`, #47; `CosMethod(ε)` by
-`cos_fixed_method`, then `CosMethod(N; tail)`, #55; D-011). After the optimizer and the
-polish, `resize_methods!` sizes them again at the optimum where `method_covers` says the start sizes no longer meet the
-tolerance (a Lewis grid narrower or coarser than the one required there, COS terms too few or a tail too large), and
-the first stage and the polish run again from there (#55).
+`cache.plan` is the pricing plan (FinancialMonteCarlo's `init`, D-020) that prices every maturity: a loss moves it to the
+parameters once (`with_model`), then to the underlying and the rate of each maturity (`with_market`), and solves it on the smile
+(`maturity_prices`). FinancialFFT's methods then evaluate the characteristic exponent of a Lévy model once for all the
+maturities. A method that sizes itself from a tolerance (`LewisMethod(ε)`, #47, `CosMethod(ε)`, #55, and the Carr-Madan
+methods) is sized once per maturity, at the start parameters. Where the optimizer meets an `Inf` loss, and at the
+optimum, before the polish and after it, `widen_plan!` widens the sizes that no longer meet the tolerance; widened at the
+optimum, the first stage and the polish run again from there (#55, D-011).
 
 `vol_errors` returns model minus quoted vols of those quotes, maturity by maturity, generic in the number type of the
 parameters and of `vols` (a keyword, so the quotes can be dual numbers while `MarketData` stays `AbstractFloat`). It throws
@@ -37,7 +36,7 @@ any other exception propagates (#3, #24; the polish rejects the same exceptions 
 `FinancialMonteCarlo.set_parameters!`, which is not inferred; `loss` converts to `promote_type(eltype(params), T)` and is
 `@inferred` in the tests, as the closed-form `pricer` (which writes into an array of the price type computed by `analytic_price_type`, `analytic_prices`; the kernel of a mixture has its arity as a type parameter, known from the tuples of the model).
 
-- `maturity_errors` prices all the maturities first (`model_prices`, one `reduce(vcat, ...)` of a comprehension), checks
+- `maturity_errors` prices all the maturities first (`all_active_prices`: a loop of `vcat`s on the host, one `reduce(vcat, ...)` of a comprehension elsewhere), checks
   the prices once (`check_prices`: one reduction read back to the host, i.e. one GPU synchronization instead of one per
   maturity), then one `blsimpv` broadcast over all the quotes and one subtraction, with the strikes, rates, maturities,
   dividends, call flags and positions in the flat quotes (`flatview(mkt.Volatility)`, #25) of all the maturities in `cache.flat` (built once by

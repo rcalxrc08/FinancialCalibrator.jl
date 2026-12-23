@@ -33,6 +33,14 @@ parametrization, autodiff, polish, polish_backend, min_vega, verbose)` accepts a
 and polishes the result with Levenberg–Marquardt. The loss is half the sum of the squared implied volatility errors of
 the out of the money quotes whose vega is at least `min_vega * S0`.
 
+The same calibration on the next market starts from the last solution:
+
+```julia
+calibration = init(CalibrationProblem(model, und, LewisMethod(400.0, 8001), mkt))
+res = solve!(calibration)                                               # what calibrate returns
+res2 = solve!(with_market(calibration, mkt2))                           # with_market(calibration, und2, mkt2) if the spot moved
+```
+
 ## Market data from the CBOE
 
 ```julia
@@ -44,15 +52,17 @@ und, mkt = adapter(retriever(id, CboeInputStrategy(rate = 0.04, dir = "market_da
 The forward and the dividends of every expiry are implied by put–call parity, and every expiry keeps the out of the
 money implied volatilities of its own listed strikes (within a moneyness range): `MarketData` holds a smile per maturity.
 
-## Sensitivities to the quotes
+## Sensitivities to the market
 
 ```julia
 using ForwardDiff
-f(v) = calibrated_parameters(model, und, LewisMethod(400.0, 8001), mkt, v)   # the calibration, as a function of the quotes
-ForwardDiff.jacobian(f, flatview(mkt.Volatility))                        # ∂p*/∂v, a column per quote; Zygote and Mooncake work too
+res = calibrate(model, und, LewisMethod(400.0, 8001), mkt)
+x₀ = market_inputs(und, mkt)                                            # quotes, spot, a dividend and a zero rate per maturity
+J = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), x₀)        # ∂p*/∂x; Zygote, Mooncake and Enzyme work too
+split_market_inputs(mkt, J).spot                                        # its columns by name
 ```
 
-The sensitivity of any contract priced with the calibrated model, to every quote, is one gradient of the composition;
+The sensitivity of any contract priced with the calibrated model, to every market input, is one gradient of the composition;
 see the documentation.
 
 ### GPU
