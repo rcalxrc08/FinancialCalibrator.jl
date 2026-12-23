@@ -15,7 +15,7 @@ viz(theme) = theme.text == THEMES.dark.text ? VIZ.dark : VIZ.light
 
 const DAX = let
     und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-    method = CosMethod(512)   # the recommended setting for Heston (docs/benchmarks.jl, settings)
+    method = CosMethod(512)   # exact to the rounding for Heston, start and optimum (docs/benchmarks.jl, settings)
     model = HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04)
     res = calibrate(model, und, method, mkt)
     (und = und, mkt = mkt, method = method, model = model, res = res, calibrated = FinancialMonteCarlo.set_parameters!(model, res.OptimalParam))
@@ -290,7 +290,9 @@ function benchmark_cards()
     push!(cards, tile("≈ 1", " calibration", "the cost of a full gradient ∂p*/∂v once compiled: the implicit derivatives themselves take ~8 ms"; tone = "is-teal"))
     if haskey(s, "device_float32_ms")
         k = length(s["strikes"])
-        push!(cards, tile(@sprintf("%.1f", s["host_float64_ms"][k] / s["device_float32_ms"][k]), "×", "GPU in Float32 over the CPU, one loss on a smile of $(s["strikes"][k]) strikes ($(s["device"])); in Float64 the GPU overtakes the CPU near 500 strikes"; tone = "is-amber"))
+        host, device = s["host_float64_ms"][k], s["device_float32_ms"][k]
+        winner, loser = device < host ? ("GPU in Float32", "CPU") : ("CPU", "GPU in Float32")
+        push!(cards, tile(@sprintf("%.1f", max(host, device) / min(host, device)), "×", "$winner over the $loser, one loss on a smile of $(s["strikes"][k]) strikes ($(s["device"]))"; tone = "is-amber"))
     end
     push!(cards, tile("14 s", "", "first-call compilation with ForwardDiff outside; 29–30 s Zygote or Mooncake, 80–90 s Enzyme"))
     machine = "Measured $(BENCH["measured"]) on $(BENCH["cpu"]), $(BENCH["threads"]) thread(s), Julia $(BENCH["julia"])" * (haskey(s, "device") ? ", GPU $(s["device"])" : "") * ". Script: <code>docs/benchmarks.jl</code>; raw data: <code>docs/src/assets/benchmarks.toml</code>."
