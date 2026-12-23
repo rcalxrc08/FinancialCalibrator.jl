@@ -45,7 +45,7 @@ gradient away.</p>
 <article class="fc-card"><div class="fc-icon"><svg viewBox="0 0 32 32"><path d="M4 9h24M4 16h24M4 23h24"/><circle cx="10" cy="9" r="2.4"/><circle cx="20" cy="16" r="2.4"/><circle cx="14" cy="23" r="2.4"/></svg></div>
 <h3>Multiple pricing engines</h3><p>Fourier (Lewis, COS, Carr–Madan), closed forms, Monte Carlo and Vibrato Monte Carlo, through one <code>pricer</code> interface.</p><p class="fc-why">Change the engine with one argument; speed and generality become a choice, not a rewrite.</p></article>
 <article class="fc-card"><div class="fc-icon"><svg viewBox="0 0 32 32"><rect x="7" y="7" width="18" height="18" rx="3"/><rect x="12" y="12" width="8" height="8" rx="1"/><path d="M11 3v4M16 3v4M21 3v4M11 25v4M16 25v4M21 25v4M3 11h4M3 16h4M3 21h4M25 11h4M25 16h4M25 21h4"/></svg></div>
-<h3>GPU acceleration</h3><p>Strikes and quotes as <code>CuArray</code>s: pricing, implied volatilities and derivatives stay on the device, in <code>Float64</code> or <code>Float32</code>.</p><p class="fc-why">6× the CPU in <code>Float32</code> on a 5000-strike smile, on a laptop GPU; a small surface is launch-bound.</p></article>
+<h3>GPU acceleration</h3><p>Strikes and quotes as <code>CuArray</code>s: pricing, implied volatilities and derivatives stay on the device, in <code>Float64</code> or <code>Float32</code>.</p><p class="fc-why">For large smiles and a fast GPU: with a laptop GPU the CPU stays ahead up to 5000 strikes.</p></article>
 <article class="fc-card"><div class="fc-icon"><svg viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="12" ry="6"/><ellipse cx="16" cy="16" rx="7" ry="3.2"/><circle cx="16" cy="16" r="1.6" class="hl"/></svg></div>
 <h3>Implicit differentiation</h3><p>At the optimum ∇L = 0, so ∂x*/∂v = H⁻¹Jᵀ: the derivative needs the conditions, not the path of the optimizer.</p><p class="fc-why">Matches −H⁻¹∂ᵥ∇L to 1e-14 in the tests; about 8 ms on top of the solve.</p></article>
 <article class="fc-card"><div class="fc-icon"><svg viewBox="0 0 32 32"><path d="M4 26 16 6l12 20z"/><path d="M10 26 16 16l6 10"/></svg></div>
@@ -263,7 +263,10 @@ QuantLibAAD ran its `AdjointHestonModel` sample; FinancialCalibrator ran `CosMet
 This is not a like-for-like comparison:
 - QuantLib fits price errors with Levenberg–Marquardt; we fit implied volatilities with LBFGS. The optima differ.
 - QuantLibAAD also differentiates the spot and the zero rates, which costs it little in reverse mode.
-- Its COS engine uses 75 terms where we need 256. Why that is enough is FinancialCalibrator.jl#66.
+- Its COS engine uses 75 terms per option, fewer than these two runs. Since FinancialFFT 0.11.2 the same 75 terms are enough
+  here: at our optimum `CosMethod(75; tail = 1e-5)` errs by at most 3.3e-3 index points, QuantLib's engine by 8.3e-3. On a laptop
+  it calibrates this surface in 27 ms, against 279 ms with `CosMethod(1024)`. `CosMethod(1e-6)`, accurate to 2e-7, takes 55 ms
+  (FinancialCalibrator.jl#66).
 - Its implicit derivatives use a Hessian from finite differences, so they are approximate; ours are exact.
 
 The versions and the scripts to reproduce both sides are in FinancialCalibrator.jl#65.

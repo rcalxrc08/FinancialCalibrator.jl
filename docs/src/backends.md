@@ -53,38 +53,25 @@ at the starting point of each model of the quick start and the tests, and at the
 Main.DocumentationFigures.settings_table()  # hide
 ```
 
-- **`CosMethod` for Black–Scholes, Merton and Heston**: `CosMethod(256)` is exact to the rounding for the first two, at
-  a fraction of a millisecond per loss; Heston needs `CosMethod(512)` at its optimum (a volatility of variance above 1).
-- **`LewisMethod` for Kou.** The DAX optimum of Kou has almost no up jumps (`p → 0`) and `λ₊ → 1`. The truncation
-  range of `CosMethod` comes from a Chernoff bound, `L / λ₊` for the upper tail however rare the jumps are, and grows
-  to `[-4, 32]`: `CosMethod(512)` is 43 bp off there, and its derivatives (range held constant, FinancialFFT.jl#64) are
-  not those of its prices. LBFGS then takes its 1000 iterations and 50000 evaluations of the loss, 128 s, against 1 s
-  with `CosMethod(1024)` or 1.5 s with `LewisMethod(100, 4001)`. Lewis has no truncation range to grow:
-  `LewisMethod(200, 4001)` is accurate to 1e-10 at both points.
-- **Variance Gamma and NIG need a wide Lewis range.** Their characteristic functions decay slowly at short maturities
-  (as a power of the frequency for Variance Gamma), so `LewisMethod(100, ·)` stops at 1e-4 to 1e-2 in volatility
-  whatever its number of nodes: on DAX it moved the Variance Gamma optimum by 1.5 bp of RMS error.
-  `LewisMethod(800, 16001)` (VG) and `LewisMethod(400, 8001)` (NIG), with the spacing `2A/N` of 0.1, reach 4e-6 and
-  1e-10. `CosMethod` converges for them too, but up to FinancialFFT 0.10.5 its derivatives are not those of its prices
-  there, its truncation range a constant for differentiation: a derivative error of 4e-5 for Variance Gamma with
-  `CosMethod(1024)`, which the polish and [`calibrated_parameters`](@ref) would inherit (the gradient of the loss at the
-  point of rcalxrc08/FinancialFFT.jl#64, 20% off central differences). With the range differentiated
-  (rcalxrc08/FinancialFFT.jl#115) that gradient matches them to 9e-7 (#66).
-- **From a tolerance, no tuning.** `CosMethod(ε)` and `LewisMethod(ε)` (FinancialFFT 0.9, 0.10) choose the size of
-  each maturity from a tolerance `ε` on the prices, in their units: on DAX (spot 10514) `ε = 1e-6` gives at most 4e-8 in
-  volatility at both points for every model, `ε = 1e-4` at most 4e-6 (the volatility error is about `ε` / vega).
-  `LewisMethod(ε)` is sized once per maturity, when `calibrate` builds the cache of the loss, widened where the
-  optimizer goes beyond its grids and checked at the optimum (#47): its loss is then that of the fixed grids, 3.5 to 7
-  times faster than choosing them at every loss (at `ε = 1e-6`: Black–Scholes 1.6 → 0.30 ms, Kou 2.6 → 0.38 ms, NIG
-  2.2 → 0.65 ms, Heston 5.8 → 1.7 ms), and a calibration 2 to 3 times faster. `CosMethod(ε)` is sized the same way with a FinancialFFT that has
-  `cos_fixed_method` (#55; measured 2026-12-13 on another machine, one thread): at `ε = 1e-6` its loss is 12 to 21
-  times faster (Black–Scholes 0.95 → 0.045 ms, Kou 1.76 → 0.11 ms, Heston 2.50 → 0.21 ms; Variance Gamma 6.3 → 4.6 ms,
-  its shortest maturity needing 42617 terms) and a calibration 3 to 10 times faster (Black–Scholes 40 → 4 ms, Kou
-  1.27 → 0.38 s, Heston 0.86 → 0.34 s). Without it `CosMethod(ε)` chooses its size at every loss, 2 to 7 ms on this
-  surface, more than the whole loss of a fixed `CosMethod(256)`: the fixed settings above stay the fast choice there. The exception is Variance Gamma, whose characteristic function decays as a
-  power: at its optimum `CosMethod(1e-4)` errs by 9e-8, 40 times less than `LewisMethod(800, 16001)`, at about the same
-  cost (15 ms per loss there, 4 ms at the start), with derivatives within 6e-7 of those of the reference;
-  `CosMethod(1e-6)` takes 90 ms there and `LewisMethod(1e-6)` more than its `N_max` nodes.
+- **Start from `CosMethod(1e-6)`.** The number is a tolerance on the prices, in their units (the spot here is 10514), and
+  the size of each maturity follows from it: nothing to tune. The volatility error is below 1e-7 at both points for every
+  model, and one loss costs less than with any fixed size as accurate. `calibrate` chooses the sizes once, when it builds
+  the plan of the loss, widens them where the optimizer goes beyond them and checks them at the optimum (#47, #55).
+- **`CosMethod(1e-4)` for Variance Gamma.** Its characteristic function decays only as a power of the frequency at short
+  maturities, which then need many terms: at 1e-4 a loss costs about a quarter of one at 1e-6, and the volatility error is
+  still below 1e-7.
+- **A looser tolerance is not faster otherwise.** On the DAX surface of 2002 of #66, a Heston calibration takes 55 ms at
+  1e-6, and 154, 124 and 116 ms at 1e-4, 1e-3 and 1e-2.
+- **A fixed `CosMethod(N)` must be large enough at the optimum too**, which the starting point does not show. The DAX optimum
+  of Kou has almost no up jumps (`p → 0`) and `λ₊ → 1`, and the truncation range of `CosMethod`, a Chernoff bound, grows like
+  `1 / λ₊` however rare the jumps are. `CosMethod(512)` is 21 bp off there, and a calibration with it stops at other
+  parameters (`λ₊ = 1.5`). `CosMethod(1024)` gets there in 0.51 s, `CosMethod(1e-6)` in 0.34 s and `LewisMethod(200, 4001)`
+  in 1.04 s.
+- **`LewisMethod` has no truncation range to grow**, but its frequency range must be wide where the characteristic function
+  decays slowly: for Variance Gamma and NIG `LewisMethod(100, ·)` stops at 1e-4 to 1e-2 in volatility whatever its number of
+  nodes, and on DAX it moved the Variance Gamma optimum by 1.5 bp of RMS error. `LewisMethod(800, 16001)` (Variance Gamma)
+  and `LewisMethod(400, 8001)` (NIG), with the spacing `2A/N` of 0.1, reach 4e-6 and 1e-10. `LewisMethod(ε)` chooses both
+  from a tolerance, as `CosMethod(ε)` does, but for Variance Gamma at 1e-6 it needs more than its `N_max` nodes.
 - **Carr–Madan stops near 1e-7 to 1e-5** whatever the size of its FFT, at several times the cost of a quadrature: use
   it only for very large smiles, where one FFT prices all the strikes.
 
@@ -461,7 +448,8 @@ measured by `docs/benchmarks.jl`):
 ![Loss time against the number of strikes on CPU and GPU](assets/figures/bench-scaling-light.svg)![Loss time against the number of strikes on CPU and GPU](assets/figures/bench-scaling-dark.svg)
 
 A smile of 12 strikes is far too small to occupy a GPU, and these numbers time kernel launches: a loss costs 7 to 9 ms
-on the device whatever the model and the method. The device pays off with many strikes per smile, or many quotes. The
+on the device whatever the model and the method. On large smiles the CPU stays ahead too: FinancialFFT sums several strikes
+per loop there, and one thread of this laptop is faster than its GPU up to 5000 strikes. A faster GPU changes that. The
 point here is that nothing in the calibration, nor in its derivatives, needs to leave the device.
 
 #### Float32
@@ -470,12 +458,12 @@ Consumer GPUs compute in `Float64` at a fraction of their `Float32` rate (1/32 o
 gives a surface in `Float32`. On the DAX surface this changes nothing on the device, since the launches dominate: a loss
 costs 9.1 ms (Black–Scholes, Cos) and 7.6 ms (Variance Gamma, Lewis), and a calibration takes about as long (Black–Scholes
 0.46 s, Variance Gamma 0.75 s, parameters within 2e-4 of the host in `Float32`). On a smile large
-enough to occupy the device, `Float32` pays: 2000 strikes with `CosMethod(4096)`:
+enough to occupy the device, `Float32` pays: one Black–Scholes loss on 2000 strikes with `CosMethod(4096)`, 2026-12-23:
 
 | | Host | Device |
 |:--|--:|--:|
-| `Float64` | 17.7 ms | 14.3 ms |
-| `Float32` | 17.6 ms | 6.7 ms |
+| `Float64` | 1.3 ms | 15.6 ms |
+| `Float32` | 0.6 ms | 3.2 ms |
 
 ### Reactant (XLA)
 

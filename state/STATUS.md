@@ -1,7 +1,7 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-22
+an agent reads first._ Updated: 2026-12-23
 
 **2026-12-19:** 0.6.2 released (FinancialFFT 0.11, `innermost_value`, #80, #81); #83 (`CalibratedData` in the parameters'
 type), #84 (Mooncake's own `reduce(vcat)`) merged. Full `bench/run_all.sh` again (`bench/results_2026-12-19.txt`, 301
@@ -10,8 +10,14 @@ than on 2026-12-12 (#85, partly FinancialFFT 0.10.6).
 
 **2026-12-22:** ready for the FinancialFFT after 0.11.1 (rcalxrc08/FinancialFFT.jl#157, a COS range per strike of a smile): the
 terms of `CosMethod(ε)` no longer depend on the volatility in Black–Scholes, so the resize test of `CosMethod` moves to
-Heston. The 2002 DAX surface of #66 calibrates in half the time at `CosMethod(1e-6)`. After that release: the settings of
-`bench/` and the docs (proposal 5 of #66), and the QuantLib note of `docs/src/index.md` ("75 terms where we need 256").
+Heston.
+
+**2026-12-23:** FinancialFFT 0.11.2 is out (suite 615/615 with it, GPU 50 included). Use 0.11.3: on Julia 1.10,
+0.11.2 throws under Enzyme over ForwardDiff, which this package's CI found (rcalxrc08/FinancialFFT.jl#161). Docs settings (proposal 5 of #66): the
+recommended method is `CosMethod(1e-6)`, `CosMethod(1e-4)` for Variance Gamma, with LBFGS 1.3-11x faster calibrations than the former fixed
+sizes on the DAX surface; the tables of `docs/benchmarks.jl` measured again; QuantLib's 75 terms are enough here too. The docs
+said that the GPU overtakes the CPU near 500 strikes: on this laptop the CPU stays ahead up to 5000. `bench/` stays at
+`CosMethod(1024)`, so that its results compare with the older ones.
 
 ## Current focus
 
