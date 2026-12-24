@@ -47,7 +47,8 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   Lewis/Cos), reverse modes build the `vol_errors` Jacobian per quote (100-300x slower); outside, Zygote and Enzyme reverse
   tie with ForwardDiff on 99 quotes, ForwardDiff for the full Jacobian; the device pays from ~1000 quotes, Float32 only on
   the device (on the host slower than Float64). 43 failing combinations and one silently wrong gradient (Enzyme reverse,
-  Heston loss in Float32, relative error 1) are explained in #41.
+  Heston loss in Float32, relative error 1) are explained in #41. The current numbers are those of the last run in `benchmark/CONTEXT.md`: since
+  2026-12-12 ForwardDiff ties with Enzyme forward inside, and `Float32` pays on the host.
 - **Branches on the differentiated path** (#39, relaxed by D-006): allowed since Zygote 0.7.19, which fixed their
   penalty (below); what follows is the history and the select forms that remain the better choice where a select is used.
   Before: no `if`/ternary on a flag or a value in the pricing and loss code. Use

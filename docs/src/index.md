@@ -109,7 +109,7 @@ Main.DocumentationFigures.benchmark_cards()  # hide
 ```@raw html
 <div class="fc-figure"><div class="fc-figure-head"><h3>Optimizers</h3><p>Every optimizer ends at the same optimum: the
 Levenberg–Marquardt polish takes over from wherever it stops. <b>Insight:</b> the default first stage is
-<code>LBFGS</code> (MoreThuente line search) whenever a gradient backend is loaded: 1.8 to 2.7× faster than Nelder–Mead on
+<code>LBFGS</code> (MoreThuente line search) whenever a gradient backend is loaded: 1.4 to 6.3× faster than Nelder–Mead on
 Merton, Variance Gamma, NIG and Heston, and it does not miss Kou's optimum from far starts.</p></div>
 <img src="assets/figures/bench-optimizers-dark.svg" alt="Calibration time per model and optimizer"><img src="assets/figures/bench-optimizers-light.svg" alt="Calibration time per model and optimizer"></div>
 ```

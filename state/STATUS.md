@@ -19,6 +19,15 @@ sizes on the DAX surface; the tables of `benchmark/home_page.jl` measured again;
 said that the GPU overtakes the CPU near 500 strikes: on this laptop the CPU stays ahead up to 5000. `benchmark/backends/` stays at
 `CosMethod(1024)`, so that its results compare with the older ones.
 
+**2026-12-24:** `benchmark/backends/run_all.sh` and `benchmark/home_page.jl` ran on 0.7.1 (313 cases, `benchmark/backends/results/2026-12-24.txt`): the
+tables of `backends.md` and of the home page updated. No new kind of failure but #98, fixed. Found on the way:
+
+- #98 (PR #99, D-027, unreleased, for 0.7.2): a calibration in `Float32` could stop with a `DomainError`, because a loss that cannot be priced only at the
+  rounding of dual numbers was thrown as a failure of the derivatives. With rcalxrc08/FinancialFFT.jl#169 (for its 0.11.6), 0 failures in the 15 `Float32`
+  combinations scanned. GPU suites with both: 51 of 51 here, 480 of 480 in FinancialFFT.
+- C and J on the device take 1.2 to 1.5 times as long as on 2026-12-19. This package's share is 1.2 to 1.26: 127 inputs instead of 108 for ForwardDiff as `x`, 11 chunks
+  instead of 9. A reverse backend for `x` does not pay it, and is 2.7 times faster there (mixture, `Float64`: 0.43 → 0.16 s).
+
 ## Current focus
 
 Benchmarks on AirspeedVelocity.jl (2026-12-24, D-026): the first suite of the pull requests, compared with master in a comment, the same workflow in every
@@ -42,7 +51,7 @@ COS methods (the worst: Variance Gamma with `CosMethod(1e-4)`; tables on the PR)
 - `test/reactant` runs again. Found on the way: with a method too coarse the sensitivities are silently wrong (#88).
 - `test/gpu.jl` passes (MX150): the sensitivities needed both levels of ForwardDiff on every number of the device
   (`references/sensitivities.md`).
-- Open: `benchmark/backends/run_all.sh` was not run on 0.7.0, so the timings of `docs/src/backends.md` are of 0.6.2.
+- `benchmark/backends/run_all.sh` ran on 0.7.1 on 2026-12-24 (above).
 
 0.6.0 released 2026-12-17 (PR #72, D-019): `Parametrization.from_params` takes `get_parameters(model)`, a NamedTuple
 (FinancialMonteCarlo 0.12), and the defaults read the parameters by name; `to_params` still gives the flat vector.

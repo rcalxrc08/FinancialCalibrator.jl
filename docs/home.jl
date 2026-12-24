@@ -251,15 +251,15 @@ function scaling_figure(theme)
     return p
 end
 
-# The table of docs/src/backends.md (VG/Lewis, 15 quotes, a fresh process per case, benchmark/backends/bench.jl vg15, 2026-12-01): the gradient of wᵀp*(v)
-const AD_TABLE = [("ForwardDiff", 0.95, 0.15), ("Zygote", 26.0, 0.14), ("Mooncake", 41.0, 0.19), ("Enzyme, reverse", 127.0, 0.11), ("Enzyme, forward", 120.0, 0.10)]
+# The table of docs/src/backends.md (VG/Lewis, 15 quotes, a fresh process per case, benchmark/backends/bench.jl vg15, 2026-12-24): a calibration and the gradient of wᵀp*(x)
+const AD_TABLE = [("ForwardDiff", 1.06, 65), ("Zygote", 15.1, 54), ("Mooncake", 45.3, 61), ("Enzyme, reverse", 168.6, 63), ("Enzyme, forward", 230.7, 91)]
 function ad_figure(theme)
     v = viz(theme)
     names = first.(AD_TABLE)
     common = (yticks = (1:length(names), names), ylims = (0.4, length(names) + 0.6), yflip = true, legend = false, ygrid = false, framestyle = :axes)
-    a = base_plot(theme; title = "First call: compilation (s)", common..., xlims = (0, 140), left_margin = 6Plots.mm)
+    a = base_plot(theme; title = "First call: compilation (s)", common..., xlims = (0, 260), left_margin = 6Plots.mm)
     bar!(a, 1:length(names), getindex.(AD_TABLE, 2); orientation = :horizontal, bar_width = 0.6, color = v.series[1], linewidth = 0)
-    b = base_plot(theme; title = "Next calls: one gradient (s)", common..., xlims = (0, 0.2))
+    b = base_plot(theme; title = "Next calls: calibration and gradient (ms)", common..., xlims = (0, 100))
     bar!(b, 1:length(names), getindex.(AD_TABLE, 3); orientation = :horizontal, bar_width = 0.6, color = v.series[2], linewidth = 0)
     return plot(a, b; layout = (1, 2), size = (960, 360), background_color = :transparent)
 end
@@ -287,14 +287,14 @@ function benchmark_cards()
     s = BENCH["scaling"]
     cards = String[]
     push!(cards, tile(fmt_s(h["seconds"]), "", "Heston on 99 DAX quotes with $(h["optimizer"]): $(@sprintf("%.1f", nm("Heston")["seconds"] / h["seconds"]))× faster than Nelder–Mead, same optimum ($(@sprintf("%.1f", h["rmse_bp"])) bp)"))
-    push!(cards, tile("≈ 1", " calibration", "the cost of a full gradient ∂p*/∂v once compiled: the implicit derivatives themselves take ~8 ms"; tone = "is-teal"))
+    push!(cards, tile("≈ 1", " calibration", "the cost of the sensitivities of every parameter to every market input, with ForwardDiff; those of one parameter with Zygote take a tenth of it"; tone = "is-teal"))
     if haskey(s, "device_float32_ms")
         k = length(s["strikes"])
         host, device = s["host_float64_ms"][k], s["device_float32_ms"][k]
         winner, loser = device < host ? ("GPU in Float32", "CPU") : ("CPU", "GPU in Float32")
         push!(cards, tile(@sprintf("%.1f", max(host, device) / min(host, device)), "×", "$winner over the $loser, one loss on a smile of $(s["strikes"][k]) strikes ($(s["device"]))"; tone = "is-amber"))
     end
-    push!(cards, tile("14 s", "", "first-call compilation with ForwardDiff outside; 29–30 s Zygote or Mooncake, 80–90 s Enzyme"))
+    push!(cards, tile("1 s", "", "first-call compilation of the sensitivities with ForwardDiff; 15 s with Zygote, 45 s with Mooncake, 3 to 4 minutes with Enzyme"))
     machine = "Measured $(BENCH["measured"]) on $(BENCH["cpu"]), $(BENCH["threads"]) thread(s), Julia $(BENCH["julia"])" * (haskey(s, "device") ? ", GPU $(s["device"])" : "") * ". Script: <code>benchmark/home_page.jl</code>; raw data: <code>docs/src/assets/benchmarks.toml</code>."
     return HTML("<div class=\"fc-stats fc-stats-bench\">" * join(cards) * "</div><p class=\"fc-machine\">$machine</p>")
 end
