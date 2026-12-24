@@ -1,6 +1,6 @@
 name = "FinancialCalibrator"
 uuid = "60ce4190-d1b0-11e9-1cf6-9f8fd6ff6838"
-version = "0.7.1"
+version = "0.7.2"
 authors = ["Nicola Scaramuzzino <nicola.scaramuzzino@yandex.com>"]
 
 [deps]
@@ -47,7 +47,7 @@ Downloads = "1"
 Enzyme = "0.13.222"
 EnzymeCore = "0.8"
 FinancialClosedForms = "0.1.4"
-FinancialFFT = "0.11.5"
+FinancialFFT = "0.11.6"
 FinancialMonteCarlo = "0.12.2"
 FinancialToolbox = "0.8.9"
 ForwardDiff = "0.10, 1"

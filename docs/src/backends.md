@@ -356,7 +356,7 @@ faster than the device in either type on this laptop (NVIDIA MX150). On 99 quote
 ⁵ ForwardDiff's `loss` gradient of Heston with `CosMethod(1024)` took 5.7 ms (DAX) and 6.0 ms (arrays) on 2026-12-12, and 8.1 to 9.5 ms in every run since
 2026-12-19. The Jacobian of `vol_errors`, the same pass, takes 6 to 9 ms depending on the process; the cause is being located
 ([FinancialCalibrator.jl#85](https://github.com/rcalxrc08/FinancialCalibrator.jl/issues/85)).
-⁶ With the fix of [FinancialCalibrator.jl#98](https://github.com/rcalxrc08/FinancialCalibrator.jl/issues/98): 0.7.1 throws a `DomainError` in this calibration.
+⁶ With the fix of [FinancialCalibrator.jl#98](https://github.com/rcalxrc08/FinancialCalibrator.jl/issues/98): 0.7.1 throws a `DomainError` in this calibration, 0.7.2 does not.
 
 `LBFGS()` with its own HagerZhang line search is the exception: on Heston in `Float32` it takes 154 evaluations of the
 loss in 39 iterations (2026-12-12), so it is slower than in `Float64` (#52). Its path follows the last bits of the gradient: 77

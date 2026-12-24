@@ -22,8 +22,8 @@ said that the GPU overtakes the CPU near 500 strikes: on this laptop the CPU sta
 **2026-12-24:** `benchmark/backends/run_all.sh` and `benchmark/home_page.jl` ran on 0.7.1 (313 cases, `benchmark/backends/results/2026-12-24.txt`): the
 tables of `backends.md` and of the home page updated. No new kind of failure but #98, fixed. Found on the way:
 
-- #98 (PR #99, D-027, unreleased, for 0.7.2): a calibration in `Float32` could stop with a `DomainError`, because a loss that cannot be priced only at the
-  rounding of dual numbers was thrown as a failure of the derivatives. With rcalxrc08/FinancialFFT.jl#169 (for its 0.11.6), 0 failures in the 15 `Float32`
+- #98 (PR #99, D-027, released in 0.7.2): a calibration in `Float32` could stop with a `DomainError`, because a loss that cannot be priced only at the
+  rounding of dual numbers was thrown as a failure of the derivatives. With FinancialFFT 0.11.6 (its #169, now the compat), 0 failures in the 15 `Float32`
   combinations scanned. GPU suites with both: 51 of 51 here, 480 of 480 in FinancialFFT.
 - C and J on the device take 1.2 to 1.5 times as long as on 2026-12-19. This package's share is 1.2 to 1.26: 127 inputs instead of 108 for ForwardDiff as `x`, 11 chunks
   instead of 9. A reverse backend for `x` does not pay it, and is 2.7 times faster there (mixture, `Float64`: 0.43 → 0.16 s).
@@ -32,6 +32,8 @@ tables of `backends.md` and of the home page updated. No new kind of failure but
 
 Benchmarks on AirspeedVelocity.jl (2026-12-24, D-026): the first suite of the pull requests, compared with master in a comment, the same workflow in every
 package of the author; `bench/` and `docs/benchmarks.jl` moved to `benchmark/`.
+
+0.7.2 (2026-12-24, LocalRegistry): #98 (above). Needs FinancialFFT 0.11.6.
 
 0.7.1 (2026-12-24, LocalRegistry): #88 (PR #91), the sensitivities with a coarse `CosMethod`: exact second derivatives in FinancialFFT 0.11.5, and a
 warning for a Hessian that is not that of a minimum (D-025). GPU suite 51 of 51 (the 52 noted for 0.7.0 counted one test twice).

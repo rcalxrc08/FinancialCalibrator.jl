@@ -20,5 +20,5 @@ FinancialCalibrator = {path = "../.."}
 
 [compat]
 FinancialCalibrator = "0.7"
-FinancialFFT = "0.11.5"
+FinancialFFT = "0.11.6"
 FinancialMonteCarlo = "0.12.2"
