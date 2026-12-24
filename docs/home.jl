@@ -1,6 +1,6 @@
 # The figures and the numbers of the home page, included by figures.jl (so THEMES, MARKERS, base_plot and save_themes
 # are in scope). Everything drawn here comes from the package: a Heston model calibrated to the bundled DAX surface,
-# the implicit derivatives of that calibration, and the benchmarks measured by docs/benchmarks.jl
+# the implicit derivatives of that calibration, and the benchmarks measured by benchmark/home_page.jl
 # (src/assets/benchmarks.toml). The HTML fragments (stat tiles, benchmark cards) are returned by functions that the
 # hidden @example blocks of index.md call.
 using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, FinancialToolbox, ForwardDiff, Dates, Printf, TOML
@@ -15,7 +15,7 @@ viz(theme) = theme.text == THEMES.dark.text ? VIZ.dark : VIZ.light
 
 const DAX = let
     und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-    method = CosMethod(512)   # exact to the rounding for Heston, start and optimum (docs/benchmarks.jl, settings)
+    method = CosMethod(512)   # exact to the rounding for Heston, start and optimum (benchmark/home_page.jl, settings)
     model = HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04)
     res = calibrate(model, und, method, mkt)
     (und = und, mkt = mkt, method = method, model = model, res = res, calibrated = FinancialMonteCarlo.set_parameters!(model, res.OptimalParam))
@@ -251,7 +251,7 @@ function scaling_figure(theme)
     return p
 end
 
-# The table of docs/src/backends.md (VG/Lewis, 15 quotes, a fresh process per case, bench/bench.jl vg15, 2026-12-01): the gradient of wᵀp*(v)
+# The table of docs/src/backends.md (VG/Lewis, 15 quotes, a fresh process per case, benchmark/backends/bench.jl vg15, 2026-12-01): the gradient of wᵀp*(v)
 const AD_TABLE = [("ForwardDiff", 0.95, 0.15), ("Zygote", 26.0, 0.14), ("Mooncake", 41.0, 0.19), ("Enzyme, reverse", 127.0, 0.11), ("Enzyme, forward", 120.0, 0.10)]
 function ad_figure(theme)
     v = viz(theme)
@@ -295,7 +295,7 @@ function benchmark_cards()
         push!(cards, tile(@sprintf("%.1f", max(host, device) / min(host, device)), "×", "$winner over the $loser, one loss on a smile of $(s["strikes"][k]) strikes ($(s["device"]))"; tone = "is-amber"))
     end
     push!(cards, tile("14 s", "", "first-call compilation with ForwardDiff outside; 29–30 s Zygote or Mooncake, 80–90 s Enzyme"))
-    machine = "Measured $(BENCH["measured"]) on $(BENCH["cpu"]), $(BENCH["threads"]) thread(s), Julia $(BENCH["julia"])" * (haskey(s, "device") ? ", GPU $(s["device"])" : "") * ". Script: <code>docs/benchmarks.jl</code>; raw data: <code>docs/src/assets/benchmarks.toml</code>."
+    machine = "Measured $(BENCH["measured"]) on $(BENCH["cpu"]), $(BENCH["threads"]) thread(s), Julia $(BENCH["julia"])" * (haskey(s, "device") ? ", GPU $(s["device"])" : "") * ". Script: <code>benchmark/home_page.jl</code>; raw data: <code>docs/src/assets/benchmarks.toml</code>."
     return HTML("<div class=\"fc-stats fc-stats-bench\">" * join(cards) * "</div><p class=\"fc-machine\">$machine</p>")
 end
 

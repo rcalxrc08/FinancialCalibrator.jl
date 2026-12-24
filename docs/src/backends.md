@@ -37,7 +37,7 @@ calibrate(slnm, und, AnalyticMethod(), mkt)                                 # cl
 calibrate(model, und, MonteCarloConfiguration(10^5, 1), mkt)                  # simulation
 ```
 
-The same Heston calibration of the DAX surface with three Fourier methods (measured by `docs/benchmarks.jl`):
+The same Heston calibration of the DAX surface with three Fourier methods (measured by `benchmark/home_page.jl`):
 
 ```@example backends
 Main.DocumentationFigures.engine_table()  # hide
@@ -111,7 +111,7 @@ Every derivative of the calibration runs through the implicit function theorem, 
 optimizer: it only meets the rule of the implicit function, and the inner backends meet the loss. The backends can be
 mixed freely, forward over reverse or reverse over forward. The table shows the gradient of ``w^\top p^*(v)`` for
 Variance Gamma with `LewisMethod(100.0, 4001)` on 15 quotes, relative to the ForwardDiff gradient on the host. Every
-case ran in a fresh Julia process (`bench/bench.jl vg15`, 2026-12-01, FinancialCalibrator 0.4.6). The first call is timed after one calibration in that process, so it is the
+case ran in a fresh Julia process (`benchmark/backends/bench.jl vg15`, 2026-12-01, FinancialCalibrator 0.4.6). The first call is timed after one calibration in that process, so it is the
 compilation of the derivatives only; the device is a laptop GPU (NVIDIA MX150):
 
 | Outer | Inner `x` / `y` | Host: first call | Host: next calls | Device: next calls | Error |
@@ -258,14 +258,14 @@ derivatives, and for the closed forms a kernel whose Zygote gradient is inferred
 
 ### Which backend
 
-`bench/` times every combination of backends, each in a fresh Julia process, on three models with 99 quotes of the DAX
+`benchmark/backends/` times every combination of backends, each in a fresh Julia process, on three models with 99 quotes of the DAX
 surface (synthetic volatilities of a known model, so the optimum is well conditioned): the shifted lognormal mixture
 with [`AnalyticMethod`](@ref), Variance Gamma with `LewisMethod(100.0, 4001)` and Heston with `CosMethod(1024)`. The
 times are run times once compiled (laptop: i7-8550U, NVIDIA MX150; Julia 1.13.4, FinancialCalibrator 0.6.2,
 FinancialToolbox 0.8.9, FinancialFFT 0.11.0, FinancialMonteCarlo 0.12.0, FinancialClosedForms 0.1.5, ForwardDiff 1.5.1,
 Enzyme 0.13.225, Zygote 0.7.22, Mooncake 0.5.75, CUDA 6.6.0, ImplicitDifferentiation 0.9.5; one run of
-`bench/run_all.sh`, 2026-12-19, with 15 cases that were slower than on 2026-12-12 run again in fresh processes,
-`bench/results_2026-12-19.txt`); the first call compiles for about half a minute with Zygote, up to a minute with
+`benchmark/backends/run_all.sh`, 2026-12-19, with 15 cases that were slower than on 2026-12-12 run again in fresh processes,
+`benchmark/backends/results/2026-12-19.txt`); the first call compiles for about half a minute with Zygote, up to a minute with
 Mooncake and 2 to 2.5 minutes with Enzyme, against 10 ms with ForwardDiff. ✗ marks a combination that fails;
 FinancialCalibrator.jl#41 explains each one.
 
@@ -322,7 +322,7 @@ and the full Jacobian ``\partial p^*/\partial v``:
 | Zygote, inner `y` Enzyme forward | 6.0 ms | ✗ | ✗ | | | |
 | Enzyme reverse, inner `y` Enzyme forward | 5.2 ms | ✗ | ✗ | | | |
 
-`bench/bench.jl` on the DAX scenarios (99 quotes in the loss). Against 0.4.5 (2026-12-01, case by case in alternating
+`benchmark/backends/bench.jl` on the DAX scenarios (99 quotes in the loss). Against 0.4.5 (2026-12-01, case by case in alternating
 fresh processes), the quotes entering the conditions linearly (#49) made the gradients 2 to 3 times faster (VG with
 ForwardDiff outside 1.06 → 0.42 s, Heston 1.74 → 0.60 s) and the Jacobians 2.5 to 8.5 times faster (Heston with Zygote
 outside 6.31 → 0.74 s).
@@ -448,7 +448,7 @@ Measured on a laptop GPU (NVIDIA MX150) with the DAX surface of 108 quotes, once
 | Zygote gradient, Variance Gamma | | | 8e-8 |
 
 How the cost of one loss grows with the strikes of a smile, on the same laptop (Black–Scholes, `CosMethod(4096)`,
-measured by `docs/benchmarks.jl`):
+measured by `benchmark/home_page.jl`):
 
 ![Loss time against the number of strikes on CPU and GPU](assets/figures/bench-scaling-light.svg)![Loss time against the number of strikes on CPU and GPU](assets/figures/bench-scaling-dark.svg)
 

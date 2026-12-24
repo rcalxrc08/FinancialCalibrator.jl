@@ -1,9 +1,9 @@
 # The benchmarks of the home page, measured on the author's laptop and saved in src/assets/benchmarks.toml, which
 # docs/figures.jl draws: timings are not taken on the documentation runner, whose hardware changes and has no GPU.
-# Run in an environment with the package and the methods (CUDA is optional; without a GPU the device rows are skipped):
+# Run by hand on an idle machine, in the environment of the backends (without a GPU the device rows are skipped):
 #
-#   using Pkg; Pkg.activate(temp = true); Pkg.develop(path = "."); Pkg.add(["FinancialFFT", "FinancialMonteCarlo", "ForwardDiff", "Optim", "CUDA", "Adapt", "TOML"])
-#   include("docs/benchmarks.jl")
+#   julia --project=benchmark/backends -e 'using Pkg; Pkg.instantiate()'
+#   julia --project=benchmark/backends benchmark/home_page.jl
 #
 # Every timing is the median of several runs after one run that compiles.
 using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff, Optim, Statistics, TOML, Dates
@@ -133,6 +133,6 @@ end
 println(scaling)
 
 benchmarks = Dict("measured" => string(today()), "cpu" => strip(Sys.cpu_info()[1].model), "threads" => Threads.nthreads(), "julia" => string(VERSION), "surface" => "DAX, 22 August 2016: 9 maturities × 12 strikes, 99 quotes in the loss", "optimizers" => optimizer_rows, "settings" => setting_rows, "engines" => engine_rows, "scaling" => scaling)
-open(joinpath(@__DIR__, "src", "assets", "benchmarks.toml"), "w") do io
+open(joinpath(@__DIR__, "..", "docs", "src", "assets", "benchmarks.toml"), "w") do io
     TOML.print(io, benchmarks; sorted = true)
 end

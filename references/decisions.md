@@ -117,7 +117,7 @@ the details stay in the reference each entry points to.
   gradient of the errors
   per calibration: on 15 quotes about what they save (Zygote outside 0.14 s against 0.12-0.14 s), from 99 quotes the
   gradients 2-3x and the Jacobians 2.5-8.5x faster than 0.4.5, the Zygote gradient on 1929 quotes 30x (57 → 1.9 s);
-  `bench/results_2026-12-01.txt`. On the device (#50, against master in alternating fresh processes, Zygote outside):
+  `benchmark/backends/results/2026-12-01.txt`. On the device (#50, against master in alternating fresh processes, Zygote outside):
   Heston/Cos gradients 2-3x on 99 quotes (0.99 → 0.36 s), 8.5x on 1929 (40 → 4.8 s), the Jacobian 4.7x on 99 quotes,
   the first call 30-50% less compilation; the conditions on the device were the gradient at the current quotes,
   differentiated through the pricer. On the device ForwardDiff for x (the default) builds ∂c/∂v by n/12 pushforwards with
@@ -407,4 +407,15 @@ were set at the same time.
   own prices passes. The docs say how to check that.
 - **Alternatives:** an error (a flat direction next to rounding would stop calibrations that work); a comparison with a finer method at every
   call (a second pricing method to choose, left to the user).
+- **Status:** active
+
+## D-026 (2026-12-24) The benchmarks run with AirspeedVelocity.jl
+
+- **Decision:** `benchmark/benchmarks.jl` defines `SUITE`, and AirspeedVelocity.jl's GitHub action compares it with the default branch on every
+  pull request, in one comment. The same layout and the same workflow file in every package of the author. The scripts whose numbers are in the
+  docs or in the references stay in `benchmark/`, run by hand.
+- **Why:** the packages had five runners of their own, and this one timed nothing on a pull request. An established library replaces them (the author's choice, 2026-12-24).
+- **Consequences:** `bench/` and `docs/benchmarks.jl` are now `benchmark/`, with the comparison of the backends in `benchmark/backends/`, whose environment has CUDA and Enzyme; each version is measured once, in one process, on a shared runner, so a ratio beyond 20% is measured again in
+  alternating processes before it is believed (rcalxrc08/FinancialFFT.jl#162). No timings on the pushes to the default branch.
+- **Alternatives:** a package of the author with alternating processes (one more repository); identical scripts copied in every package.
 - **Status:** active

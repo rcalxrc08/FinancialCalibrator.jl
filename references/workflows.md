@@ -32,10 +32,10 @@ Run the formatter before committing. `FinancialFFT` lives in the public LocalReg
 ## Releases
 
 FinancialCalibrator is registered on the private registry `localregistry` (`rcalxrc08/LocalRegistry`, since 0.3.0). To
-release: bump `version` (and its own compat in `docs/` and `bench/` on a breaking release), push to `master`, wait for
+release: bump `version` (and its own compat in `docs/`, `benchmark/` and `benchmark/backends/` on a breaking release), push to `master`, wait for
 CI, register the commit with `LocalRegistry.register` from Julia 1.13 (`julia +release`, where LocalRegistry.jl is
 installed) and push the registry; then tag `vX.Y.Z` on the registered commit and create the GitHub release by hand (no
-TagBot). When its dependencies release, widen their compat here and in `docs/` and `bench/`, and let CI resolve the new
+TagBot). When its dependencies release, widen their compat here and in `docs/` and `benchmark/`, and let CI resolve the new
 versions.
 FinancialFFT and VibratoMonteCarlo come from the private registry `localregistry` (`rcalxrc08/LocalRegistry`), which CI
 adds with the `localregistry` input of `julia-buildpkg`; FinancialMonteCarlo and FinancialToolbox from General.
