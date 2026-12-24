@@ -31,9 +31,10 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
   other exception propagates.
 - The `try` of `loss` stays out of what Zygote and Mooncake differentiate: `loss_value` is the loss without it, and the
   rules of `loss` (the `rrule` in `loss.jl`, the Mooncake one in `ext/`) run the `try` around its reverse pass (#40).
-  Change the three together. In `loss` a numerical failure is `Inf` only if `priceable` (the same evaluation without the derivatives) fails too (#42),
-  in the number type that failed, never in plain floats, which round differently (#98); that check stays after the `try`,
-  never in the `catch` (Enzyme runtime activity). In the reverse rules the `try` holds the forward pass only: its failure is `Inf`.
+  Change the three together. A numerical failure is thrown only if it is one of the derivatives alone (`priceable`, #42), decided in the
+  arithmetic that failed: dual numbers again with zero partials, not plain floats, which round differently (#98); a failure on
+  plain floats, and of the forward pass of a reverse rule, is one of the values (`Inf`); on a `NaN` the plain values decide. In
+  `loss` that check stays after the `try`, never in the `catch` (Enzyme runtime activity).
 - One check of the prices per call (one GPU sync), `@inbounds` after the size check on the host.
 
 ## Outputs

@@ -422,13 +422,15 @@ were set at the same time.
 
 ## D-027 (2026-12-24, #98) The loss decides what cannot be priced in the arithmetic that failed
 
-- **Decision:** `priceable` evaluates the errors again on the same number type, with zero partials. In the reverse rules (`rrule`, Mooncake) a numerical
-  failure of the forward pass is `Inf` without a second evaluation.
+- **Decision:** `priceable` evaluates the errors of dual numbers again on dual numbers with zero partials. A numerical failure on plain floats (a plain loss,
+  Enzyme, the forward pass of the `rrule` and of the Mooncake rule) is `Inf` without a second evaluation. On a `NaN` the plain values decide, as
+  in #42: the arithmetic of a number type broke down.
 - **Why:** #42 repeated the evaluation in plain floats, which round differently from dual numbers. The lowest price of a deep out-of-the-money quote is at the
   rounding of the spot: there it could be zero with dual numbers (and pass `> 0`, since ForwardDiff 1 orders ties by the partials) and positive in floats, and the
-  failure was thrown as one of the derivatives. `calibrate` stopped with a `DomainError` (Heston, `Float32`, 1929 quotes, in the benchmark of 2026-12-24); 25 of
-  4000 random points in `Float32` and 12 in `Float64`.
-- **Consequences:** a failure of the derivatives alone still propagates (#42): the partials of dual numbers in `loss`, the pullback of the reverse rules.
+  failure was thrown as one of the derivatives. `calibrate` stopped with a `DomainError` (Heston, `Float32`, 1929 quotes, in the benchmark of 2026-12-24); 27 of
+  4000 random points in `Float32`, and a few with Zygote and Mooncake, whose forward passes round in their own way too.
+- **Consequences:** a failure of the derivatives alone still propagates (#42). A price that is not positive because a backend computes wrong values, and not
+  a `NaN`, is `Inf`: the comparison with ForwardDiff in the tests has to catch it.
 - **Alternatives:** a margin of a few `eps(S0)` on the plain prices (one failing point had a lowest plain price of 5610 `eps(S0)`); prices clamped above
-  zero (a volatility of a price that is noise, and a zero gradient hidden in it).
+  zero (a volatility of a price that is noise); zero partials for a `NaN` too (a number type that breaks down would pass as `Inf`, the case of #42).
 - **Status:** active, refines the check of #42

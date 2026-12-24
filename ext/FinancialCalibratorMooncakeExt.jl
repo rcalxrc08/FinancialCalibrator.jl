@@ -84,7 +84,7 @@ function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.loss)}, R::CoDual,
     try
         return loss_rule_call(rule, sig, R, args)
     catch e
-        value = FinancialCalibrator.failed_loss(primal(R), e, first(primals))
+        value = FinancialCalibrator.failed_loss(primal(R), e, primals...)
         failure_pullback(_) = (NoRData(), NoRData(), map(a -> zero_rdata(primal(a)), args)...)
         return zero_fcodual(value), failure_pullback
     end
