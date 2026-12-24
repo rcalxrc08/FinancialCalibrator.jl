@@ -32,6 +32,14 @@ failing_derivative(::ForwardDiff.Dual, _) = throw(DomainError(NaN, "a derivative
 failing_derivative(::Real, prices) = prices
 FinancialMonteCarlo.pricer(model::BlackScholesProcess, und::FinancialMonteCarlo.AbstractUnderlying, r::FinancialMonteCarlo.AbstractZeroRateCurve, ::DerivativeFails, smile::FinancialMonteCarlo.EuropeanOptionSmile) = failing_derivative(model.σ, pricer(model, und, r, AnalyticMethod(), smile))
 
+# a method whose lowest price is at the rounding of the spot: just above zero in plain floats, zero in the arithmetic of a
+# derivative (dual numbers, the forward pass of Zygote), as the sums of a Fourier method can be. The loss is Inf there (#98).
+struct PriceAtRounding <: FinancialMonteCarlo.AbstractMethod end
+at_rounding(σ::ForwardDiff.Dual, prices) = vcat(σ - ForwardDiff.value(σ), prices[2:end])
+at_rounding(::Real, prices) = vcat(1e-12, prices[2:end])
+Zygote.@adjoint at_rounding(σ::Real, prices) = vcat(0.0, prices[2:end]), Δ -> (zero(σ), vcat(0.0, Δ[2:end]))
+FinancialMonteCarlo.pricer(model::BlackScholesProcess, und::FinancialMonteCarlo.AbstractUnderlying, r::FinancialMonteCarlo.AbstractZeroRateCurve, ::PriceAtRounding, smile::FinancialMonteCarlo.EuropeanOptionSmile) = at_rounding(model.σ, pricer(model, und, r, AnalyticMethod(), smile))
+
 # a method whose second derivatives are not those of its prices, as those of a series with too few terms can be (#88): the
 # closed form, less a term whose value and first derivative are zero
 struct WrongSecondDerivative <: FinancialMonteCarlo.AbstractMethod end
@@ -450,6 +458,12 @@ progress("Running the core testset")
             @test FC.loss([0.2], model, und, DerivativeFails(), mkt) ≈ FC.loss([0.2], model, und, AnalyticMethod(), mkt) rtol = 1e-13
             @test_throws DomainError ForwardDiff.gradient(x -> FC.loss(x, model, und, DerivativeFails(), mkt), [0.2])
             @test ForwardDiff.gradient(x -> FC.loss(x, model, und, DerivativeFails(), mkt), [-0.2]) == [0.0]
+            # a price that is zero only in the arithmetic of the derivative (#98): Inf and a zero gradient too, in forward and
+            # in reverse mode, not a DomainError
+            rounding_loss(x) = FC.loss(x, model, und, PriceAtRounding(), mkt)
+            @test isfinite(rounding_loss([0.2]))
+            @test ForwardDiff.gradient(rounding_loss, [0.2]) == [0.0]
+            @test Zygote.withgradient(rounding_loss, [0.2]) == (val = Inf, grad = ([0.0],))
             # Zygote differentiates the volatility errors and the loss (its try through a rule, #40) of a closed form: the prices
             # are one allocating broadcast, not a write into an array (#39)
             slnm = ShiftedProcess(LogNormalMixture((0.1, 0.2, 0.35), (0.3, 0.4)), -0.1)

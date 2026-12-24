@@ -198,12 +198,11 @@ loss(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, m
 
 # the type of the result as a parameter, so that the loss and the Inf of a failure have the same type. No return type
 # assertion: vol_errors is inferred (Float64 and dual numbers, host and device), so the conversion is too.
-# A numerical failure is Inf only where the values of the parameters cannot be priced either: a failure of the
-# derivatives alone propagates (#42), an Inf there would be a zero gradient at a point that can be priced, where an
-# optimizer stops believing it is stationary. The check runs after the try, not in the catch: the catch would keep the
+# A numerical failure is Inf only where the values cannot be priced either: a failure of the derivatives alone
+# propagates (#42), an Inf there would be a zero gradient at a point that can be priced, where an optimizer stops
+# believing it is stationary (see priceable). The check runs after the try, not in the catch: the catch would keep the
 # arguments live into it, and Enzyme then asks for runtime activity on the parameters (measured on Heston/Cos Float32,
-# both modes). It costs one more evaluation of the errors, on the failure path only; the exception is thrown again
-# without its original backtrace.
+# both modes). The exception is thrown again without its original backtrace.
 function loss(::Type{R}, params, model, method, mktData, cache) where {R}
     failure = try
         return loss_value(R, params, model, method, mktData, cache)
@@ -211,7 +210,7 @@ function loss(::Type{R}, params, model, method, mktData, cache) where {R}
         numerical_failure(e) || rethrow()
         e
     end
-    priceable(params, model, method, mktData, cache) && throw(failure)
+    priceable(failure, params, model, method, mktData, cache) && throw(failure)
     # enable with JULIA_DEBUG=FinancialCalibrator to see why
     @debug "loss: parameters that cannot be priced, Inf" params exception = failure
     return R(Inf)
@@ -225,20 +224,32 @@ loss_value(::Type{R}, params, model, method, mktData, cache) where {R} = R(half_
 # and FinancialClosedForms 0.1.4 made the slower one (#61, D-014 superseded).
 half_squared_errors(params, model, method, mktData, cache, vols) = sum(abs2, quote_errors(params, model, method, mktData, cache, vols)) / 2
 
-# The same decision for the reverse rules, which run their own try (not differentiated, so in the catch, where rethrow()
-# keeps the backtrace).
+# The same decision for the reverse rules, which run their own try, around the forward pass (not differentiated, so in the
+# catch, where rethrow() keeps the backtrace).
 function failed_loss(::Type{R}, e, params, model, method, mktData, cache) where {R}
     numerical_failure(e) || rethrow()
-    priceable(params, model, method, mktData, cache) && rethrow()
+    priceable(e, params, model, method, mktData, cache) && rethrow()
     @debug "loss: parameters that cannot be priced, Inf" params exception = e
     return R(Inf)
 end
 
-# Whether the values of the parameters, without their derivatives, can be priced. Inactive for Enzyme (its extension):
-# a Bool, nothing to differentiate.
-function priceable(params, model, method, mktData, cache)
+# Whether the parameters can be priced without their derivatives, although pricing them failed. Decided in the arithmetic
+# that failed: the lowest price of a deep out-of-the-money quote is at the rounding of the spot, where plain floats can
+# give a positive number and dual numbers zero (#98). So dual numbers are priced again with zero partials, and with plain
+# floats (which are what Enzyme and the reverse rules have too) the failure is already one of the values. A NaN is no price
+# out of its domain but arithmetic that broke down for a number type: there the plain values decide (#42).
+# Inactive for Enzyme (its extension): a Bool, nothing to differentiate.
+function priceable(failure, params, model, method, mktData, cache)
+    values = innermost_value.(params)
+    isnan_failure(failure) && return can_price(values, model, method, mktData, cache)
+    eltype(params) <: AbstractFloat && return false
+    return can_price(oftype.(params, values), model, method, mktData, cache)
+end
+isnan_failure(failure::DomainError)::Bool = failure.val isa Real && isnan(failure.val)
+
+function can_price(params, model, method, mktData, cache)
     try
-        quote_errors(innermost_value.(params), model, method, mktData, cache, quoted_volatilities(mktData))
+        quote_errors(params, model, method, mktData, cache, quoted_volatilities(mktData))
         return true
     catch e
         numerical_failure(e) || rethrow()

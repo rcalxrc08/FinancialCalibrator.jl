@@ -80,8 +80,8 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   DAX in `test/models_methods.jl`. Mooncake forward mode (`AutoMooncakeForward`, probed 2026-12-08, Mooncake 0.5.74, host): `loss`
   fails (`:the_exception` is not supported in forward mode, the `try`), `vol_errors` is exact but 2.5-4x slower than
   ForwardDiff (SLNM, VG/Lewis, Heston/Cos on DAX, #41): not supported for now; `calibrated_parameters` would get it
-  from ImplicitDifferentiation#239. A numerical failure is `Inf` only where the plain values cannot be priced either
-  (`priceable`, #42): a failure of the derivatives alone propagates instead of passing as a zero gradient. `loss` runs
+  from ImplicitDifferentiation#239. A numerical failure is `Inf` only where the values cannot be priced either
+  (`priceable`, #42, in the number type that failed, #98): a failure of the derivatives alone propagates instead of passing as a zero gradient. `loss` runs
   that check after its `try`, not in the `catch`: arguments live into the `catch` made Enzyme ask for runtime activity
   (Heston/Cos Float32, both modes); the dual numbers lose their partials through FinancialToolbox's
   `PrimalValues.innermost_value` (every dual type and nesting, FinancialToolbox ≥ 0.8.9; the ForwardDiff extension
