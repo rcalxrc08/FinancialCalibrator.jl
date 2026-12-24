@@ -144,7 +144,8 @@ refuses (EnzymeAD/Enzyme.jl#4048); the reverse mode works on the device.
 
 What the numbers say:
 
-- **Once compiled, the derivatives cost less than the calibration**, whatever the backend: here the whole takes 54 to 91 ms. The quotes enter the
+- **Once compiled, a reverse backend outside costs less than the calibration.** Here the whole takes 54 to 91 ms. On the DAX surface
+  ([below](#Which-backend)) the full Jacobian adds 0.1 to 0.5 of a calibration with Zygote, and 0.9 to 1.6 with ForwardDiff. The quotes enter the
   optimality conditions linearly (#49; on the device since #50): the derivatives in the quotes are one matrix-vector product with the Jacobian of the
   errors at the solution, which the solver computes once, so no pricing is differentiated with respect to the quotes. A backend that
   asks for the derivative chunk by chunk, or row by row, calibrates once (before 0.7, at every chunk).

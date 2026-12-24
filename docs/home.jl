@@ -287,7 +287,7 @@ function benchmark_cards()
     s = BENCH["scaling"]
     cards = String[]
     push!(cards, tile(fmt_s(h["seconds"]), "", "Heston on 99 DAX quotes with $(h["optimizer"]): $(@sprintf("%.1f", nm("Heston")["seconds"] / h["seconds"]))× faster than Nelder–Mead, same optimum ($(@sprintf("%.1f", h["rmse_bp"])) bp)"))
-    push!(cards, tile("≈ 1", " calibration", "the cost of the sensitivities of every parameter to every market input, with ForwardDiff; those of one parameter with Zygote take a tenth of it"; tone = "is-teal"))
+    push!(cards, tile("0.1–0.5", " calibrations", "the cost of the sensitivities of every parameter to every market input on DAX, with Zygote outside and once compiled; 0.9 to 1.6 with ForwardDiff"; tone = "is-teal"))
     if haskey(s, "device_float32_ms")
         k = length(s["strikes"])
         host, device = s["host_float64_ms"][k], s["device_float32_ms"][k]
