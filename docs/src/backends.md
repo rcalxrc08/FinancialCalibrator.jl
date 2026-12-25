@@ -419,6 +419,11 @@ x₀ = market_inputs(und, gmkt)                                         # a CuVe
 Zygote.gradient(x -> sum(calibrated_parameters(res, x)), x₀)[1]       # a CuVector
 ```
 
+On Julia 1.10 one combination stops with an error (`Broadcast operation resulting in Any is not GPU compatible`): the Mooncake gradient
+of `loss`, or Jacobian of [`vol_errors`](@ref), on the device with a Fourier method, seen on Normal Inverse Gaussian with `LewisMethod`
+([#100](https://github.com/rcalxrc08/FinancialCalibrator.jl/issues/100)). Use Julia 1.11 or later, or ForwardDiff. Prices, calibrations, the
+Mooncake gradient of the closed forms and the sensitivities of [`calibrated_parameters`](@ref) work on Julia 1.10 too.
+
 Measured on a laptop GPU (NVIDIA MX150) with the DAX surface of 108 quotes, once compiled:
 
 | | Host | Device | Agreement |
