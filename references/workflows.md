@@ -19,7 +19,7 @@ using Pkg; Pkg.activate(temp = true); Pkg.add("JuliaFormatter"); using JuliaForm
 Run the formatter before committing. `FinancialFFT` lives in the public LocalRegistry
 (`https://github.com/rcalxrc08/LocalRegistry.git`), CI adds it with the `localregistry` input of `julia-buildpkg`.
 
-- CI runs Julia 1; not 1.10 (Heston in the FinancialFFT example lands 2e-8 from the reference there) nor `pre` (Mooncake does not precompile on the nightly compiler). From 2026-11-14 to 2026-11-19 CI pinned 1.13.3: Enzyme aborted on Julia 1.13.4 ("unsupported tag julia.gc_alloc_ptr_offsets"); Enzyme ≥ 0.13.220 runs there (checked with 0.13.221), so the test compat asks for Enzyme 0.13.220 and CI is back on 1.
+- CI runs Julia `lts` (1.10) and 1, without a GPU (run `test/gpu.jl` locally on both, #100); not `pre` (Mooncake does not precompile on the nightly compiler). From 2026-11-14 to 2026-11-19 CI pinned 1.13.3: Enzyme aborted on Julia 1.13.4 ("unsupported tag julia.gc_alloc_ptr_offsets"); Enzyme ≥ 0.13.220 runs there (checked with 0.13.221), so the test compat asks for Enzyme 0.13.220 and CI is back on 1.
 - Commit messages end with the `Co-Authored-By` line configured for the session.
 - Editing files from Python on Windows: force UTF-8 (`PYTHONUTF8=1`), the sources contain non-ASCII characters.
 - Python edits of Julia or Markdown files: use raw strings (`r"""..."""`), `\t` and `\n` in `\top`/`\nabla` were once

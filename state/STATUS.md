@@ -1,7 +1,11 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-24
+an agent reads first._ Updated: 2026-12-25
+
+**2026-12-25:** #100, the GPU on Julia 1.10. The sensitivities work with FinancialToolbox 0.8.12 (compat floor): nested dual numbers through `blsimpv` were
+not inferred. The Mooncake gradient of a Fourier method on the device needs Julia 1.11: Base's flattened broadcast of the NIG exponent is
+`Any` on Mooncake's dual numbers in 1.10; the test is skipped there and the docs say so. CI has no GPU: run `test/gpu.jl` on 1.10 too.
 
 **2026-12-19:** 0.6.2 released (FinancialFFT 0.11, `innermost_value`, #80, #81); #83 (`CalibratedData` in the parameters'
 type), #84 (Mooncake's own `reduce(vcat)`) merged. Full `benchmark/backends/run_all.sh` again (`benchmark/backends/results/2026-12-19.txt`, 301

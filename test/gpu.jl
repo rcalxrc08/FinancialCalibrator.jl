@@ -85,11 +85,14 @@ const FC = FinancialCalibrator
         x = CuArray([1.0, 2.0, 3.0])
         g = DI.gradient(x -> sum(abs2, reduce(vcat, [x .* 2, x[1:2] .* 3])), mooncake, x)
         @test Array(g) ≈ [26.0, 52.0, 24.0]
-        method = LewisMethod(100.0, 4001)
-        host = ForwardDiff.gradient(q -> FC.loss(q, nig, und, method, mkt), p0)
-        @test DI.gradient(q -> FC.loss(q, nig, und, method, gmkt), mooncake, p0) ≈ host rtol = 1e-8
-        J = DI.jacobian(q -> FC.vol_errors(q, nig, und, method, gmkt), mooncake, p0)
-        @test Array(J) ≈ ForwardDiff.jacobian(q -> FC.vol_errors(q, nig, und, method, mkt), p0) rtol = 1e-8
+        # Julia 1.10 does not infer the broadcast of the characteristic exponent, flattened, on Mooncake's dual numbers (#100)
+        if VERSION >= v"1.11"
+            method = LewisMethod(100.0, 4001)
+            host = ForwardDiff.gradient(q -> FC.loss(q, nig, und, method, mkt), p0)
+            @test DI.gradient(q -> FC.loss(q, nig, und, method, gmkt), mooncake, p0) ≈ host rtol = 1e-8
+            J = DI.jacobian(q -> FC.vol_errors(q, nig, und, method, gmkt), mooncake, p0)
+            @test Array(J) ≈ ForwardDiff.jacobian(q -> FC.vol_errors(q, nig, und, method, mkt), p0) rtol = 1e-8
+        end
     end
 
     # The closed form broadcasts a callable with state, which Mooncake's device broadcast refuses: the extension's rule
