@@ -50,7 +50,7 @@ end
 
 function smile_prices(model, und, method, p, K, r, T)
     smile = FinancialMonteCarlo.EuropeanOptionSmile(T, K, fill!(similar(K, Bool), true))
-    return vec(pricer(FinancialMonteCarlo.set_parameters!(model, p), und, ZeroRate(r), FC.calibration_method(method, K), smile))
+    return vec(pricer(FinancialMonteCarlo.with_parameters(model, p), und, ZeroRate(r), FC.calibration_method(method, K), smile))
 end
 
 # Each file logs when it starts and how long it took: a hung file shows up by name instead of a silent process.
@@ -153,7 +153,7 @@ progress("Running the core testset")
         cache = FC.loss_cache(model, und, AnalyticMethod(), mkt)
         @test cache.quoted[1] == 1:4 && isnan(res.ModelVolatility[1][5])
         @test count(isnan, flatview(res.ModelVolatility)) == 1
-        calibrated = FinancialMonteCarlo.set_parameters!(model, res.OptimalParam)
+        calibrated = FinancialMonteCarlo.with_parameters(model, res.OptimalParam)
         @test all(res.ModelVolatility[i][cache.quoted[i]] ≈ FC.model_volatilities(calibrated, S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
         # the derivatives of the calibrated parameters, a column per quote: on Black–Scholes every quote in the loss weighs
         # the same, the quotes left out nothing
@@ -389,7 +389,7 @@ progress("Running the core testset")
             end
         end
 
-        # The loss and the closed-form pricer are inferred: set_parameters! is not, hence the function barrier in loss.
+        # The loss and the closed-form pricer are inferred: with_parameters is not, hence the function barrier in loss.
         @testset "Inferred" begin
             progress("Inferred")
             model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
@@ -496,7 +496,7 @@ progress("Running the core testset")
             @test count(isnan, flatview(res.ModelVolatility)) == 9
             # the model volatilities come from the errors of the polish: the same as pricing the surface again
             cache = FC.loss_cache(model, und, method, mkt)
-            calibrated = FinancialMonteCarlo.set_parameters!(model, res.OptimalParam)
+            calibrated = FinancialMonteCarlo.with_parameters(model, res.OptimalParam)
             @test all(res.ModelVolatility[i][cache.quoted[i]] ≈ FC.model_volatilities(calibrated, und.S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
             @test res.OptimalValue ≈ FC.loss(res.OptimalParam, model, und, method, mkt)
         end
@@ -582,7 +582,7 @@ progress("Running the core testset")
                 x = P.from_params(p)
                 @test P.to_params(x) ≈ FinancialMonteCarlo.parameter_vector(p)
                 for y in (x .+ 3, x .- 3, -x, zero(x))
-                    @test FinancialMonteCarlo.set_parameters!(model, P.to_params(y)) isa typeof(model)
+                    @test FinancialMonteCarlo.with_parameters(model, P.to_params(y)) isa typeof(model)
                 end
             end
             # Heston: λ is not calibrated, it is zero

@@ -33,8 +33,8 @@ on invalid parameters and a `DomainError` on a non-positive price. `loss` is hal
 exact fit, unlike the old sum of per-maturity norms) and is `Inf` where the parameters cannot be priced
 (`numerical_failure`: a `DomainError`, which is also what every FinancialMonteCarlo ≥ 0.8 constructor throws on invalid parameters, possible with `Parametrization()`; FinancialMonteCarlo#71, #31: an `AssertionError` or a `DimensionMismatch` is a bug and propagates);
 any other exception propagates (#3, #24; the polish rejects the same exceptions and rethrows the rest), and so does a numerical failure where the parameters can be priced without their derivatives (`priceable`: a failure of the derivatives only, #42; one more evaluation of the errors, on the failure path of dual numbers only, with zero partials: plain floats round differently, #98, D-027). The loop over the maturities, `maturity_errors`, sits behind
-`FinancialMonteCarlo.set_parameters!`, which is not inferred; `loss` converts to `promote_type(eltype(params), T)` and is
-`@inferred` in the tests, as the closed-form `pricer` (which writes into an array of the price type computed by `analytic_price_type`, `analytic_prices`; the kernel of a mixture has its arity as a type parameter, known from the tuples of the model).
+`FinancialMonteCarlo.with_parameters`, which is not inferred; `loss` converts to `promote_type(eltype(params), T)` and is
+`@inferred` in the tests, as the closed-form `pricer` (which writes into an array of the price type computed from `number_type`, `analytic_prices`; the kernel of a mixture has its arity as a type parameter, known from the tuples of the model).
 
 - `maturity_errors` prices all the maturities first (`all_active_prices`: a loop of `vcat`s on the host, one `reduce(vcat, ...)` of a comprehension elsewhere), checks
   the prices once (`check_prices`: one reduction read back to the host, i.e. one GPU synchronization instead of one per

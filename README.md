@@ -75,7 +75,7 @@ using CUDA, Adapt
 calibrate(model, und, CosMethod(1024), adapt(CuArray, mkt))
 ```
 
-The execution mode is part of the method (FinancialMonteCarlo 0.6): `CosMethod(1024; mode = FinancialMonteCarlo.CudaMode())`
+The execution mode is part of the method (FinancialMonteCarlo 0.6): `CosMethod(1024; mode = CudaMode())`
 prices on the GPU with the market data on the host too.
 
 

@@ -163,7 +163,7 @@ settings `opt_options` (iterations, time limit, tolerances, ...), starting from 
 the variables of `parametrization` (see [`Parametrization`](@ref); by default [`default_parametrization`](@ref), on
 which every point is a valid model). The default options stop the optimizer at a tolerance of 1e-6 and leave the rest to
 the polish; with `polish = false` the default is Optim's own `Optim.Options()`. To start from a previous solution, pass
-the model with those parameters (`FinancialMonteCarlo.set_parameters!(model, p)`); a
+the model with those parameters (`FinancialMonteCarlo.with_parameters(model, p)`); a
 gradient-based optimizer gets its gradients from `autodiff` (an ADTypes backend). With `polish = true` the result is then
 refined by Levenberg–Marquardt on the volatility errors (their Jacobian by `polish_backend`, an ADTypes backend through
 DifferentiationInterface), so that the calibration ends where

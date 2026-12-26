@@ -97,7 +97,7 @@ using Dates
     @testset "Sensitivity of an exotic to the quotes" begin
         mc = MonteCarloConfiguration(20_000, 50)
         asian = AsianFixedStrikeOption(1.0, 100.0)
-        price(q) = pricer(FinancialMonteCarlo.set_parameters!(start, q), und, zero_rate, mc, asian)
+        price(q) = pricer(FinancialMonteCarlo.with_parameters(start, q), und, zero_rate, mc, asian)
         value(w) = price(calibrated(w))
         ∂V_∂v = ForwardDiff.gradient(value, v)
         @test ∂V_∂v ≈ transpose(∂p_∂v) * ForwardDiff.gradient(price, res.OptimalParam) rtol = 1e-8

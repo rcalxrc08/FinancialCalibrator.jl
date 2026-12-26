@@ -35,6 +35,6 @@ struct CalibratedData{T <: AbstractFloat, S <: VectorOfVectors{T}, stateType <: 
 end
 # the parameters by name, and the diagnostics: the surface and the calibration behind it would fill the screen
 function Base.show(io::IO, res::CalibratedData)
-    parameters = FinancialMonteCarlo.get_parameters(FinancialMonteCarlo.set_parameters!(res.state.cache.problem.model, res.OptimalParam))
+    parameters = FinancialMonteCarlo.get_parameters(FinancialMonteCarlo.with_parameters(res.state.cache.problem.model, res.OptimalParam))
     print(io, "CalibratedData(OptimalParam = ", parameters, ", OptimalValue = ", res.OptimalValue, ", Converged = ", res.Converged, ", Iterations = ", res.Iterations, ", LossCalls = ", res.LossCalls, ")")
 end

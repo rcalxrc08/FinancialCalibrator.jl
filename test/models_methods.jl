@@ -121,7 +121,7 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             # the loss as a function of the parameters and of the market, written with an underlying and a curve per maturity
             quoted = FC.loss_cache(start, und0, method, smkt).quoted
             function L(q, x)
-                model = FinancialMonteCarlo.set_parameters!(start, q)
+                model = FinancialMonteCarlo.with_parameters(start, q)
                 parts = split_market_inputs(smkt, x)
                 S0 = parts.spot
                 isCall(K) = K .>= und0.S0

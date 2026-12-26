@@ -14,6 +14,6 @@ FinancialCalibrator = {path = "../.."}
 Enzyme = "0.13.220"
 FinancialCalibrator = "0.7"
 FinancialClosedForms = "0.1.4"
-FinancialMonteCarlo = "0.12.2"
+FinancialMonteCarlo = "0.13"
 ForwardDiff = "0.10, 1"
 Reactant = "0.2.309"

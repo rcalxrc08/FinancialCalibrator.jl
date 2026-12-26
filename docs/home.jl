@@ -18,7 +18,7 @@ const DAX = let
     method = CosMethod(512)   # exact to the rounding for Heston, start and optimum (benchmark/home_page.jl, settings)
     model = HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04)
     res = calibrate(model, und, method, mkt)
-    (und = und, mkt = mkt, method = method, model = model, res = res, calibrated = FinancialMonteCarlo.set_parameters!(model, res.OptimalParam))
+    (und = und, mkt = mkt, method = method, model = model, res = res, calibrated = with_parameters(model, res.OptimalParam))
 end
 
 # The implied volatilities of the calibrated model on a grid of strikes and maturities, computed as the loss computes

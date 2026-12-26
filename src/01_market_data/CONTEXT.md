@@ -26,7 +26,7 @@ Quotes in, `(underlying, mkt::MarketData)` out.
 
 ## Outputs
 
-`adapter(raw, T)` returns the `Underlying` (spot, implied dividend curve: a FinancialMonteCarlo `Curve` of `SVector`s,
+`adapter(raw, T)` returns the `Underlying` (spot, implied dividend curve: a FinancialMonteCarlo `RateCurve` of `SVector`s,
 isbits since FinancialMonteCarlo 0.9) and `MarketData{T}`; `option_surface.jl` the surface of the quotes and the curve of
 the zero rates of a `MarketData`, and a `MarketData` from a FinancialMonteCarlo surface (#56). Checked by the core testset of `test/runtests.jl` and
 `test/cboe.jl`.

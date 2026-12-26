@@ -78,7 +78,7 @@ method = CosMethod(2^9)
 heston_market = HestonProcess(0.5, 0.2, 0.0, 1.5, -0.7, 0.04)
 function quoted_vols(T, row)
     calls = strikes .>= forward(T)
-    prices = pricer(heston_market, underlying, zero_rate, method, FinancialMonteCarlo.EuropeanOptionSmile(T, strikes, calls))
+    prices = pricer(heston_market, underlying, zero_rate, method, EuropeanOptionSmile(T, strikes, calls))
     prices = prices .* (1 .+ 0.01 .* sin.((row - 1) * length(strikes) .+ (1:length(strikes))))
     return blsimpv.(S0, strikes, r, T, prices, d, calls)
 end

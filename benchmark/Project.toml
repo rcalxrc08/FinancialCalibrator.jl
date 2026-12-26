@@ -15,7 +15,7 @@ FinancialCalibrator = {path = ".."}
 BenchmarkTools = "1"
 FinancialCalibrator = "0.7"
 FinancialFFT = "0.11.6"
-FinancialMonteCarlo = "0.12.2"
+FinancialMonteCarlo = "0.12.2, 0.13"
 ForwardDiff = "0.10, 1"
 Mooncake = "0.5.74"
 Optim = "2"
