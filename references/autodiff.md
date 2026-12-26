@@ -42,6 +42,10 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   ForwardDiff's `GradientConfig` (the mixture does not). Enzyme over Enzyme stops at EnzymeAD/Enzyme.jl#4005. As
   `conditions_backend`, DI returns Enzyme forward's `TupleArray` (JuliaDiff/DifferentiationInterface.jl#754, by design):
   `loss_gradient` converts it to the asserted `Vector`.
+- Run-time dispatch in the sensitivities (#103): `fixed_chunk_backend` returns one of two backends, so what depends on it is a function of its
+  own (`gradient_as`, `implicit_function`), inferred for each. A dispatch looks up a tuple type in Julia's global table, at a cost that depends on every type
+  loaded in the session: the same calls took 1.33 to 1.50 ms in different sessions (Black–Scholes on DAX, 2026-12-26). What is left is in ForwardDiff's outer
+  Jacobian, whose chunk the caller chooses.
 - Benchmark of every combination, 2026-11-20 (`benchmark/backends/`, results in `benchmark/backends/results/2026-11-20.txt`, tables in
   `docs/src/backends.md` "Which backend"): inside, Enzyme forward is the fastest (up to a third less than ForwardDiff on
   Lewis/Cos), reverse modes build the `vol_errors` Jacobian per quote (100-300x slower); outside, Zygote and Enzyme reverse

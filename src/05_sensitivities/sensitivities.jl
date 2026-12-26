@@ -199,9 +199,11 @@ end
 # (JuliaDiff/DifferentiationInterface.jl#754): the conversion makes it a Vector like y (a no-op for the other backends).
 function loss_gradient(problem, market, loss_data, backend, vols, y::AbstractVector)
     L(z) = half_squared_errors(problem.parametrization.to_params(z), problem.model, problem.method, market, loss_data, vols)
-    G = gradient_type(y)
-    return convert(G, DI.gradient(L, fixed_chunk_backend(backend, problem.model, y), y))::G
+    return gradient_as(gradient_type(y), L, fixed_chunk_backend(backend, problem.model, y), y)
 end
+# A function of its own: the backend is one of two types (fixed_chunk_backend), and here each has a method, inferred with the fixed
+# chunk. Converted in loss_gradient, the gradient was `Any` for both, a run-time dispatch at every evaluation (#103).
+gradient_as(::Type{G}, L, backend, y) where {G} = convert(G, DI.gradient(L, backend, y))::G
 gradient_type(::Vector{T}) where {T} = Vector{T}
 gradient_type(::AbstractVector) = AbstractVector
 
@@ -320,11 +322,17 @@ end
 # The implicit function of a calibration: what does not depend on the market inputs being differentiated, in a function
 # of its own with positional arguments, which has no derivative.
 function implicit_calibration(res::CalibratedData, conditions_backend, implicit_backends)
+    # the chunk of the Hessian of the loss fixed too: with one chosen from length(y) at run time its matrix, the linear solve and the
+    # solution were not inferred (#103). The derivative in the inputs has the batch of the caller, no chunk to choose.
+    return implicit_function(res, conditions_backend, implicit_backends.x, fixed_chunk_backend(implicit_backends.y, res.state.cache.problem.model, res.state.variables))
+end
+# A function of its own, as gradient_as: the backend of the variables is one of two types, and here each has a method.
+function implicit_function(res, conditions_backend, backend_x, backend_y)
     solver = CalibrationSolver(res.state, conditions_backend)
-    conditions = CalibrationConditions(res.state, conditions_backend, Val(implicit_backends.y isa ADTypes.AutoForwardDiff))
+    conditions = CalibrationConditions(res.state, conditions_backend, Val(backend_y isa ADTypes.AutoForwardDiff))
     # strict (ImplicitDifferentiation's default): the cotangent of sum, a FillPattern PatternVector from PatternVectors'
     # rule (loaded with FinancialFFT) or a Vector from ChainRules' rule (Zygote 0.7), passes the check of the prepared
     # pullback (checked 2026-12-12 with Zygote 0.7.22 and ImplicitDifferentiation 0.9.5)
-    return ImplicitFunction(solver, conditions; representation = MatrixRepresentation(), linear_solver = CheckedHessianSolver(nameof(typeof(res.state.cache.problem.method)), objectid(res.state.memo)), backends = implicit_backends)
+    return ImplicitFunction(solver, conditions; representation = MatrixRepresentation(), linear_solver = CheckedHessianSolver(nameof(typeof(res.state.cache.problem.method)), objectid(res.state.memo)), backends = (x = backend_x, y = backend_y))
 end
 ChainRulesCore.@non_differentiable implicit_calibration(::Any...)
