@@ -539,7 +539,8 @@ progress("Running the core testset")
             # tolerance does at the start
             cos = CosMethod(1e-8)
             cache = FC.loss_cache(start, und, cos, mkt)
-            @test sized(cache) isa Vector{<:CosMethod{<:FinancialFFT.CosTerms{Int, Float64}}}
+            # the fixed form, not the tolerance, in one concrete type (its name is internal to FinancialFFT)
+            @test isconcretetype(eltype(sized(cache))) && eltype(sized(cache)) <: CosMethod && !(eltype(sized(cache)) <: typeof(cos))
             @test prices_agree(cache, start, cos)
             @test !FC.widen_plan!(cache, start, p0, false)
             # Heston at a larger volatility of the variance needs more terms at every maturity (Black–Scholes at a lower
