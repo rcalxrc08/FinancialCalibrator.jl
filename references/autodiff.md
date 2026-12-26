@@ -119,12 +119,12 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   closure annotated `Const` that captures the loss cache still makes Enzyme ask for runtime activity, on any underlying:
   pass model, market data and cache as `Const` arguments. Table in `docs/src/backends.md`. Zygote on `vol_errors` is
   correct but slow: with FinancialMonteCarlo 0.9 mixture 1.6 ms vs ForwardDiff 0.11 ms, BS/Lewis 16 vs 2.7 ms (0.8:
-  7.7 ms on the mixture, of which `set_parameters!` ~0.2 ms and the dividend-curve `integral` ~0.45 ms per maturity;
+  7.7 ms on the mixture, of which `with_parameters` ~0.2 ms and the dividend-curve `integral` ~0.45 ms per maturity;
   0.9 gives both reverse rules, FinancialMonteCarlo#80: 11-19 μs and 4 μs). What remains on the mixture is mostly the
   constructors' `@ignore_derivatives` closures (~11 μs each under Zygote 0.7.18, ~2.5 μs under 0.7.19, FinancialMonteCarlo#80,
   #85) and this package's
   pricing; with Lewis it is FinancialFFT's pricer. FinancialMonteCarlo's simulations are not for Zygote but its structs
-  (models, curves, `set_parameters!`) must be. The branch stacks on that path (`Core._typeof_captured_variable`,
+  (models, curves, `with_parameters`) must be. The branch stacks on that path (`Core._typeof_captured_variable`,
   which Zygote has a rule for only in forward mode, FluxML/Zygote.jl#1753, 33-57 of them; `Adapt.adapt_structure`;
   FinancialFFT's `pricer`) cost only 3-16% of it. Zygote upstream, filed 2026-11-19 (Zygote 0.7.18): #1751 `oftype`
   pullback not inferred (our `promote`; still open), #1752 `gradient`/`pullback` compiled for `f::Function` (4.4 μs ->

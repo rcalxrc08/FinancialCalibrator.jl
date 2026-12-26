@@ -47,7 +47,7 @@ for (name, model) in models
     for method in settings
         # a tolerance that needs more than N_max nodes throws an ArgumentError: no error, no time
         caches = try
-            cache_at(p) = FinancialCalibrator.loss_cache(FinancialMonteCarlo.set_parameters!(model, p), und, method, mkt)
+            cache_at(p) = FinancialCalibrator.loss_cache(FinancialMonteCarlo.with_parameters(model, p), und, method, mkt)
             c = (cache_at(start), cache_at(optimum))
             FinancialCalibrator.loss(start, model, method, mkt, c[1])
             FinancialCalibrator.loss(optimum, model, method, mkt, c[2])

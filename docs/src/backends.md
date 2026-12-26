@@ -233,7 +233,7 @@ isolated process, FinancialFFT.jl#111).
 Zygote is correct but slow here: a gradient of `vol_errors` costs 1.6 ms on the mixture (ForwardDiff 0.11 ms) and 16 ms
 with Lewis (ForwardDiff 2.7 ms), with FinancialMonteCarlo 0.9 (laptop, i7-8550U). With 0.8 the mixture took 7.7 ms, most
 of it Zygote tracing the model setup (rebuilding the model and integrating the dividend curve element by element):
-FinancialMonteCarlo 0.9 gives `set_parameters!` and the `integral` of a curve reverse rules (FinancialMonteCarlo.jl#80).
+FinancialMonteCarlo 0.9 gives `with_parameters` and the `integral` of a curve reverse rules (FinancialMonteCarlo.jl#80).
 The
 inner backends have few parameters to differentiate, which is what ForwardDiff is for; Zygote belongs outside, on
 `calibrated_parameters`, where it meets only the rule of the implicit function.

@@ -60,7 +60,7 @@ end
 function widen_plan!(cache, model, params, trial::Bool)
     changed = false
     try
-        new_model = FinancialMonteCarlo.set_parameters!(model, params)
+        new_model = FinancialMonteCarlo.with_parameters(model, params)
         # every maturity, also after one that changed
         for i in cache.active
             changed |= widen_sizes!(cache.plan, new_model, cache.underlyings[i], cache.zero_rates[i], cache.smiles[i])
@@ -100,9 +100,9 @@ function quote_errors(params, model, method, mktData, cache, vols::VectorOfVecto
     return quote_errors(params, model, method, mktData, cache, flatview(vols))
 end
 function quote_errors(params, model, method, mktData, cache, vols)
-    # set_parameters! returns a new model, it does not mutate `model` (inferred since FinancialMonteCarlo 0.7; the loop
+    # the model with the parameters of this evaluation (inferred since FinancialMonteCarlo 0.7; the loop
     # over the maturities stays a function of its own, a barrier should a model's type not be inferred).
-    new_model = FinancialMonteCarlo.set_parameters!(model, params)
+    new_model = FinancialMonteCarlo.with_parameters(model, params)
     # the positions of the quotes in the cache index the quotes of mktData: checked here on the sizes, on the host, so that
     # maturity_errors reads them without a bounds check, which on the GPU is a reduction read back to the host (a sync)
     check_surface_size(vols, mktData)

@@ -81,7 +81,7 @@ the calibrated model, the model prices of the quotes.
 und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
 surface, zero_rate = FinancialMonteCarlo.EuropeanOptionSurface(mkt, und), ZeroRate(mkt)
 model = HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04)
-calibrated = FinancialMonteCarlo.set_parameters!(model, calibrate(model, und, CosMethod(512), mkt).OptimalParam)
+calibrated = FinancialMonteCarlo.with_parameters(model, calibrate(model, und, CosMethod(512), mkt).OptimalParam)
 model_prices = pricer(calibrated, und, zero_rate, CosMethod(512), surface)   # one per quote, as flatview(mkt.Volatility)
 MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates)   # mkt again
 ```
