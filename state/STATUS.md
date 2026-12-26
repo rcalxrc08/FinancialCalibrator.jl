@@ -1,9 +1,10 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-25
+an agent reads first._ Updated: 2026-12-26
 
-**FinancialMonteCarlo 0.13** (its #147, #139; branch `fmc-0.13`, after its release): `with_parameters` instead of `set_parameters!`, nothing else changes here.
+**2026-12-26:** 0.7.3 (LocalRegistry), on FinancialMonteCarlo 0.13 (its #147, #139): `with_parameters` instead of `set_parameters!`, nothing else changes here; #100 below is in it.
+Tested with FinancialFFT 0.11.8 on Julia 1.10 and 1.13 (634 tests each), Reactant 9 of 9.
 
 **2026-12-25:** #100, the GPU on Julia 1.10. The sensitivities work with FinancialToolbox 0.8.12 (compat floor): nested dual numbers through `blsimpv` were
 not inferred. The Mooncake gradient of a Fourier method on the device needs Julia 1.11: Base's flattened broadcast of the NIG exponent is
