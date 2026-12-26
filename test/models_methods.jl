@@ -180,6 +180,8 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             yd = ForwardDiff.Dual{typeof(ForwardDiff.Tag(identity, Float64))}.(ys, 1.0)
             @inferred cond(Xd, ys, z)
             @inferred cond(x0, yd, z)
+            # and the implicit function as a whole on dual inputs: no run-time dispatch in a calibration's derivatives (#103)
+            @test first(@inferred(implicit(Xd))) isa Vector{eltype(Xd)}
             @test FC.reuse_gradient(Xd, ys, z, Val(false)) && FC.reuse_gradient(x0 .+ 1e-6, ys, z, Val(false))
             @test !FC.reuse_gradient(x0, ys, z, Val(false)) && !FC.reuse_gradient(x0, yd, z, Val(true))
             # with dual variables (ForwardDiff for y), a plain-array call at the solution is the derivative in the market

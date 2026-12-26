@@ -3,6 +3,8 @@
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
 an agent reads first._ Updated: 2026-12-26
 
+**2026-12-26:** #103, no run-time dispatch left in the sensitivities outside of ForwardDiff: same results, about 4% faster on Black–Scholes, and the time moves less with the types loaded in the session.
+
 **2026-12-26:** 0.7.3 (LocalRegistry), on FinancialMonteCarlo 0.13 (its #147, #139): `with_parameters` instead of `set_parameters!`, nothing else changes here; #100 below is in it.
 Tested with FinancialFFT 0.11.8 on Julia 1.10 and 1.13 (634 tests each), Reactant 9 of 9.
 
