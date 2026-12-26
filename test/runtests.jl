@@ -552,10 +552,11 @@ progress("Running the core testset")
             @test all(m.grid.N > c.grid.N for (m, c) in zip(sized(cache), before))
             # the optimum of the closed form, to the tolerance of the optimizer (3e-8 here)
             @test calibrate(start, und, cos, mkt).OptimalParam ≈ ref.OptimalParam rtol = 1e-6
-            # below the floor of the fixed form (DAX strikes up to 15000, ε = 1e-11): a smaller tail, the same prices
-            tiny = CosMethod(1e-11)
+            # below the floor of the fixed form (DAX strikes up to 15000, ε = 1e-13): a smaller tail, the same prices (one tail a side
+            # after FinancialFFT 0.11.8, rcalxrc08/FinancialFFT.jl#174)
+            tiny = CosMethod(1e-13)
             small = FC.loss_cache(start, und, tiny, mkt)
-            @test any(m.grid.tail < 1e-14 for m in sized(small))
+            @test any(minimum(m.grid.tail) < 1e-14 for m in sized(small))
             @test prices_agree(small, start, tiny)
             # Kou, whose range widens towards its DAX optimum (FinancialFFT#101): the terms sized at the start are too
             # few on the way, and the first stage runs again from where it stopped once they are widened (the polish
