@@ -10,17 +10,36 @@ struct DefaultOptimizer <: Optim.AbstractOptimizer end
 # NelderMead() builds a Dict of its keywords, whose constructor has a try/catch on Julia 1.10, which Mooncake cannot
 # differentiate. All are immutable.
 const DEFAULT_OPTIMIZER = DefaultOptimizer()
-const GRADIENT_FIRST_STAGE = LBFGS(linesearch = Optim.LineSearches.MoreThuente())
 const DERIVATIVE_FREE_FIRST_STAGE = NelderMead()
-first_stage(opt_method::Optim.AbstractOptimizer, autodiff) = opt_method
-first_stage(::DefaultOptimizer, autodiff) = GRADIENT_FIRST_STAGE
-first_stage(::DefaultOptimizer, ::ADTypes.AutoFiniteDiff) = DERIVATIVE_FREE_FIRST_STAGE
+# T: the type of the variables. The line search ends where its interval is sqrt(eps(T)) (relative), or after as many evaluations as halvings
+# take it there, 12 in Float32 and 26 in Float64: with the 1e-8 of LineSearches, below eps(Float32), it bisected the rounding of the loss (D-030).
+gradient_first_stage(::Type{T}) where {T} = LBFGS(linesearch = Optim.LineSearches.MoreThuente(x_tol = Float64(sqrt(eps(T))), maxfev = ceil(Int, -log2(eps(T)) / 2)))
+first_stage(opt_method::Optim.AbstractOptimizer, autodiff, ::Type) = opt_method
+first_stage(::DefaultOptimizer, autodiff, ::Type{T}) where {T} = gradient_first_stage(T)
+first_stage(::DefaultOptimizer, ::ADTypes.AutoFiniteDiff, ::Type) = DERIVATIVE_FREE_FIRST_STAGE
 # The default options hand over to the polish: the optimizer stops once its simplex (or gradient) is below 1e-6, and the
 # Levenberg–Marquardt polish converges from there in a few steps. Optim's default, 1e-8, made the optimizer crawl to a
 # point the polish would reach anyway: on DAX the same optimum for the seven models tried, Kou 2.7 s -> 1.4 s, Merton
 # 0.9 s -> 0.6 s (#22). Without the polish the default is Optim's own (FULL_OPTIONS).
 const DEFAULT_OPTIONS = Optim.Options(g_tol = 1e-6)
 const FULL_OPTIONS = Optim.Options()
+# The default options with what the type T of the variables resolves (D-030): in Float32 the gradient of the loss is not known to 1e-6, nor are
+# the losses of a simplex, so an optimizer went on among values that differ by rounding only. It stops too where two iterations in a row
+# change the loss by less than its rounding, measured at 250 to 2000 eps (relative) on DAX with the Fourier methods, and Nelder–Mead where
+# its simplex is not resolved. In Float64 (4.5e-13 and 1.5e-8) the gradient or the simplex is below 1e-6 before that.
+const LOSS_ROUNDING = 2048
+function first_stage_options(options, polish::Bool, ::Type{T}) where {T}
+    options === DEFAULT_OPTIONS || return options
+    polish || return FULL_OPTIONS
+    return Optim.Options(g_tol = options.g_abstol, f_reltol = LOSS_ROUNDING * eps(T), callback = unresolved_simplex)
+end
+unresolved_simplex(state) = false
+function unresolved_simplex(state::Optim.NelderMeadState)
+    best = first(state.simplex)
+    return all(x -> maximum(abs.(x .- best) ./ (1 .+ abs.(best))) <= sqrt(eps(eltype(best))), state.simplex)
+end
+# Whether the first stage ended as it should. Its own callback, that of the default options, is a stop at the rounding, not a failure.
+stage_converged(result, options) = Optim.converged(result) || options === DEFAULT_OPTIONS && result.stopped_by.callback
 # At most this many restarts of the optimizer from an optimum where the sizes chosen from a tolerance were widened.
 const MAX_RESIZES = 3
 # And at most this many polishes after sizes widened there without another run of the optimizer (D-028). They end on their own, after 2 to 4 for
@@ -137,7 +156,7 @@ function solve!(cache::CalibrationCache)
     # shaped as the surface, on the host: a smile per maturity (#25), NaN at the quotes left out
     ModelVolatility = VectorOfArrays(fill(P(NaN), length(flat_values(market.Volatility))), copy(market.Volatility.elem_ptr), copy(market.Volatility.kernel_size), ArraysOfArrays.no_consistency_checks)
     state = CalibrationState(cache, copy(x))
-    e === nothing && return CalibratedData(OptimalParam, P(Inf), ModelVolatility, Optim.converged(result), iterations, loss_calls, state)
+    e === nothing && return CalibratedData(OptimalParam, P(Inf), ModelVolatility, stage_converged(result, cache.opt_options), iterations, loss_calls, state)
     # the next solve! starts here
     cache.start .= x
     # the value and the model volatilities from the errors at the optimum, which the polish has already computed: the
@@ -145,7 +164,7 @@ function solve!(cache::CalibrationCache)
     # cache in the flat quotes.
     positions = cache.loss_cache.flat.positions
     flat_values(ModelVolatility)[positions] = Array(flat_values(market.Volatility)[positions]) .+ Array(e)
-    return CalibratedData(OptimalParam, P(sum(abs2, e) / 2), ModelVolatility, Optim.converged(result), iterations, loss_calls, state)
+    return CalibratedData(OptimalParam, P(sum(abs2, e) / 2), ModelVolatility, stage_converged(result, cache.opt_options), iterations, loss_calls, state)
 end
 
 """
@@ -164,7 +183,8 @@ optimizer `opt_method` (by default `LBFGS(linesearch = MoreThuente())`, with gra
 when `autodiff` is `AutoFiniteDiff()`, the default without ForwardDiff loaded) and
 settings `opt_options` (iterations, time limit, tolerances, ...), starting from the current parameters of `model`, over
 the variables of `parametrization` (see [`Parametrization`](@ref); by default [`default_parametrization`](@ref), on
-which every point is a valid model). The default options stop the optimizer at a tolerance of 1e-6 and leave the rest to
+which every point is a valid model). The default options stop the optimizer at a tolerance of 1e-6, or where the loss changes
+by no more than its rounding in the type of the parameters (in `Float32` it gets there first), and leave the rest to
 the polish; with `polish = false` the default is Optim's own `Optim.Options()`. To start from a previous solution, pass
 the model with those parameters (`FinancialMonteCarlo.with_parameters(model, p)`); a
 gradient-based optimizer gets its gradients from `autodiff` (an ADTypes backend). With `polish = true` the result is then
@@ -206,10 +226,10 @@ function optimal_variables_and_errors(cache::CalibrationCache, market::MarketDat
     (; opt_method, opt_options, autodiff, polish_backend, verbose) = cache
     (; model, method) = cache.problem
     to_params = cache.problem.parametrization.to_params
-    optimizer = first_stage(opt_method, autodiff)
+    optimizer = first_stage(opt_method, autodiff, eltype(start))
     loss_at(x, data) = loss(to_params(x), model, method, market, data)
     errors(x) = quote_errors(to_params(x), model, method, market, loss_data, flat_values(market.Volatility))
-    options = !polish && opt_options === DEFAULT_OPTIONS ? FULL_OPTIONS : opt_options
+    options = first_stage_options(opt_options, polish, eltype(start))
     # The first stage, then the polish from the errors where it stopped, or nothing if they cannot be priced there (#38):
     # then the polish is skipped, as without it, and solve! returns the Inf result in both cases.
     # A method that chose its size from a tolerance at the start (#47, #55) is checked at the optimum, before the polish and

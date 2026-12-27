@@ -127,7 +127,7 @@ the fourth and fifth arguments) finds the basin; Levenberg–Marquardt then brin
 gradient of ``L`` vanishes, which an optimizer stopped by its own tolerances does not reach, and which the
 sensitivities below need. The default options stop the optimizer early (`g_tol = 1e-6`, against Optim's `1e-8`), since
 the polish converges from there in a few steps: on DAX the same optimum for every model tried, in half the time for
-Kou and Merton. Where the parameters cannot be priced, ``L = \infty``, which the optimizer ranks as the worst point. Gauss–Newton linearises the errors around the current point,
+Kou and Merton. In `Float32` the gradient is not known to `1e-6`: there the optimizer stops where the loss changes by its rounding only. Where the parameters cannot be priced, ``L = \infty``, which the optimizer ranks as the worst point. Gauss–Newton linearises the errors around the current point,
 ``e(x + \delta) \approx e(x) + J \delta``, and takes the least squares solution of ``J \delta = -e``. Levenberg and
 Marquardt add a damping ``\mu > 0``:
 

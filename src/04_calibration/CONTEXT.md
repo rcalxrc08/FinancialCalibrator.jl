@@ -14,9 +14,10 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
 ## Process
 
 - Defaults are constants (`DEFAULT_OPTIMIZER`, `DEFAULT_OPTIONS`): nothing built with keywords in default arguments
-  (Mooncake traces them). `DEFAULT_OPTIMIZER` is a `DefaultOptimizer()`, which `first_stage(opt_method, autodiff)`
-  resolves in `optimal_variables_and_errors`: `LBFGS(linesearch = MoreThuente())` (`GRADIENT_FIRST_STAGE`), or
-  `NelderMead()` when `autodiff` is `AutoFiniteDiff()` (D-012).
+  (Mooncake traces them). `DEFAULT_OPTIMIZER` is a `DefaultOptimizer()`, which `first_stage(opt_method, autodiff, T)`
+  resolves in `optimal_variables_and_errors`: `LBFGS(linesearch = MoreThuente())` (`gradient_first_stage(T)`), or
+  `NelderMead()` when `autodiff` is `AutoFiniteDiff()` (D-012). `first_stage_options` turns `DEFAULT_OPTIONS` into those of the type
+  `T` of the variables: the optimizer stops at the rounding of the loss too, which matters in `Float32` (D-030).
 - The polish prepares its Jacobian once (`polish_backend` through DifferentiationInterface), so the solver is inferred:
   the Enzyme rules of stage 05 need it. A ForwardDiff backend without a chunk size gets the chunk from
   `FinancialMonteCarlo.parameter_count` (`fixed_chunk_backend`, #36), so the loop is inferred too.
