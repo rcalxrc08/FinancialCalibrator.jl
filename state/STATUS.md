@@ -1,7 +1,10 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-27
+an agent reads first._ Updated: 2026-12-28
+
+**2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
+their Dupire check moved to FinancialClosedForms.jl.
 
 **2026-12-27:** Nelder–Mead with a method sized from a tolerance (D-028, rcalxrc08/FinancialFFT.jl#185): the plan no longer keeps the sizes of discarded points, and
 the first stage runs again only where the loss at the optimum changed. NIG on DAX: 260 losses to 111. Open: with derivatives a trial point still widens the plan for good (Kou with `LBFGS()`

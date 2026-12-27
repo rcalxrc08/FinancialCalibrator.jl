@@ -1,6 +1,6 @@
 ```@raw html
 <div class="fc-page-head">
-<p class="fc-kicker"><span>Guide 04</span> Quote-to-risk</p>
+<p class="fc-kicker"><span>Guide</span> Quote-to-risk</p>
 ```
 
 # Sensitivities of exotics to the surface
@@ -10,12 +10,6 @@
 options, barriers, a whole position. The price of such a contract depends on the quotes only through the calibration,
 so its sensitivity to every quoted volatility, <strong>the bucketed vega of the contract with respect to the
 surface</strong>, follows from the chain rule.</p>
-<div class="fc-meta"><span>Heston</span><span>Monte Carlo</span><span>Longstaff–Schwartz</span><span>implicit function theorem</span><span class="is-live">computed at build time</span></div>
-<nav class="fc-toc">
-<a href="#The-calibrated-model"><b>01</b>The calibrated model</a>
-<a href="#A-position,-priced-by-Monte-Carlo"><b>02</b>A position, by Monte Carlo</a>
-<a href="#Caveats"><b>03</b>Caveats</a>
-</nav>
 </div>
 ```
 

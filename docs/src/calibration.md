@@ -1,6 +1,6 @@
 ```@raw html
 <div class="fc-page-head">
-<p class="fc-kicker"><span>Guide 01</span> From quotes to parameters to sensitivities</p>
+<p class="fc-kicker"><span>Guide</span> From quotes to parameters to sensitivities</p>
 ```
 
 # Calibration
@@ -11,18 +11,7 @@ ones. This page calibrates Heston to four smiles with <a href="../api/#Financial
 then computes the sensitivities of the calibrated parameters to the quotes with
 <a href="../api/#FinancialCalibrator.calibrated_parameters"><code>calibrated_parameters</code></a>: by automatic
 differentiation through the calibration, <strong>without recalibrating and without assembling a single Jacobian by
-hand</strong>. It follows the <a href="https://rcalxrc08.github.io/FinancialFFT.jl/calibration/">calibration page of
-FinancialFFT.jl</a>, which writes every step out; the test suite checks that the two give the same parameters and the
-same sensitivities.</p>
-<div class="fc-meta"><span>Heston</span><span>CosMethod(2⁹)</span><span>Levenberg–Marquardt</span><span>ForwardDiff</span><span class="is-live">computed at build time</span></div>
-<nav class="fc-toc">
-<a href="#The-problem"><b>01</b>The problem</a>
-<a href="#The-variables-of-the-search"><b>02</b>Variables of the search</a>
-<a href="#Derivatives-of-the-model-volatilities"><b>03</b>Derivatives of the vols</a>
-<a href="#Levenberg–Marquardt"><b>04</b>Levenberg–Marquardt</a>
-<a href="#Identifiability"><b>05</b>Identifiability</a>
-<a href="#Sensitivity-of-the-calibrated-parameters-to-the-quotes"><b>06</b>Implicit sensitivities</a>
-</nav>
+hand</strong>. The test suite checks the parameters and the sensitivities against a calibration written out step by step.</p>
 </div>
 ```
 
@@ -150,7 +139,7 @@ p = res.OptimalParam
 Main.DocumentationFigures.calibration_tiles(res, vols, start, underlying, method, mkt, variables)  # hide
 ```
 
-`min_vega = 0` keeps every quote, as the FinancialFFT page does. The root mean square error is about 6 basis points of
+`min_vega = 0` keeps every quote. The root mean square error is about 6 basis points of
 volatility, from prices moved by up to 1%. `res.ModelVolatility` holds the model volatilities at the quotes:
 
 ![Implied volatilities of the quotes and of the calibrated Heston model](assets/figures/calibration-light.svg)![Implied volatilities of the quotes and of the calibrated Heston model](assets/figures/calibration-dark.svg)
@@ -193,7 +182,7 @@ and where ``\partial_x g`` is invertible
 \qquad H = \partial^2_x L = J^\top J + \sum_{i=1}^n e_i \, \partial^2_x e_i ,
 ```
 
-since ``\partial_v g = -J^\top``. The FinancialFFT page computes ``H``, ``J`` and the product by hand. Here
+since ``\partial_v g = -J^\top``.
 [`calibrated_parameters`](@ref) is the calibration as a function of the market, with these derivatives
 as its rules ([ImplicitDifferentiation.jl](https://github.com/JuliaDecisionFocusedLearning/ImplicitDifferentiation.jl)
 builds them from the solver and the conditions ``g = 0``): a method for ForwardDiff's dual numbers and a ChainRules

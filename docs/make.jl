@@ -9,8 +9,9 @@ end
 module DocumentationFigures
 include(joinpath(@__DIR__, "figures.jl"))
 end
-# The checks with Symbolics (formulas.jl, called by the @eval blocks of the pages), in a module of their own too.
-module DocumentationFormulas
-include(joinpath(@__DIR__, "formulas.jl"))
+makedocs(format = Documenter.HTML(prettyurls = get(ENV, "CI", nothing) == "true", canonical = "https://rcalxrc08.github.io/FinancialCalibrator.jl/", assets = ["assets/favicon.ico", "assets/figures.css", "assets/style.css", "assets/site.css", "assets/home.css", "assets/dark.js", "assets/page.js"], edit_link = "master", size_threshold = 400 * 1024), repo = Remotes.GitHub("rcalxrc08", "FinancialCalibrator.jl"), sitename = "FinancialCalibrator.jl", modules = [FinancialCalibrator], checkdocs = :exports, pages = ["Home" => "index.md", "Guides" => ["Calibration" => "calibration.md", "Methods, backends and arrays" => "backends.md", "Sensitivities of exotics" => "exotics.md"], "Reference" => ["API" => "api.md", "Similar packages" => "comparison.md", "References" => "references.md"]])
+# The pages that are gone: their addresses lead to the page that has the subject now.
+for (old, new) in ("closed_form" => "https://rcalxrc08.github.io/FinancialClosedForms.jl/models/",)
+    page = """<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>This page moved</title><link rel="canonical" href="$new"><meta http-equiv="refresh" content="0; url=$new"><p>This page moved to <a href="$new">$new</a>.</p></html>"""
+    write(joinpath(mkpath(joinpath(@__DIR__, "build", old)), "index.html"), page)
 end
-makedocs(format = Documenter.HTML(prettyurls = get(ENV, "CI", nothing) == "true", canonical = "https://rcalxrc08.github.io/FinancialCalibrator.jl/", assets = ["assets/favicon.ico", "assets/figures.css", "assets/style.css", "assets/site.css", "assets/home.css", "assets/dark.js"], edit_link = "master", size_threshold = 400 * 1024), repo = Remotes.GitHub("rcalxrc08", "FinancialCalibrator.jl"), sitename = "FinancialCalibrator.jl", modules = [FinancialCalibrator], checkdocs = :exports, pages = ["Home" => "index.md", "Guides" => ["Calibration" => "calibration.md", "Methods, backends and arrays" => "backends.md", "Closed forms" => "closed_form.md", "Sensitivities of exotics" => "exotics.md"], "Reference" => ["API" => "api.md", "References" => "references.md"]])
