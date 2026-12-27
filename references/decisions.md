@@ -445,3 +445,18 @@ were set at the same time.
   same end points and the same dual evaluations in all 32 runs; the runs that did not cycle price the same points as before. Variance Gamma and NIG, 8 starts each and both types: no cycle, nothing changes.
 - **Rejected:** a limit on the rejections in a row (#37 had one, and D-023 shows why the undamped step is needed after damped ones).
 - **Status:** active, refines D-023
+
+## D-030 (2026-12-27) The default first stage stops at the rounding of the loss in the type of the variables
+
+- **Decision:** `first_stage_options` adds to the default options what the type `T` of the variables resolves: `f_reltol = 2048 eps(T)`, and for Nelder–Mead a stop where the simplex is below `sqrt(eps(T))`
+  (relative). The line search of the default optimizer ends at an interval of `sqrt(eps(T))`, or after `-log2(eps(T)) / 2` evaluations, the halvings that take it there (12 in `Float32`, 26 in `Float64`). Options and
+  optimizers that are passed are used as they are; `LBFGS()` or `NelderMead()` without options get the default ones, so this too.
+- **Why:** a `Float32` loss costs less than a `Float64` one, and a calibration took more of them. The rounding of the loss on DAX is 250 to 2000 `eps` (relative) with the Fourier methods, and that of its gradient is above 1e-6: the
+  only tolerance of the first stage was out of reach. Black–Scholes had its optimum after 3 losses and took 59; the simplex of the mixture was a few ulps wide after 700 losses and went on to 5200, the iteration limit.
+- **Measured** (2026-12-27, DAX, seven models, 40 starts each and 80 for Kou, `CosMethod(1e-4)`, the closed form for the mixture; counts over the whole calibration, no timings, with D-029): `Float32`, evaluations with dual numbers 33648 to 23206, plain ones
+  18234 to 10457; more than 1% above the best loss end 26 of 320 calibrations, 30 before. `Float64`: the same loss to 7 digits in all 320; dual evaluations 27954 to 27436 (only the mixture changes), plain ones 9071 to 6431 (the cycles of D-029).
+  `NelderMead()` in `Float32`, 8 starts: Kou 36822 to 4235 losses, the mixture 28487 to 5257, no more bad ends; the same counts in `Float64`.
+- **Not with it:** Kou in `Float32` still ends more than 1% above the best loss from 19 of 80 starts (3 in `Float64`): the valley is not resolved there. Six of 320 calibrations in `Float32` end at once or later with an `Inf` loss, where a
+  deep out-of-the-money price of a Fourier method is zero or below by rounding. A floor of the prices at 16 `eps(S0)` had none, but D-027 rejected such a clamp: left open.
+- **Rejected:** `g_tol` scaled by the type (D-012); 10 evaluations of the line search for every type (1% fewer in `Float32`, and up to 2% more in `Float64` for Merton and Kou, with the same end points).
+- **Status:** active, refines D-012

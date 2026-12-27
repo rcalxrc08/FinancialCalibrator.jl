@@ -338,10 +338,10 @@ progress("Running the core testset")
             @test short.OptimalParam ≈ res.OptimalParam rtol = 1e-8   # the polish still reaches the optimum
             # the default first stage (#33, #52, D-012): LBFGS with MoreThuente when autodiff differentiates, Nelder–Mead
             # with finite differences; an optimizer passed is used as is
-            @test FC.first_stage(FC.DEFAULT_OPTIMIZER, FC.ADTypes.AutoForwardDiff()) === FC.GRADIENT_FIRST_STAGE
-            @test FC.GRADIENT_FIRST_STAGE isa FC.Optim.LBFGS && FC.GRADIENT_FIRST_STAGE.linesearch! isa FC.Optim.LineSearches.MoreThuente
-            @test FC.first_stage(FC.DEFAULT_OPTIMIZER, FC.ADTypes.AutoFiniteDiff()) isa FC.Optim.NelderMead
-            @test FC.first_stage(FC.Optim.BFGS(), FC.ADTypes.AutoFiniteDiff()) isa FC.Optim.BFGS
+            default = @inferred FC.first_stage(FC.DEFAULT_OPTIMIZER, FC.ADTypes.AutoForwardDiff(), Float64)
+            @test default isa FC.Optim.LBFGS && default.linesearch! isa FC.Optim.LineSearches.MoreThuente
+            @test FC.first_stage(FC.DEFAULT_OPTIMIZER, FC.ADTypes.AutoFiniteDiff(), Float64) isa FC.Optim.NelderMead
+            @test FC.first_stage(FC.Optim.BFGS(), FC.ADTypes.AutoFiniteDiff(), Float64) isa FC.Optim.BFGS
             fd = calibrate(bs, und, AnalyticMethod(), mkt; autodiff = FC.ADTypes.AutoFiniteDiff())
             @test fd.OptimalParam ≈ res.OptimalParam rtol = 1e-8
             # a line search that needs many losses per iteration gets the hint about the pricing method
@@ -678,6 +678,24 @@ progress("Running the core testset")
         nig = NormalInverseGaussianProcess(0.2f0, -0.03f0, 0.16f0)
         method = CarrMadanMethod(400.0f0, 14, 0.75f0)
         @test FC.loss(FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(nig)), nig, und, method, mkt) isa Float32
+    end
+
+    # The first stage in Float32 stops at the rounding of the loss (D-030). Black–Scholes took 59 losses, 4 in Float64, and
+    # the simplex of Nelder–Mead on the mixture was a few ulps wide from 700 losses to its limit of 1000 iterations, 5200 losses.
+    @testset "First stage in Float32" begin
+        progress("First stage in Float32")
+        raw = retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy())
+        (und, mkt), (und32, mkt32) = adapter(raw, Float64), adapter(raw, Float32)
+        res = calibrate(BlackScholesProcess(0.2f0), und32, CosMethod(256), mkt32)
+        @test res.LossCalls <= 35
+        @test res.OptimalParam ≈ calibrate(BlackScholesProcess(0.2), und, CosMethod(256), mkt).OptimalParam rtol = 1e-3
+        mixture(T) = ShiftedProcess(LogNormalMixture((T(0.2), T(0.25), T(0.3)), (T(0.2), T(0.3))), T(-0.1))
+        res = @test_logs min_level = Base.CoreLogging.Warn calibrate(mixture(Float32), und32, AnalyticMethod(), mkt32, FC.Optim.NelderMead())
+        @test res.Converged && res.Iterations < 1000
+        @test res.OptimalValue < 1.02 * calibrate(mixture(Float64), und, AnalyticMethod(), mkt, FC.Optim.NelderMead()).OptimalValue
+        # options that are passed are used as they are
+        limited = @test_logs (:warn, r"iteration limit") calibrate(mixture(Float32), und32, AnalyticMethod(), mkt32, FC.Optim.NelderMead(), FC.Optim.Options(g_tol = 1e-6, iterations = 500))
+        @test !limited.Converged && limited.Iterations == 500
     end
 
     @testset "AnalyticMethod on a model without closed form" begin

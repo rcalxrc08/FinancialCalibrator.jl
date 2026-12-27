@@ -4,10 +4,11 @@ _Stage 04 reference._ (Layer 3 reference: stable facts, loaded only when a stage
 
 `calibrate` builds the cache and calls `calibrate_cached`, which calls `optimal_variables_and_errors` (`OptimalValue` and
 `ModelVolatility` come from the polish's last residuals, no re-pricing; #22): Optim's `optimize`, with
-`first_stage(opt_method, autodiff)` (the default `DefaultOptimizer()` becomes `LBFGS(linesearch = MoreThuente())`, or
+`first_stage(opt_method, autodiff, T)` (the default `DefaultOptimizer()` becomes `LBFGS(linesearch = MoreThuente())`, or
 `NelderMead()` with `AutoFiniteDiff()`; D-012, measured below), and the default
 options `DEFAULT_OPTIONS = Optim.Options(g_tol = 1e-6)`, which hand over to the polish (Optim's `1e-8` crawled: Kou
-2.7 s -> 1.4 s on DAX, same optimum for 7 models; `FULL_OPTIONS` with `polish = false`), and
+2.7 s -> 1.4 s on DAX, same optimum for 7 models; `FULL_OPTIONS` with `polish = false`) and stop at the rounding of the loss
+in the type `T` of the variables too (`first_stage_options`, D-030, measured below), and
 `autodiff` (an ADTypes backend, used by gradient optimizers), then with `polish = true` `levenberg_marquardt` on
 `vol_errors` (Jacobian by `polish_backend` through DifferentiationInterface; steps that throw or do not decrease the sum of
 squares rejected, `step_accepted`: a step is taken if it lowers the sum of squares (`Σ (e_new - e)(e_new + e)`, no
@@ -70,7 +71,8 @@ time, and starts ending above the best loss found for the model (relative gap > 
 
 The mixture has a degenerate optimum (#27): every LBFGS start ends within 1.2e-5 of the best, Nelder–Mead 2.7% above.
 In Float32, `g_tol` scaled by `sqrt(eps(T)/eps(Float64))` (2.3e-2) misses Kou 4/5 and the mixture by 60%, and
-`g_tol = sqrt(eps(Float32))` behaves as 1e-6: neither is used. Script and log were in the session scratchpad.
+`g_tol = sqrt(eps(Float32))` behaves as 1e-6: neither is used. Script and log were in the session scratchpad. Since D-030 the change of the loss
+stops it too, `f_reltol = 2048 eps(T)`: no more starts end above the best loss than with `g_tol` alone (counts in D-030).
 
 ## When the optimizer stops at its limit (#46)
 
