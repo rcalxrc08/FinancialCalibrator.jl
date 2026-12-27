@@ -459,7 +459,8 @@ were set at the same time.
   rounding floor of the loss after that. D-028 is that of #108.
 - **Why:** D-023 ended the polish only if the undamped step was the *last* one rejected, with a promise below the floor. In a flat valley the undamped step promises more than the floor, so `μ` grew by 4 until the
   promise was below it, the rule set `μ` back to undamped, and the same three or four steps were priced in turn until the 100 iterations were over. Nothing changed between the turns: `x`, `J` and `S = 0` are the same.
-- **Measured** (2026-12-27, DAX, `CosMethod(1e-4)`, default first stage; counts, no timings): Kou from 16 starts, `Float32` 1458 losses at plain numbers to 933, `Float64` 474 to 394, with the
-  same end points and the same dual evaluations in all 32 runs; the runs that did not cycle price the same points as before. Variance Gamma and NIG, 8 starts each and both types: no cycle, nothing changes.
+- **Measured** (2026-12-27, DAX, seven models, 40 starts each and 80 for Kou, `CosMethod(1e-4)`, the closed form for the mixture, FinancialFFT 0.11.10, default first stage; counts, no timings): losses at plain
+  numbers 18234 to 10192 in `Float32` and 9071 to 6431 in `Float64`; the same dual evaluations and the same loss at the end in all 640 calibrations. The polish went round in the mixture (36 of 40 starts in `Float32`, 32 in `Float64`),
+  Kou (43 and 1 of 80) and NIG (2 and 0 of 40); the other models do not change.
 - **Rejected:** a limit on the rejections in a row (#37 had one, and D-023 shows why the undamped step is needed after damped ones).
 - **Status:** active, refines D-023
