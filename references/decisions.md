@@ -477,5 +477,7 @@ were set at the same time.
   `NelderMead()` in `Float32`, 8 starts: Kou 36822 to 4235 losses, the mixture 28487 to 5257, no more bad ends; the same counts in `Float64`.
 - **Not with it:** Kou in `Float32` still ends more than 1% above the best loss from 19 of 80 starts (3 in `Float64`): the valley is not resolved there. Six of 320 calibrations in `Float32` end at once or later with an `Inf` loss, where a
   deep out-of-the-money price of a Fourier method is zero or below by rounding. A floor of the prices at 16 `eps(S0)` had none, but D-027 rejected such a clamp: left open.
+- **With D-028 and rcalxrc08/FinancialFFT.jl#186, #188 too** (the 320 calibrations above): dual evaluations 33648 to 17665 in `Float32` and 27954 to 24881 in `Float64`, where every loss ends within 0.07% of the one before, or below it.
+  In `Float32` 35 end more than 1% above the best loss, 30 before. Over 160 starts each of Variance Gamma and NIG 9 of 320 do, 5 before: too few to tell from chance (p = 0.4). Where the last 1% matters, calibrate in `Float64`.
 - **Rejected:** `g_tol` scaled by the type (D-012); 10 evaluations of the line search for every type (1% fewer in `Float32`, and up to 2% more in `Float64` for Merton and Kou, with the same end points).
 - **Status:** active, refines D-012
