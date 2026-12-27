@@ -71,6 +71,12 @@ function widen_plan!(cache, model, params, trial::Bool)
     return changed
 end
 
+# The same cache with a plan of its own, sized at `model` as loss_cache does: widened, it leaves the plan of `cache` as it is.
+function with_new_plan(cache, model)
+    (; active, underlyings, zero_rates, smiles, plan) = cache
+    return merge(cache, (plan = calibration_plan(plan.method, model, underlyings[active], zero_rates[active], smiles[active]),))
+end
+
 """
     vol_errors(params, model, und, method, mktData, cache = loss_cache(model, und, method, mktData); vols = flatview(mktData.Volatility))
     vol_errors(params, model, method, mktData, cache; vols = flatview(mktData.Volatility))

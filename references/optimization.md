@@ -117,9 +117,11 @@ Same end point and loss. The 40 reports left are in Base (`show` and string hand
 grids cannot price (a negative price, `Inf` loss), the objective widens them to cover those parameters too
 (`widen_plan!`, FinancialMonteCarlo's `widen!`: the wider range at the finer spacing, so the grids only grow) and evaluates the
 loss again: without it an `Inf` vertex of the first simplex stopped Nelder–Mead after 7 losses (Heston on DAX,
-`LewisMethod(1e-6)`). After the polish the grids are checked at the optimum; where they were widened, the first stage and
-the polish run again from there (#55, at most `MAX_RESIZES = 3` times; `CalibratedData` counts the iterations and losses
-of every run). A COS method with too few terms is inaccurate without an `Inf` loss to widen it on the way: Kou on DAX
+`LewisMethod(1e-6)`). An optimizer without derivatives (Nelder–Mead) discards most of such points, so there they are priced with a plan of their
+own (`with_new_plan`), and the plan of the search is widened only where they beat its best point (`search_objective`, D-028).
+The grids are checked at the optimum, before the polish and after it. Where they were widened and the loss changed by more than the `g_abstol` of the
+optimizer, the first stage and the polish run again from there; where it did not, only the polish does (`errors_and_change`, D-028). At most `MAX_RESIZES = 3` runs of the first stage (#55) and `MAX_POLISHES = 10` polishes
+follow, until one stays where the sizes were checked last; `CalibratedData` counts the iterations and losses of every run. A COS method with too few terms is inaccurate without an `Inf` loss to widen it on the way: Kou on DAX
 with `CosMethod(1e-6)`, whose range widens towards its optimum (FinancialFFT#101), ended with the polish alone at a loss
 0.06% above that of choosing the terms at every pricing (3.6644e-3 against 3.6623e-3); with the first stage again, at
 it (3.6623e-3), in 0.38 s against 1.27 s.

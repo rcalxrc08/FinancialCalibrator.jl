@@ -434,3 +434,16 @@ were set at the same time.
 - **Alternatives:** a margin of a few `eps(S0)` on the plain prices (one failing point had a lowest plain price of 5610 `eps(S0)`); prices clamped above
   zero (a volatility of a price that is noise); zero partials for a `NaN` too (a number type that breaks down would pass as `Inf`, the case of #42).
 - **Status:** active, refines the check of #42
+
+## D-028 (2026-12-27, rcalxrc08/FinancialFFT.jl#185) The plan of the search does not keep the sizes of discarded points, and a search is repeated only where the loss changed
+
+- **Decision:** two changes to the methods sized from a tolerance (D-011, #55). (1) An optimizer without derivatives (`Optim.ZerothOrderOptimizer`) prices a point that the
+  sizes chosen so far give an `Inf` loss with a plan of its own; the plan of the search grows only where the point beats the best one so far. (2) Where the sizes grow at the
+  optimum, the first stage runs again only if the loss there changed by more than its own `g_abstol`; else only the polish follows, up to `MAX_POLISHES` times.
+- **Why:** Nelder–Mead tries extreme points and discards them, but a plan only grows: NIG on DAX with `CosMethod(1e-6)` carried 10529 terms to the end, where its optimum needs 1340. Its first stage
+  then ran again from an optimum whose loss had not moved (1.8e-11). It took 118 losses with FinancialFFT 0.11.5, and 260 with 0.11.10, whose shorter ranges cannot price a vertex that the longer ones did.
+- **Not with derivatives:** the points of a line search are compared with each other. Priced with sizes of their own, LBFGS took up to 3 times the losses on Kou (1192 to 3402 over 8 starts).
+- **The restart of Kou stays** (FinancialFFT#101): there the loss changes. Its optimum is in a flat valley, along which every polish moves to parameters that need more terms: with the polishes counted in `MAX_RESIZES`, three of 8 starts ended
+  up to 4e-6 (relative) above the best loss, with sizes that nobody had checked. Hence a bound of their own.
+- **Alternatives:** no growth where the sizes of the point itself give `Inf` too (Variance Gamma from 123 to 269 losses); the sizes of the optimum alone at a restart (the same).
+- **Status:** active, refines D-011.
