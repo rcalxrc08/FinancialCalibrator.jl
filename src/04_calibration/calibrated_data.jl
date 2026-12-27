@@ -20,7 +20,8 @@ The result of [`calibrate`](@ref): `OptimalParam`, the calibrated parameters of 
 of the calibrated model at the quotes, shaped as the surface: `ModelVolatility[i][j]` is that of the `j`-th strike of
 maturity `i`, as `Volatility` of the `MarketData` (`NaN` at the quotes left out of the loss; on the host, whatever the
 quotes), and `flatview(ModelVolatility)` every quote.
-`Converged` is `Optim.converged` of the optimizer (before the polish), `Iterations` and `LossCalls` its iterations and
+`Converged` is `Optim.converged` of the optimizer (before the polish), true too where the default options stopped it at
+the rounding of the loss, `Iterations` and `LossCalls` its iterations and
 its evaluations of the loss (`Optim.iterations`, `Optim.f_calls`): `calibrate` warns when the optimizer stopped at its
 iteration or time limit. The result also keeps the calibration it comes from, for [`calibrated_parameters`](@ref).
 """

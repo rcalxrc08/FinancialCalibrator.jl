@@ -76,7 +76,8 @@ stops it too, `f_reltol = 2048 eps(T)`: no more starts end above the best loss t
 
 ## When the optimizer stops at its limit (#46)
 
-`optimal_variables_and_errors` also returns the Optim result. `calibrate_cached` keeps `Optim.converged`,
+`optimal_variables_and_errors` also returns the Optim result. `calibrate_cached` keeps `Optim.converged` (or a stop of
+the default options at the rounding of the loss, `stage_converged`, D-030),
 `Optim.iterations` and `Optim.f_calls` in `CalibratedData` (`Converged`, `Iterations`, `LossCalls`) and warns when
 `Optim.termination_code` is `Iterations` or `Time`, with a hint about an inaccurate pricing method when the optimizer
 took more than 20 losses per iteration (a line search with wrong derivatives: LBFGS on Kou with `CosMethod(256)` on DAX
