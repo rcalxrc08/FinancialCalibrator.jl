@@ -579,6 +579,22 @@ progress("Running the core testset")
             # few on the way, and the first stage runs again from where it stopped once they are widened (the polish
             # alone ended at 3.6644e-3, choosing the terms at every pricing at 3.6623e-3)
             @test calibrate(KouProcess(0.2, 3.0, 0.5, 15.0, 10.0), und, CosMethod(1e-6), mkt).OptimalValue < 3.6625e-3
+            # A vertex of Nelder–Mead that the sizes of the start cannot price, far from its best point: priced with sizes of its own, which
+            # the rest of the search does not keep (D-028). NIG ended with 8 times the terms of its optimum, after 185 losses or more.
+            nig = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
+            calibration = init(CalibrationProblem(nig, und, CosMethod(1e-6), mkt), FC.Optim.NelderMead())
+            res = solve!(calibration)
+            terms(cache) = sum(m.grid.N for m in sized(cache))
+            @test terms(calibration.loss_cache) < 1.5 * terms(FC.loss_cache(FinancialMonteCarlo.with_parameters(nig, res.OptimalParam), und, CosMethod(1e-6), mkt))
+            @test res.LossCalls < 150
+            @test res.OptimalParam ≈ calibrate(nig, und, CosMethod(1e-6), mkt).OptimalParam rtol = 1e-5
+            # Sizes that grow at the optimum without changing the loss there: the polish follows, not the first stage again (30 losses).
+            res = calibrate(BlackScholesProcess(0.2), und, CosMethod(1e-6), mkt, FC.Optim.NelderMead())
+            @test res.LossCalls < 25
+            @test res.OptimalParam ≈ ref.OptimalParam rtol = 1e-6
+            # Kou again, in its flat valley: every polish moves to parameters that need more terms, and the last one ends at sizes that
+            # meet the tolerance (three polishes were too few: 3.662353e-3)
+            @test calibrate(KouProcess(0.2, 3.0, 0.5, 15.0, 10.0), und, CosMethod(1e-6), mkt, FC.Optim.NelderMead()).OptimalValue < 3.66235e-3
             # A trial point of the line search whose size exceeds that of the method: an Inf loss, not the end of the
             # calibration (Variance Gamma stopped with an error with CosMethod(1e-4), in 0.6 too). At the optimum
             # the error of the method is shown.
