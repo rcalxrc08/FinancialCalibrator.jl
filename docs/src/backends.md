@@ -12,7 +12,7 @@ does not change the others.</p>
 <div class="fc-meta"><span>FinancialFFT</span><span>closed forms</span><span>Monte Carlo</span><span>ForwardDiff · Zygote · Mooncake · Enzyme</span><span>CUDA</span></div>
 </div>
 <div class="fc-grid fc-grid-3">
-<a class="fc-card fc-card-link" href="#Pricing-methods"><span class="fc-card-k is-blue">01 · Pricing method</span><h3>How a smile is priced</h3><p>Fourier for Lévy models and Heston, a closed form where one exists, Monte Carlo for everything else.</p><p class="fc-pick"><b>Default pick</b> <code>CosMethod</code> for Black–Scholes, Merton and Heston; <code>LewisMethod</code> with a wide range for Kou, Variance Gamma and NIG.</p></a>
+<a class="fc-card fc-card-link" href="#Pricing-methods"><span class="fc-card-k is-blue">01 · Pricing method</span><h3>How a smile is priced</h3><p>Fourier for Lévy models and Heston, a closed form where one exists, Monte Carlo for everything else.</p><p class="fc-pick"><b>Default pick</b> <code>CosMethod(1e-6)</code>; <code>CosMethod(1e-4)</code> for Variance Gamma.</p></a>
 <a class="fc-card fc-card-link" href="#Automatic-differentiation"><span class="fc-card-k">02 · AD backend</span><h3>How derivatives are taken</h3><p>Outside the calibration any backend; inside, four keywords, each an ADTypes backend.</p><p class="fc-pick"><b>Default pick</b> ForwardDiff everywhere; a reverse backend outside with many quotes.</p></a>
 <a class="fc-card fc-card-link" href="#Arrays"><span class="fc-card-k is-amber">03 · Arrays</span><h3>Where the numbers live</h3><p><code>Float64</code> or <code>Float32</code>, on the host or on a CUDA device, derivatives included.</p><p class="fc-pick"><b>Default pick</b> the CPU; <code>Float32</code> from about a thousand quotes.</p></a>
 </div>
@@ -26,15 +26,15 @@ kind of calibration is the choice of that argument:
 | Method | Package | Models |
 |:--|:--|:--|
 | `LewisMethod`, `CosMethod`, `CarrMadanLewisMethod`, `CarrMadanMethod` | [FinancialFFT.jl](https://github.com/rcalxrc08/FinancialFFT.jl) | every model with a characteristic exponent: Black–Scholes, Merton, Kou, Variance Gamma, NIG, Heston |
-| [`AnalyticMethod`](@ref) | [FinancialClosedForms.jl](https://github.com/rcalxrc08/FinancialClosedForms.jl) | closed forms: `BlackScholesProcess`, `LogNormalMixture`, `ShiftedProcess` of either, see [Closed forms](closed_form.md) |
+| [`AnalyticMethod`](https://rcalxrc08.github.io/FinancialClosedForms.jl/api/#FinancialClosedForms.AnalyticMethod) | [FinancialClosedForms.jl](https://github.com/rcalxrc08/FinancialClosedForms.jl) | closed forms: `BlackScholesProcess`, `LogNormalMixture`, `ShiftedProcess` of either, see [Closed forms](closed_form.md) |
 | `MonteCarloConfiguration` | [FinancialMonteCarlo.jl](https://github.com/rcalxrc08/FinancialMonteCarlo.jl) | every model that it simulates, with the same seed at every evaluation |
 | `Vibrato`, `VibratoSaltando`, `PureLRM` | [VibratoMonteCarlo.jl](https://github.com/rcalxrc08/VibratoMonteCarlo.jl) | Monte Carlo with smooth estimators of the derivatives |
 
 ```julia
-calibrate(model, und, CosMethod(2^10), mkt)                                   # Fourier
-calibrate(model, und, LewisMethod(400.0, 40001), mkt)                         # Fourier, another quadrature
-calibrate(slnm, und, AnalyticMethod(), mkt)                                 # closed form
-calibrate(model, und, MonteCarloConfiguration(10^5, 1), mkt)                  # simulation
+calibrate(model, und, CosMethod(1e-6), mkt)                      # Fourier, sized from a tolerance on the prices
+calibrate(model, und, LewisMethod(400.0, 40001), mkt)            # Fourier, another quadrature, a fixed size
+calibrate(slnm, und, AnalyticMethod(), mkt)                      # closed form
+calibrate(model, und, MonteCarloConfiguration(10^5, 1), mkt)     # simulation
 ```
 
 The same Heston calibration of the DAX surface with three Fourier methods (measured by `benchmark/home_page.jl`):
@@ -201,52 +201,31 @@ the loss without it, with a zero gradient where the loss is ``\infty``, as Forwa
 | Mooncake | ✓ | ✓ (a rule, FinancialCalibrator.jl#40) |
 | Enzyme, reverse | ✓ | ✓ |
 
-Enzyme needs no runtime activity with FinancialMonteCarlo 0.9 or later, whose curves are `isbits`
-(FinancialMonteCarlo.jl#79); with 0.8, a model rebuilt from active parameters on the dividend curve that
-[`adapter`](@ref) returns needs `AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))`. When calling
+Enzyme needs no runtime activity: the curves of FinancialMonteCarlo are `isbits` (FinancialMonteCarlo.jl#79). When calling
 `Enzyme.autodiff` directly, pass the model, the market data and the cache of `loss_cache` as `Const` arguments: captured in
 a closure annotated `Const`, they make Enzyme ask for runtime activity on any underlying. Every backend works as the
 `autodiff` of a gradient optimizer such as `LBFGS()` on the mixture and on Variance Gamma, whose line search on DAX
-reaches parameters that cannot be priced, and so does Enzyme on Heston with `CosMethod` since FinancialFFT 0.6.3
-(FinancialCalibrator.jl#41, tested).
+reaches parameters that cannot be priced, and so does Enzyme on Heston with `CosMethod` (FinancialCalibrator.jl#41,
+tested).
 
 **Enzyme with `Float32` Fourier pricing of Heston needs Enzyme 0.13.222 or later**, the package's lower bound. Before it,
 `sqrt` and `inv` of a `ComplexF32` returned wrong values inside the code Enzyme compiles
 ([EnzymeAD/Enzyme.jl#4108](https://github.com/EnzymeAD/Enzyme.jl/issues/4108)). The gradients now match ForwardDiff in
 `Float32`, in both modes.
 
-Zygote and Mooncake were slower here than they need be, for reasons of the package (FinancialCalibrator.jl#41,
-2026-12-08). Zygote differentiated the keyword call of `vol_errors`, and a keyword typed `AbstractMatrix{<:Number}`
-made it generate a pullback again at every call; on the closed form it also differentiated a scalar loop
-(FinancialCalibrator.jl#54). Mooncake built the rule of the loss at every call. The loss gradient on DAX (99 quotes, a
-loaded 4-core container, before → after):
-
-| | Mixture | VG | Heston |
-|:--|--:|--:|--:|
-| Mooncake | 101 → 57 μs | 37 → 18 ms | 32 → 10 ms |
-| Zygote | 1.66 → 0.93 ms | 8.9 → 9.1 ms | 12.4 → 9.9 ms |
-| ForwardDiff, for scale | 46 μs | 2.9 ms | 4.7 ms |
-
-FinancialFFT can make Mooncake faster still, by importing its rules for the Clenshaw sums (VG 10 → 5.7 ms in an
-isolated process, FinancialFFT.jl#111).
-
-Zygote is correct but slow here: a gradient of `vol_errors` costs 1.6 ms on the mixture (ForwardDiff 0.11 ms) and 16 ms
-with Lewis (ForwardDiff 2.7 ms), with FinancialMonteCarlo 0.9 (laptop, i7-8550U). With 0.8 the mixture took 7.7 ms, most
-of it Zygote tracing the model setup (rebuilding the model and integrating the dividend curve element by element):
-FinancialMonteCarlo 0.9 gives `with_parameters` and the `integral` of a curve reverse rules (FinancialMonteCarlo.jl#80).
-The
-inner backends have few parameters to differentiate, which is what ForwardDiff is for; Zygote belongs outside, on
-`calibrated_parameters`, where it meets only the rule of the implicit function.
+Zygote is correct but the slowest of the four here (the tables [below](#Which-backend)). The inner backends have few
+parameters to differentiate, which is what ForwardDiff is for; Zygote belongs outside, on `calibrated_parameters`, where
+it meets only the rule of the implicit function.
 
 Every backend differentiates the pricing code itself, which is written for it: no branches, validations outside the
 derivatives, and for the closed forms a kernel whose Zygote gradient is inferred (see
-[Other closed forms](closed_form.md#Other-closed-forms)).
+[Adding a model](https://rcalxrc08.github.io/FinancialClosedForms.jl/adding_a_model/) of FinancialClosedForms).
 
 ### Which backend
 
 `benchmark/backends/` times every combination of backends, each in a fresh Julia process, on three models with 99 quotes of the DAX
 surface (synthetic volatilities of a known model, so the optimum is well conditioned): the shifted lognormal mixture
-with [`AnalyticMethod`](@ref), Variance Gamma with `LewisMethod(100.0, 4001)` and Heston with `CosMethod(1024)`. The
+with `AnalyticMethod`, Variance Gamma with `LewisMethod(100.0, 4001)` and Heston with `CosMethod(1024)`. The
 times are run times once compiled (laptop: i7-8550U, NVIDIA MX150; Julia 1.13.4, FinancialCalibrator 0.7.1,
 FinancialToolbox 0.8.11, FinancialFFT 0.11.5, FinancialMonteCarlo 0.12.3, FinancialClosedForms 0.1.6, ForwardDiff 1.5.1,
 Enzyme 0.13.229, Zygote 0.7.23, Mooncake 0.5.80, CUDA 6.6.0, ImplicitDifferentiation 0.9.5; one run of
@@ -460,7 +439,7 @@ enough to occupy the device, `Float32` pays: one Black–Scholes loss on 2000 st
 
 ### Reactant (XLA)
 
-The closed-form loss of [`AnalyticMethod`](@ref) (Black–Scholes, the lognormal mixtures, shifted or not) compiles
+The closed-form loss of `AnalyticMethod` (Black–Scholes, the lognormal mixtures, shifted or not) compiles
 with [Reactant.jl](https://github.com/EnzymeAD/Reactant.jl), and so does its Enzyme gradient. The parameters are
 traced; the market data and the cache are constants of the compiled program. The implied volatilities go through
 FinancialToolbox's traced Let's Be Rational, with one traced call/put flag per quote (out of the money).
@@ -469,7 +448,7 @@ FinancialToolbox's traced Let's Be Rational, with one traced call/put flag per q
 using Reactant, Enzyme
 cache = FinancialCalibrator.loss_cache(model, und, AnalyticMethod(), mkt)
 L(q) = FinancialCalibrator.loss(q, model, AnalyticMethod(), mkt, cache)
-p = Reactant.to_rarray(FinancialMonteCarlo.get_parameters(model))
+p = Reactant.to_rarray(get_parameters(model))
 @jit L(p)
 @jit Enzyme.gradient(Reverse, L, p)
 ```
@@ -488,5 +467,6 @@ The values agree with plain Julia to 1e-15 (the errors per quote), the gradient 
 The cost is the traced implied volatility: about 0.4 ms per compiled call on the CPU whatever the size, and the
 branches of the solver are XLA conditionals, which the MX150 runs at about 0.3 ms per quote (FinancialToolbox's
 `gpu.md`, decision D-010 there, measures the alternatives). The calibration itself, the Fourier methods and the
-Monte Carlo methods are not traced. On Windows the XLA CPU compiler cannot link the implied volatility
-([EnzymeAD/Reactant.jl#3848](https://github.com/EnzymeAD/Reactant.jl/issues/3848)).
+Monte Carlo methods are not traced. On Windows the XLA CPU compiler of Reactant 0.2.309 cannot link the implied
+volatility; the fix is merged upstream
+([EnzymeAD/Reactant.jl#3848](https://github.com/EnzymeAD/Reactant.jl/issues/3848)) and not measured here.

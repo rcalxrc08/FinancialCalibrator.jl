@@ -1,4 +1,4 @@
-# Pricing: AnalyticMethod and the pricer hook
+# Pricing: the pricing plan of the loss
 
 _Stage 02 reference._ (Layer 3 reference: stable facts, loaded only when a stage CONTEXT.md lists it.)
 

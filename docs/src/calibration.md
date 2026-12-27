@@ -268,7 +268,7 @@ prices every maturity.
 !!! note "A smooth loss at the optimum"
     The theorem holds where ``g = 0`` and ``L`` is twice differentiable. [`calibrate`](@ref) reaches ``g = 0`` with the
     Levenberg–Marquardt polish (`polish = true`, the default), and the choice of the quotes keeps ``L`` smooth. The
-    pricing method must give derivatives that are those of its prices: the `CosMethod` of FinancialFFT keeps its
-    truncation range constant under differentiation, which is harmless where its series has converged (Black–Scholes,
-    Heston here), but not for Variance Gamma or NIG at short maturities (FinancialFFT.jl#64): use `LewisMethod` or
-    `CarrMadanLewisMethod` for them.
+    pricing method must give derivatives that are those of its prices, as every method of FinancialFFT does: the
+    truncation range of `CosMethod` depends on the parameters and is differentiated with them. The derivatives converge
+    later than the prices, so the sensitivities need a tighter tolerance than the parameters: see
+    [Choosing the size](backends.md#Choosing-the-size).

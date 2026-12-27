@@ -136,13 +136,12 @@ Merton, Variance Gamma, NIG and Heston, and it does not miss Kou's optimum from 
 ```@raw html
 <p class="fc-section-lede">Six steps, two minutes, a real surface. Every output below was produced by this code when
 the site was built.</p>
-<div class="fc-step"><span class="fc-step-n">1</span><div><h3>Install the package</h3><p>FinancialFFT.jl is in a registry of its own, added once.</p></div></div>
+<div class="fc-step"><span class="fc-step-n">1</span><div><h3>Install the package</h3><p>FinancialCalibrator.jl and FinancialFFT.jl are in a registry of their own, added once.</p></div></div>
 ```
 
 ```julia
 ] registry add https://github.com/rcalxrc08/LocalRegistry.git
-] add https://github.com/rcalxrc08/FinancialCalibrator.jl
-] add FinancialMonteCarlo, FinancialFFT, ForwardDiff
+] add FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff
 ```
 
 ```@raw html

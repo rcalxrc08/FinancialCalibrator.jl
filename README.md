@@ -9,12 +9,14 @@ Calibration of option pricing models (Lévy processes, Heston, shifted lognormal
 surfaces, with any pricing method of FinancialMonteCarlo's `pricer` interface, and differentiable: the calibrated
 parameters are a function of the quotes whose derivatives come from the implicit function theorem.
 
-```julia
-using FinancialCalibrator, FinancialMonteCarlo
-und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-```
+## Installation
 
-See `data/json/` for the sample market data.
+The package is in a registry of its own, added once:
+
+```julia
+] registry add https://github.com/rcalxrc08/LocalRegistry.git
+] add FinancialCalibrator, FinancialMonteCarlo, FinancialFFT
+```
 
 ## Calibration
 
@@ -23,12 +25,12 @@ using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT
 und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
 model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)  # spot and dividends come from the underlying, not from the quotes
 
-# the pricing method decides how each smile is priced
+# the pricing method decides how each smile is priced (the sample market data are in data/json/)
 calibrate(model, und, LewisMethod(400.0, 8001), mkt)         # any FinancialFFT method; sizes per model in the docs
-calibrate(ShiftedProcess(LogNormalMixture(...), α), und, AnalyticMethod(), mkt)  # closed form
+calibrate(ShiftedProcess(LogNormalMixture(...), α), und, AnalyticMethod(), mkt)  # closed form, FinancialClosedForms.jl
 ```
 
-Spot and dividends are those of the `Underlying` passed next to the model (FinancialMonteCarlo 0.10). `calibrate(model, und, method, mkt, opt_method, opt_options;
+Spot and dividends are those of the `Underlying` passed next to the model. `calibrate(model, und, method, mkt, opt_method, opt_options;
 parametrization, autodiff, polish, polish_backend, min_vega, verbose)` accepts any Optim optimizer and `Optim.Options`,
 and polishes the result with Levenberg–Marquardt. The loss is half the sum of the squared implied volatility errors of
 the out of the money quotes whose vega is at least `min_vega * S0`.
@@ -75,7 +77,7 @@ using CUDA, Adapt
 calibrate(model, und, CosMethod(1024), adapt(CuArray, mkt))
 ```
 
-The execution mode is part of the method (FinancialMonteCarlo 0.6): `CosMethod(1024; mode = CudaMode())`
+The execution mode is part of the method: `CosMethod(1024; mode = CudaMode())`
 prices on the GPU with the market data on the host too.
 
 
