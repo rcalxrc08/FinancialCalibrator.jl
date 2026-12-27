@@ -42,6 +42,9 @@ end
 stage_converged(result, options) = Optim.converged(result) || options === DEFAULT_OPTIONS && result.stopped_by.callback
 # At most this many restarts of the optimizer from an optimum where the sizes chosen from a tolerance were widened.
 const MAX_RESIZES = 3
+# And at most this many polishes after sizes widened there without another run of the optimizer (D-028). They end on their own, after 2 to 4 for
+# Kou on DAX, whose optimum is in a flat valley: every polish goes further along it, to parameters that need more terms.
+const MAX_POLISHES = 10
 
 """
     CalibrationProblem(model, und, pricing_method, mktData::MarketData; parametrization = default_parametrization(model), min_vega = 1e-3)
@@ -223,45 +226,91 @@ function optimal_variables_and_errors(cache::CalibrationCache, market::MarketDat
     (; opt_method, opt_options, autodiff, polish_backend, verbose) = cache
     (; model, method) = cache.problem
     to_params = cache.problem.parametrization.to_params
-    # where the sizes of the plan chosen so far (a grid from a tolerance, #47) cannot price x, they are widened to x and
-    # the loss is evaluated again: an Inf vertex stops Nelder–Mead at once (Heston on DAX with LewisMethod(1e-6), 7 losses)
-    function loss_function(x::AbstractVector{<:Real})
-        value = loss(to_params(x), model, method, market, loss_data)
-        isinf(value) && widen_plan!(loss_data, model, to_params(innermost_value.(x)), true) && return loss(to_params(x), model, method, market, loss_data)
-        return value
-    end
+    optimizer = first_stage(opt_method, autodiff, eltype(start))
+    loss_at(x, data) = loss(to_params(x), model, method, market, data)
     errors(x) = quote_errors(to_params(x), model, method, market, loss_data, flat_values(market.Volatility))
     options = first_stage_options(opt_options, polish, eltype(start))
     # The first stage, then the polish from the errors where it stopped, or nothing if they cannot be priced there (#38):
     # then the polish is skipped, as without it, and solve! returns the Inf result in both cases.
-    # A method that chose its size from a tolerance at the start (#47, #55) is checked at the optimum: where it no longer
-    # meets the tolerance it is chosen there again, and the first stage and the polish run again from there. A COS method
-    # with too few terms is inaccurate without an Inf loss to widen it on the way, and the polish alone stayed where they
-    # had led the first stage: Kou on DAX with CosMethod(1e-6), whose range widens towards its optimum (FinancialFFT#101),
-    # ended with a loss 0.06% above that of choosing the terms at every pricing; with the first stage again, at it.
-    # Checked before the polish too, which would be lost (a third of the calibration of Heston on DAX with CosMethod(1e-6)).
-    # Bounded: the sizes only grow.
+    # A method that chose its size from a tolerance at the start (#47, #55) is checked at the optimum, before the polish and
+    # after it: where it no longer meets the tolerance it is chosen there again. If that changes the loss, the first stage was
+    # led by prices that were not accurate, and runs again from there: a COS method with too few terms is inaccurate without
+    # an Inf loss to widen it on the way, and the polish alone stayed where they had led it (Kou on DAX with CosMethod(1e-6),
+    # whose range widens towards its optimum, FinancialFFT#101: a loss 0.06% above that of choosing the terms at every
+    # pricing; with the first stage again, at it). If the loss stays the same to the tolerance that stopped the first stage, a second
+    # run would stop at the same point: only the polish follows (D-028).
+    outgrown(x) = widen_plan!(loss_data, model, to_params(x), false)
     x, iterations, loss_calls = start, 0, 0
+    search, resizes, polishes = true, 0, 0
     local e, result
-    for resizes = 0:MAX_RESIZES
-        resizes > 0 && verbose && println("method sizes chosen again at the optimum: the first stage runs again from there")
-        result = optimize(loss_function, x, first_stage(opt_method, autodiff, eltype(start)), options; autodiff = autodiff)
-        iterations += Optim.iterations(result)
-        loss_calls += Optim.f_calls(result)
-        x = result.minimizer
-        e = numerical_or_nothing(errors, x)
-        e === nothing && break
-        outgrown(x) = resizes < MAX_RESIZES && widen_plan!(loss_data, model, to_params(x), false)
-        outgrown(x) && continue
+    while true
+        if search
+            resizes > 0 && verbose && println("method sizes chosen again at the optimum: the first stage runs again from there")
+            result = optimize(search_objective(optimizer, loss_at, loss_data, model, to_params), x, optimizer, options; autodiff = autodiff)
+            iterations += Optim.iterations(result)
+            loss_calls += Optim.f_calls(result)
+            x = result.minimizer
+            e = numerical_or_nothing(errors, x)
+            e === nothing && break
+            # before the polish too, which would be lost (a third of the calibration of Heston on DAX with CosMethod(1e-6))
+            if resizes < MAX_RESIZES && outgrown(x)
+                e, search = errors_and_change(errors, x, e, options.g_abstol)
+                search && (resizes += 1; continue)
+            end
+        end
         polish || break
+        sized_at = x
         x, e = levenberg_marquardt_and_errors(errors, x, e; backend = fixed_chunk_backend(polish_backend, model, x))
-        outgrown(x) || break
+        # a polish that stays where the sizes were checked last leaves nothing to check: another growth there is only a rounding
+        norm(x - sized_at) <= sqrt(eps(eltype(x))) * (1 + norm(x)) && break
+        resizes < MAX_RESIZES && polishes < MAX_POLISHES && outgrown(x) || break
+        e, search = errors_and_change(errors, x, e, options.g_abstol)
+        search ? (resizes += 1) : (polishes += 1)
     end
     if verbose
         println(result)
         println("loss after the polish: ", e === nothing ? Inf : sum(abs2, e) / 2)
     end
     return x, e, result, iterations, loss_calls
+end
+
+# What the first stage minimizes. Where the sizes of the plan chosen so far (a grid from a tolerance, #47) cannot price x they
+# are widened to x and the loss is evaluated again: an Inf vertex stops Nelder–Mead at once (Heston on DAX with
+# LewisMethod(1e-6), 7 losses).
+function search_objective(::Optim.AbstractOptimizer, loss_at, loss_data, model, to_params)
+    return function (x)
+        value = loss_at(x, loss_data)
+        isinf(value) && widen_plan!(loss_data, model, to_params(innermost_value.(x)), true) && return loss_at(x, loss_data)
+        return value
+    end
+end
+# An optimizer without derivatives tries points far from its best one and discards most of them, but a plan only grows: one
+# vertex left NIG on DAX with 8 times the terms its optimum needs. There x is priced with a plan of its own, and that of the
+# search grows only where x beats the best point so far (D-028). Not with derivatives: the points of a line search are
+# compared with each other, and need the same sizes.
+function search_objective(::Optim.ZerothOrderOptimizer, loss_at, loss_data, model, to_params)
+    # of this run of the first stage: the losses of a run before it had other sizes
+    best = Ref(Inf)
+    return function (x)
+        value = loss_at(x, loss_data)
+        if isinf(value)
+            params, trial_data = to_params(x), with_new_plan(loss_data, model)
+            # false for a method without a tolerance, and where its sizes are not what keeps x from being priced
+            widen_plan!(trial_data, model, params, true) || return value
+            value = loss_at(x, trial_data)
+            value < best[] && widen_plan!(loss_data, model, params, true)
+        end
+        best[] = min(best[], value)
+        return value
+    end
+end
+
+# The errors at x after the sizes of the plan have grown there, `e` those of before, and whether the loss changed by more
+# than `tolerance` (or cannot be priced any more, where the errors of before are kept).
+function errors_and_change(errors, x, e, tolerance)
+    widened = numerical_or_nothing(errors, x)
+    widened === nothing && return e, true
+    return widened, abs(sum(abs2, widened) - sum(abs2, e)) / 2 > tolerance
 end
 
 # errors(x), or nothing where the parameters cannot be priced
