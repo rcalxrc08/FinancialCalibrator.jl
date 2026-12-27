@@ -452,3 +452,15 @@ were set at the same time.
   up to 4e-6 (relative) above the best loss, with sizes that nobody had checked. Hence a bound of their own.
 - **Alternatives:** no growth where the sizes of the point itself give `Inf` too (Variance Gamma from 123 to 269 losses); the sizes of the optimum alone at a restart (the same).
 - **Status:** active, refines D-011.
+
+## D-029 (2026-12-27) The polish tries the undamped step once from a point
+
+- **Decision:** `levenberg_marquardt_and_errors` remembers (`refused`) that the undamped Gauss–Newton step was rejected at the current point, and ends where a rejected step promises less than the
+  rounding floor of the loss after that. D-028 is that of #108.
+- **Why:** D-023 ended the polish only if the undamped step was the *last* one rejected, with a promise below the floor. In a flat valley the undamped step promises more than the floor, so `μ` grew by 4 until the
+  promise was below it, the rule set `μ` back to undamped, and the same three or four steps were priced in turn until the 100 iterations were over. Nothing changed between the turns: `x`, `J` and `S = 0` are the same.
+- **Measured** (2026-12-27, DAX, seven models, 40 starts each and 80 for Kou, `CosMethod(1e-4)`, the closed form for the mixture, FinancialFFT 0.11.10, default first stage; counts, no timings): losses at plain
+  numbers 18234 to 10192 in `Float32` and 9071 to 6431 in `Float64`; the same dual evaluations and the same loss at the end in all 640 calibrations. The polish went round in the mixture (36 of 40 starts in `Float32`, 32 in `Float64`),
+  Kou (43 and 1 of 80) and NIG (2 and 0 of 40); the other models do not change.
+- **Rejected:** a limit on the rejections in a row (#37 had one, and D-023 shows why the undamped step is needed after damped ones).
+- **Status:** active, refines D-023

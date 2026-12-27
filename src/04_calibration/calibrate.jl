@@ -411,6 +411,7 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
     J, A, g = equations
     S = zero(A)   # the curvature of the residuals, see residual_curvature
     phase = nothing   # the gradient phase, see step_accepted
+    refused = false   # whether the undamped Gauss-Newton step from x has been rejected
     last_promised = T(Inf)   # in that phase
     resolution = sqrt(eps(T)) / 256   # the relative step that ends the gradient phase, 6e-11 in Float64
     undamped = oftype(μ, sqrt(eps(T)))   # the damping of the steps at the rounding floor, in the type of μ (a Float64 by default, whatever T)
@@ -451,6 +452,7 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
         accepted, phase = valid ? step_accepted(e, e_new, g, g_frozen + S * δ, phase) : (false, phase)
         if accepted
             x, x_trial, e, μ = x_trial, x, e_new, max(μ / 3, undamped)
+            refused = false
             # in the gradient phase every step is undamped and at most about a third of the one before: what is left after a step
             # below resolution is smaller than that step
             norm(δ) <= (phase === nothing ? xtol : resolution) * (1 + norm(x)) && break
@@ -463,16 +465,18 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
             # no step decreases the loss: the rounding floor of the volatilities. A larger μ only shortens the step, so
             # a rejected step already below the tolerance ends the polish (it took 25 more rejections to reach μ > 1e12)
             norm(δ) <= xtol * (1 + norm(x)) && break
-            gauss_newton = iszero(S)
+            refused |= μ <= undamped && iszero(S)
             S = zero(A)
             # at the rounding floor a larger μ is no way out (~30 rejections to pass 1e12, #37). What holds the step back there is
             # the damping itself: with the curvatures of Variance Gamma on DAX, 0.006 to 248, μ = 1e-3 leaves 91% of the
             # gradient in the flattest direction. So the next step is almost without damping, and the polish ends if that
-            # one is rejected too, without S. Stopping at the first rejection, with μ hardly reduced, a calibration that
+            # one is rejected too, without S, or was before from the same x: where it promises more than the floor and the damped
+            # ones after it less, the same few steps were tried in turn for the rest of the iterations (D-029). Stopping at the
+            # first rejection, with μ hardly reduced, a calibration that
             # starts near its solution (with_market, calibrated_parameters at other inputs) ended before its optimum: a
             # bump of 1e-5 of a quote moved the parameters by 20% more than their derivative.
             if promised <= floor_of_loss
-                μ > undamped || !gauss_newton || break
+                refused && break
                 μ, last_promised = min(μ, undamped), convert(T, Inf)
                 continue
             end

@@ -389,6 +389,23 @@ progress("Running the core testset")
             end
         end
 
+        # The polish tries no rejected step twice: from these starts of Kou it went through the same few steps in turn until its 100
+        # iterations were over, in Float64 too (D-029). Counted by a parametrization, which sees every point.
+        @testset "Rejected steps of the polish" begin
+            progress("Rejected steps of the polish")
+            raw = retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy())
+            for (T, start) in ((Float64, (0.1399235934874398, 1.588924841490483, 0.6167170010077083, 14.374314965657968, 11.24653046196999)), (Float32, (0.27145630337957155, 3.535932472475004, 0.6041615819026762, 20.20099899487118, 13.641554542309947)))
+                und_T, mkt_T = adapter(raw, T)
+                model = KouProcess(T.(start)...)
+                variables = default_parametrization(model)
+                losses = Dict{Vector{T}, Int}()
+                counted = Parametrization(x -> (eltype(x) === T && (losses[collect(x)] = get(losses, collect(x), 0) + 1); variables.to_params(x)), variables.from_params)
+                res = calibrate(model, und_T, CosMethod(T(1e-4)), mkt_T; parametrization = counted)
+                @test isfinite(res.OptimalValue)
+                @test sum(values(losses)) - length(losses) <= 30   # 84 and 386 repeated losses, now 4 and 9
+            end
+        end
+
         # The loss and the closed-form pricer are inferred: with_parameters is not, hence the function barrier in loss.
         @testset "Inferred" begin
             progress("Inferred")
