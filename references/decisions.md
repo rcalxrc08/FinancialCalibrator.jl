@@ -434,3 +434,14 @@ were set at the same time.
 - **Alternatives:** a margin of a few `eps(S0)` on the plain prices (one failing point had a lowest plain price of 5610 `eps(S0)`); prices clamped above
   zero (a volatility of a price that is noise); zero partials for a `NaN` too (a number type that breaks down would pass as `Inf`, the case of #42).
 - **Status:** active, refines the check of #42
+
+## D-029 (2026-12-27) The polish tries the undamped step once from a point
+
+- **Decision:** `levenberg_marquardt_and_errors` remembers (`refused`) that the undamped Gauss–Newton step was rejected at the current point, and ends where a rejected step promises less than the
+  rounding floor of the loss after that. D-028 is that of #108.
+- **Why:** D-023 ended the polish only if the undamped step was the *last* one rejected, with a promise below the floor. In a flat valley the undamped step promises more than the floor, so `μ` grew by 4 until the
+  promise was below it, the rule set `μ` back to undamped, and the same three or four steps were priced in turn until the 100 iterations were over. Nothing changed between the turns: `x`, `J` and `S = 0` are the same.
+- **Measured** (2026-12-27, DAX, `CosMethod(1e-4)`, default first stage; counts, no timings): Kou from 16 starts, `Float32` 1458 losses at plain numbers to 933, `Float64` 474 to 394, with the
+  same end points and the same dual evaluations in all 32 runs; the runs that did not cycle price the same points as before. Variance Gamma and NIG, 8 starts each and both types: no cycle, nothing changes.
+- **Rejected:** a limit on the rejections in a row (#37 had one, and D-023 shows why the undamped step is needed after damped ones).
+- **Status:** active, refines D-023

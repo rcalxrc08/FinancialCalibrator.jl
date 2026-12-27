@@ -17,7 +17,7 @@ short of σ* = mean of the quotes; a step accepted on the gradient starts a phas
 gradient and stay within sqrt(eps) of the sum where it began, and which ends when the decrease the next step promises,
 `-(gᵀδ + δᵀHδ/2)`, has not halved (with a FiniteDiff Jacobian the two criteria alternated for all 100 iterations). At the
 rounding floor, a promise below `sqrt(eps)` times the loss, a rejected step is followed by one almost without damping
-(`μ = sqrt(eps)`) and the polish ends if that one is rejected too (D-023; three rejections in a row before, #37). The Hessian of
+(`μ = sqrt(eps)`) and the polish ends if that one is rejected too, or was before from the same point (D-023, D-029; three rejections in a row before, #37). The Hessian of
 a step is `JᵀJ + S`, with `S` the curvature of the residuals learnt from the change of J over the last step (`residual_curvature`,
 D-024): 3 to 5 Jacobians on DAX, 17 along the flat valley of Kou, where the polish ends when the undamped step promises nothing;
 a rejected step below `xtol` or a non-finite Jacobian (Kou on DAX) ends it as well;
