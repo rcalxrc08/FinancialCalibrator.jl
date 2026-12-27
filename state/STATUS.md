@@ -1,7 +1,9 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-26
+an agent reads first._ Updated: 2026-12-27
+
+**2026-12-27:** a partial `benchmark/backends` run (74 cases, `benchmark/backends/results/2026-12-27.txt`) and `benchmark/home_page.jl` on 0.7.3 with FinancialFFT 0.11.10 and FinancialMonteCarlo 0.13: the tables of `backends.md` and of the home page updated. Zygote on the device is 3 to 5 times faster on Heston and on the mixture; no new failure, and Enzyme's forward mode now works on the device (EnzymeAD/Enzyme.jl#4048). Open: Nelder–Mead on Normal Inverse Gaussian with `CosMethod(1e-6)` takes 335 losses instead of 118 and 10 times as long (LBFGS does not change): rcalxrc08/FinancialFFT.jl#185, a fix in its PR #186. ForwardDiff's loss gradient of Variance Gamma on the device is about 25% slower (`benchmark/CONTEXT.md`).
 
 **2026-12-26:** #103, no run-time dispatch left in the sensitivities outside of ForwardDiff: same results, about 4% faster on Black–Scholes, and the time moves less with the types loaded in the session.
 
