@@ -1,9 +1,8 @@
 # What calibrated_parameters differentiates a calibration from: the calibration, its solution in the variables of the
 # parametrization, and the market inputs it was run on (market_inputs). A constant for every AD back-end. The last inputs
 # with their solution and its byproduct are kept (#48): ForwardDiff differentiates the implicit function in chunks,
-# one call per chunk, each with the same values. A vector of at most one entry, not a Ref of a Union with Nothing: there V, X
-# and Q were unbound parameters of the constructor for Julia 1.10 (Aqua). Behind a lock: a result may be differentiated
-# by several threads.
+# one call per chunk, each with the same values. A vector of at most one entry, behind a lock: a result may be
+# differentiated by several threads.
 struct CalibrationState{cacheType, V <: AbstractVector, X <: AbstractVector, Q}
     cache::cacheType
     inputs::V

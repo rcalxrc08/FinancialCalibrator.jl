@@ -31,8 +31,8 @@ end point stationary (|∇L| ~ 1e-8 on DAX instead of NelderMead's ~1e-3).
   everything else < 1%. Polish only: 0.95 s vs 1.88 s, same optimum (#33). `LewisMethod(100, 2001)` halves the cost
   at 7e-7 in the vols (#10). Scripts were in the session scratchpad, not in the repository.
 - Default arguments of `calibrate`/`calibrated_parameters` are the constants `DEFAULT_OPTIMIZER`/`DEFAULT_OPTIONS`, not
-  `NelderMead()`: a default argument is evaluated in the method Mooncake traces, and `NelderMead()` builds `Dict(kwargs)`,
-  whose constructor has a try/catch on Julia 1.10 (Mooncake fails). Do not construct anything with keywords there.
+  `NelderMead()`: a default argument is evaluated in the method Mooncake traces, and `NelderMead()` builds `Dict(kwargs)`:
+  do not construct anything with keywords there.
 
 ## A Jacobian outside the domain (#33)
 

@@ -26,7 +26,7 @@ come from automatic differentiation (implicit function theorem) instead of bumpi
 - No package that differentiates is a hard dependency (`dependencies.md`, D-002 in `decisions.md`).
 - Spot and dividends belong to the `Underlying` passed next to the model (D-001, D-007).
 - No branches on the differentiated path (D-003).
-- Julia ≥ 1.10 (`Project.toml`); CI on Julia 1.
+- Julia ≥ 1.11 (`Project.toml`); CI on Julia 1.
 
 ## Success criteria
 
