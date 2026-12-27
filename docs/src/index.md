@@ -124,7 +124,7 @@ until the gradient ``J^\top e`` is zero to rounding. That is the condition the d
 without differentiating the optimizer. The same holds in the spot, the dividends and the rates. For a contract of value ``V(p)`` priced with the calibrated model, the chain rule gives its
 sensitivity to every quote, ``\nabla_p V^\top H^{-1} J^\top``: one linear system and one product, whatever the number of quotes.
 
-[Calibration](@ref) derives each step on Heston and checks it against recalibrating, and shows from the singular values of ``J`` which parameters the quotes determine.
+[Calibration](calibration.md) derives each step on Heston and checks it against recalibrating, and shows from the singular values of ``J`` which parameters the quotes determine.
 [Sensitivities of exotics](exotics.md) applies the last formula to a position priced by Monte Carlo.
 
 ## Results on a real surface
