@@ -6,7 +6,8 @@
 # Closed forms: the shifted lognormal mixture
 
 ```@raw html
-<p class="fc-page-lede"><a href="../api/#FinancialCalibrator.AnalyticMethod"><code>AnalyticMethod</code></a> prices
+<p class="fc-page-lede"><a href="https://rcalxrc08.github.io/FinancialClosedForms.jl/api/#FinancialClosedForms.AnalyticMethod"><code>AnalyticMethod</code></a> of
+<a href="https://rcalxrc08.github.io/FinancialClosedForms.jl/">FinancialClosedForms.jl</a> prices
 a smile with the closed form of the model, when it has one: Black and Scholes, and the <strong>shifted lognormal
 mixture</strong> of Brigo and Mercurio. The second is a model worth calibrating on its own, and this page is about
 it.</p>
@@ -66,8 +67,8 @@ F_T = S_0 e^{(r - d) T},
 ```
 
 and the same for a put. For ``\kappa \le 0`` (a positive shift and a strike below it) the call is always exercised,
-``C = e^{-rT}(F_T - K)``, and the put is worthless. The implementation computes the shift, the forward and the weights
-once per smile, then one Black price per component and strike, by `blkprice` of FinancialToolbox.
+``C = e^{-rT}(F_T - K)``, and the put is worthless. That is one Black price per
+component and strike.
 
 ## Why calibrate it
 
@@ -118,27 +119,8 @@ slnm.OptimalParam
 
 ## Other closed forms
 
-The closed forms live in [FinancialClosedForms.jl](https://github.com/rcalxrc08/FinancialClosedForms.jl), which
-FinancialCalibrator re-exports `AnalyticMethod` from. A model gets a closed form there by two methods,
-`FinancialClosedForms.analytic_price_type(model)` (the number type of its prices) and
-`FinancialClosedForms.analytic_kernel(model, S0, r, d, T)` (a callable `(K, isCall) -> price`, an isbits
-struct so that a GPU broadcast captures it); `pricer(model, und, zero_rate, AnalyticMethod(), smile)` does the rest, on the
-host or on the device.
-
-The kernel is the code that every backend differentiates, one strike at a time, so it is written for all of them:
-
-- **No branch**, neither on the call flag nor on a value. Calls and puts differ by a weight (`isCall * x` is exact,
-  `false * Inf == 0`), and a case such as ``\kappa \le 0`` is a select, `ifelse(positive, a, b)`, whose discarded side
-  is still finite. Mooncake and Enzyme compile a branch away; Zygote records it on its tape, and its gradient becomes
-  type unstable: about 7 times slower on a one-line kernel.
-- **Every step inferred under Zygote.** One construct whose pullback Zygote cannot infer makes the whole gradient
-  dynamic. Two met here: `sum(map(f, w, σ))` over the tuples of the components (the mixture sums them with a function unrolled at
-  compile time instead) and `oftype(x, y)` (`promote` instead). Together they made the gradient of one price about 30
-  times slower.
-- **Scalars and tuples, not arrays.** The kernel runs in a GPU thread, which cannot allocate, and reverse mode
-  differentiates the indexing of an array element by element.
-- **Checks outside the formula.** A domain check that throws goes in `analytic_kernel`, inside
-  `ChainRulesCore.@ignore_derivatives`, so that no backend traces it.
-
-A quick check of the last two points for Zygote is that
-`Base.return_types(Zygote.pullback, Tuple{typeof(f), typeof(kernel)})` contains no `Any`.
+The closed forms are in a package of their own, [FinancialClosedForms.jl](https://rcalxrc08.github.io/FinancialClosedForms.jl/): its
+[Models](https://rcalxrc08.github.io/FinancialClosedForms.jl/models/) page has every formula with its derivation, and
+[Adding a model](https://rcalxrc08.github.io/FinancialClosedForms.jl/adding_a_model/) says what a new one needs to
+work with every backend and on the GPU. FinancialCalibrator re-exports the name `AnalyticMethod`, so `using
+FinancialCalibrator` is enough to calibrate with it. A model added there calibrates here with no other change.

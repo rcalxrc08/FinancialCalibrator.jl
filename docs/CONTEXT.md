@@ -25,6 +25,9 @@ Measured numbers say on which machine they were taken. The "Which backend" table
   FinancialMonteCarlo's hero gradient, within 10/255). Both stop drawing new colours after about 900 distinct colours
   in one process; the figures the docs draw with GR stay well below.
 
+- `modules` is this package alone: the API page documents what it defines. The names of other packages (`AnalyticMethod` is
+  re-exported) are links to their sites, never `@docs` blocks or `@ref`.
+
 ## Outputs
 
 `julia --project=docs docs/make.jl` builds `docs/build`; `DeployPage.yml` publishes it.

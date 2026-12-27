@@ -6,15 +6,14 @@
 # API reference
 
 ```@raw html
-<p class="fc-page-lede">Four verbs: <strong>read</strong> market data, <strong>calibrate</strong> a model,
-<strong>differentiate</strong> the calibration, <strong>price</strong> with a closed form. The models and the
-numerical methods come from FinancialMonteCarlo.jl and FinancialFFT.jl.</p>
+<p class="fc-page-lede">Three verbs: <strong>read</strong> market data, <strong>calibrate</strong> a model,
+<strong>differentiate</strong> the calibration. The models and the pricing methods come from other packages, see
+<a href="../backends/#Pricing-methods">Pricing methods</a>.</p>
 </div>
 <div class="fc-grid fc-grid-3">
 <div class="fc-card"><span class="fc-card-k is-blue">Calibrate</span><p><a href="#FinancialCalibrator.calibrate"><code>calibrate</code></a> fit a model to a surface<br><a href="#FinancialCalibrator.Parametrization"><code>Parametrization</code></a> the variables of the search<br><a href="#FinancialCalibrator.default_parametrization"><code>default_parametrization</code></a> one per model<br><a href="#FinancialCalibrator.CalibratedData"><code>CalibratedData</code></a> the result</p></div>
 <div class="fc-card"><span class="fc-card-k">Differentiate</span><p><a href="#FinancialCalibrator.calibrated_parameters"><code>calibrated_parameters</code></a> p*(x), differentiable<br><a href="#FinancialCalibrator.market_inputs"><code>market_inputs</code></a> the market as one vector x<br><a href="#FinancialCalibrator.vol_errors"><code>vol_errors</code></a> the residuals<br><a href="#FinancialCalibrator.loss"><code>loss</code></a> half their sum of squares</p></div>
 <div class="fc-card"><span class="fc-card-k is-amber">Market data</span><p><a href="#FinancialCalibrator.MarketData"><code>MarketData</code></a> the surface<br><a href="#FinancialCalibrator.retriever"><code>retriever</code></a>, <a href="#FinancialCalibrator.adapter"><code>adapter</code></a> read and parse<br><a href="#FinancialCalibrator.CboeInputStrategy"><code>CboeInputStrategy</code></a>, <a href="#FinancialCalibrator.CboeWebInputStrategy"><code>CboeWebInputStrategy</code></a>, <a href="#FinancialCalibrator.cboe_snapshot"><code>cboe_snapshot</code></a> CBOE quotes</p></div>
-<div class="fc-card"><span class="fc-card-k is-blue">Pricing</span><p><a href="#FinancialClosedForms.AnalyticMethod"><code>AnalyticMethod</code></a> closed forms: Black–Scholes, shifted lognormal mixture</p></div>
 </div>
 ```
 
@@ -79,9 +78,9 @@ the calibrated model, the model prices of the quotes.
 
 ```julia
 und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-surface, zero_rate = FinancialMonteCarlo.EuropeanOptionSurface(mkt, und), ZeroRate(mkt)
+surface, zero_rate = EuropeanOptionSurface(mkt, und), ZeroRate(mkt)
 model = HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04)
-calibrated = FinancialMonteCarlo.with_parameters(model, calibrate(model, und, CosMethod(512), mkt).OptimalParam)
+calibrated = with_parameters(model, calibrate(model, und, CosMethod(512), mkt).OptimalParam)
 model_prices = pricer(calibrated, und, zero_rate, CosMethod(512), surface)   # one per quote, as flatview(mkt.Volatility)
 MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates)   # mkt again
 ```
@@ -97,16 +96,6 @@ loss leaves out, where a numerical method may not price an implied volatility).
 MarketData(::FinancialMonteCarlo.EuropeanOptionSurface, ::FinancialMonteCarlo.AbstractUnderlying, ::FinancialMonteCarlo.ZeroRate)
 FinancialMonteCarlo.ZeroRate(::MarketData)
 FinancialMonteCarlo.EuropeanOptionSurface(::MarketData, ::FinancialMonteCarlo.AbstractUnderlying)
-```
-
-## Pricing
-
-The closed forms come from [FinancialClosedForms.jl](https://github.com/rcalxrc08/FinancialClosedForms.jl), which
-FinancialCalibrator re-exports `AnalyticMethod` from.
-
-```@docs
-FinancialClosedForms
-AnalyticMethod
 ```
 
 ## Index
