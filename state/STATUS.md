@@ -3,6 +3,8 @@
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
 an agent reads first._ Updated: 2026-12-27
 
+**2026-12-27:** on the device a price at its upper bound is an `Inf` loss too, no longer a `KernelException` that ended the calibration (#113, D-031). Kou on DAX: 5 of 24 calibrations stopped, now none.
+
 **2026-12-27:** Nelder–Mead with a method sized from a tolerance (D-028, rcalxrc08/FinancialFFT.jl#185): the plan no longer keeps the sizes of discarded points, and
 the first stage runs again only where the loss at the optimum changed. NIG on DAX: 260 losses to 111. Open: with derivatives a trial point still widens the plan for good (Kou with `LBFGS()`
 from one of 8 starts: most of the terms of all eight).

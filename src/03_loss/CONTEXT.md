@@ -35,7 +35,8 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
   arithmetic that failed: dual numbers again with zero partials, not plain floats, which round differently (#98); a failure on
   plain floats, and of the forward pass of a reverse rule, is one of the values (`Inf`); on a `NaN` the plain values decide. In
   `loss` that check stays after the `try`, never in the `catch` (Enzyme runtime activity).
-- One check of the prices per call (one GPU sync), `@inbounds` after the size check on the host.
+- One check of the prices per call (one GPU sync), `@inbounds` after the size check on the host. `check_prices(prices, S0, flat)` checks the sign on the host, where
+  `blsimpv` throws the `DomainError` of a price at its upper bound; on the device its CUDA method checks that bound too (D-031).
 
 ## Outputs
 

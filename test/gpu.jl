@@ -9,7 +9,7 @@ using ForwardDiff
 using Zygote
 using Mooncake
 using Enzyme
-using ADTypes: AutoMooncake, AutoEnzyme
+using ADTypes: AutoMooncake, AutoEnzyme, AutoForwardDiff, AutoZygote
 import DifferentiationInterface as DI
 
 const FC = FinancialCalibrator
@@ -123,6 +123,20 @@ const FC = FinancialCalibrator
         @test flatview(gpu.ModelVolatility) isa Vector{Float64}
         @test isapprox(gpu.OptimalParam, cpu.OptimalParam; rtol = 1e-4)
         @test gpu.OptimalValue ≈ cpu.OptimalValue rtol = 1e-4
+    end
+
+    # A volatility so high that the prices round to their upper bound, the forward (call) or the strike (put), where no implied volatility exists:
+    # a DomainError and an Inf loss with a zero gradient, as on the host. The throw of blsimpv in the kernel is a KernelException, which stopped calibrate.
+    @testset "Prices at their upper bound on the GPU" begin
+        progress("Prices at their upper bound on the GPU")
+        bs, σ = BlackScholesProcess(0.2), [50.0]
+        for m in (mkt, gmkt)
+            @test_throws DomainError vol_errors(σ, bs, und, AnalyticMethod(), m)
+            @test calibrate(BlackScholesProcess(50.0), und, AnalyticMethod(), m).OptimalValue == Inf
+            for backend in (AutoForwardDiff(), AutoZygote(), AutoMooncake(; config = nothing))
+                @test DI.value_and_gradient(q -> FC.loss(q, bs, und, AnalyticMethod(), m), backend, σ) == (Inf, [0.0])
+            end
+        end
     end
 
     # The calibrated parameters as a function of the market with its quotes on the device: the solve, the ForwardDiff

@@ -120,8 +120,8 @@ function maturity_errors(new_model, S0, cache, vols)
     # the host, a synchronization of the GPU that one per maturity would repeat. Then one broadcast for the implied
     # volatilities of all the quotes
     prices = all_active_prices(new_model, cache, cache.flat.strikes)
-    check_prices(prices)
     flat = cache.flat
+    check_prices(prices, S0, flat)
     # in bounds: the positions come from the offsets of the maturities of the surface, whose size vol_errors has checked
     return blsimpv.(S0, flat.strikes, flat.rates, flat.maturities, prices, flat.dividends, flat.is_call) .- @inbounds(vols[flat.positions])
 end
@@ -165,7 +165,12 @@ function check_prices(prices)
     return lowest > 0 ? nothing : throw_domain_error(lowest, "a model price is not positive")
 end
 ChainRulesCore.@non_differentiable check_surface_size(::Any, ::Any)
+# A price has an upper bound too, the discounted forward of a call and the discounted strike of a put. On the host blsimpv throws the DomainError
+# of a price above it. In a GPU kernel its throw reaches the host as a KernelException, which does not say that the parameters cannot be
+# priced, and ended the calibration (#113): the CUDA extension checks the bound before the kernel.
+check_prices(prices, S0, flat) = check_prices(prices)
 ChainRulesCore.@non_differentiable check_prices(::Any)
+ChainRulesCore.@non_differentiable check_prices(::Any, ::Any, ::Any)
 # The quotes and the strikes of the surface as flat vectors, as data: the loss and vol_errors are functions of the
 # parameters, and a derivative with respect to the quotes passes them explicitly (`vols`, the conditions of
 # calibrated_parameters); the strikes are never differentiated. No derivative, so that Zygote does not project a cotangent

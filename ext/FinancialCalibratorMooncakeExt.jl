@@ -25,6 +25,8 @@ using Mooncake: Mooncake, CoDual, NoRData, primal, tangent, zero_rdata, zero_fco
 @zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.loss_cache), Vararg}
 # the widening of the plan of the cache where the objective of the optimizer is Inf (#47): no derivative
 @zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.widen_plan!), Vararg}
+# the check of the prices, a reduction of several device arrays there
+@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.check_prices), Any, Any, Any}
 # The result of a calibration, captured by the functions that differentiate it (#75), is a constant: no tangents for the
 # market data, the plan (a dictionary behind a lock, FFTW's pointers) and the options of Optim it holds.
 Mooncake.tangent_type(::Type{<:Union{CalibratedData, CalibrationCache, CalibrationState}}) = Mooncake.NoTangent

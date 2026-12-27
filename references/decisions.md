@@ -481,3 +481,12 @@ were set at the same time.
   In `Float32` 35 end more than 1% above the best loss, 30 before. Over 160 starts each of Variance Gamma and NIG 9 of 320 do, 5 before: too few to tell from chance (p = 0.4). Where the last 1% matters, calibrate in `Float64`.
 - **Rejected:** `g_tol` scaled by the type (D-012); 10 evaluations of the line search for every type (1% fewer in `Float32`, and up to 2% more in `Float64` for Merton and Kou, with the same end points).
 - **Status:** active, refines D-012
+
+## D-031 (2026-12-27) On the device both bounds of the prices are checked before the implied volatilities (#113)
+
+- **Decision:** `maturity_errors` calls `check_prices(prices, S0, flat)`. Its method for `CuArray` prices reduces the distance of every price from the nearer of its bounds, zero and the discounted forward (call) or strike
+  (put), and throws a `DomainError` where the smallest is not positive. The host keeps the check of the sign.
+- **Why:** `blsimpv` throws a `DomainError` for a price at or above its upper bound, which the loss turns into `Inf`. In a GPU kernel the same throw reaches the host as a `KernelException` without the cause, and `calibrate`
+  stopped with it. Kou on DAX, `CosMethod(1e-4)` in `Float32` and `CosMethod(1e-6)` in `Float64`, on an MX150: 5 of 24 calibrations stopped (4 of 24 before D-028 to D-030), none with the check, and the other 19 take the same losses to the same value.
+- **Rejected:** `KernelException` as a numerical failure (any bug in a kernel would be one too, #3, and CUDA prints a report for each); a second reduction for the upper bound (a second synchronization per loss).
+- **Status:** active
