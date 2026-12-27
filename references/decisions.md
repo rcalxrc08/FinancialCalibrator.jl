@@ -442,6 +442,11 @@ were set at the same time.
   optimum, the first stage runs again only if the loss there changed by more than its own `g_abstol`; else only the polish follows, up to `MAX_POLISHES` times.
 - **Why:** Nelder–Mead tries extreme points and discards them, but a plan only grows: NIG on DAX with `CosMethod(1e-6)` carried 10529 terms to the end, where its optimum needs 1340. Its first stage
   then ran again from an optimum whose loss had not moved (1.8e-11). It took 118 losses with FinancialFFT 0.11.5, and 260 with 0.11.10, whose shorter ranges cannot price a vertex that the longer ones did.
+- **Measured** (2026-12-27, DAX, FinancialFFT 0.11.10, `Float64`, 5 or 8 starts, counts and no timings): six models with `CosMethod(ε)`, `LewisMethod(ε)`, `CarrMadanMethod(ε)` and
+  `ControlVariate(LewisMethod(ε))` where run, `NelderMead()`, `LBFGS()` and the default. Fewer losses in total in all 55 combinations, fewer terms in 54. NIG with `NelderMead()` and `CosMethod(1e-6)`: 260 to 111 losses
+  and 2.54 to 0.14 million terms from the default start.
+- **The exception:** Kou with `CarrMadanMethod(1e-4)` and `NelderMead()` takes 12 times the nodes. Its FFTs grow without end towards the optimum of Kou, where few exponential moments are left. The calibration used to
+  stop on the way, 0.24% above the best loss, and stops now at 0.04%. Use `CosMethod(ε)` for Kou.
 - **Not with derivatives:** the points of a line search are compared with each other. Priced with sizes of their own, LBFGS took up to 3 times the losses on Kou (1192 to 3402 over 8 starts).
 - **The restart of Kou stays** (FinancialFFT#101): there the loss changes. Its optimum is in a flat valley, along which every polish moves to parameters that need more terms: with the polishes counted in `MAX_RESIZES`, three of 8 starts ended
   up to 4e-6 (relative) above the best loss, with sizes that nobody had checked. Hence a bound of their own.
