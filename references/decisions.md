@@ -502,6 +502,6 @@ were set at the same time.
   1461 for Heston (`CosMethod`); its Jacobian of `vol_errors` from 121 to 9 ms for the mixture and 351 to 76 for Variance Gamma. Mooncake and Enzyme as before, within the noise.
 - **Consequences:** a derivative of `loss` or `vol_errors` with respect to a number of the market is zero or `nothing` with Zygote and Mooncake; it was partial before, since the flat quotes were constants already. ForwardDiff and FiniteDiff
   read no mark and give it. Nothing in the package differentiates them there: `calibrated_parameters` takes the market columns from `market_columns`, on ForwardDiff's numbers.
-- **Rejected:** `inactive` rules of Enzyme for the whole list: a rule keeps a call that Enzyme had inlined, with its result boxed, and the reverse gradient of the loss of Black-Scholes went from 30 to 79 μs with twice the memory;
+- **Rejected:** `inactive` rules of Enzyme for the whole list: with rules for the five reads of the cache the gradients of the loss, reverse and forward, take the same time (mixture 126 μs, Black-Scholes 57, Variance Gamma 1055 in reverse mode) and 64 bytes more;
   `ChainRulesCore.@ignore_derivatives` around the reads (a closure that Zygote traces, and nothing for the other two); a cache of values without the market (the quotes are needed for the implied volatilities).
 - **Status:** active
