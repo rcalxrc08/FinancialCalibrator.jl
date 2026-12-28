@@ -7,6 +7,7 @@ The calibrated parameters as a differentiable function of the market: the quotes
 | Load | Why |
 |:--|:--|
 | `sensitivities.jl` | `market_inputs` and `split_market_inputs` (the layout of `x`, #75), `CalibrationSolver` (memo of the last inputs, solution and byproduct, kept in the result, #48), `LinearInputs` (the byproduct, B = ∂ₓ∇ᵧL, #49) and `market_columns` (its columns for the spot, the dividends and the rates), `CalibrationConditions` (linear in the inputs, D-010, D-022; on the device `inputs_term` reduces B (x - x₀) to host numbers, #50), `implicit_calibration`, `calibrated_parameters` |
+| `by_name.jl` | `sensitivities(res)` and `sensitivities(f, res)` (#94, D-034): the same derivatives by name, for the parameters and for any `f(model, und, rate)` |
 | `deprecated.jl` | the forms of the quotes alone, `calibrated_parameters(model, ...)` and `calibrated_parameters_function`: to delete in 0.8 |
 | `references/sensitivities.md` | backends verified, the methods whose derivatives are wrong (Cos on VG/NIG) |
 | `references/autodiff.md` | the outer and inner backends, the Enzyme rules of the extension |
@@ -27,6 +28,8 @@ The calibrated parameters as a differentiable function of the market: the quotes
 
 ## Outputs
 
+`sensitivities(res)`, `sensitivities(f, res; autodiff)`, checked by `test/financialfft_example.jl` (the gradient of the composition over the whole market, a moved spot) and, for a
+tuple of parameters, `test/models_methods.jl`.
 `calibrated_parameters(res, x; conditions_backend, implicit_backends)`, `res` from `calibrate` with `polish = true`.
 Checked by `test/runtests.jl` (BS against 1/n, recalibration, a strike grid per maturity) and
 `test/models_methods.jl` (−H⁻¹∂ₓ∇L over every input, recalibration, Zygote, Mooncake, Enzyme, on surfaces with strikes of

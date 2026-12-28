@@ -12,6 +12,8 @@ calibrate(model, und, pricing_method, mkt, opt_method = LBFGS(linesearch = MoreT
 cache = init(CalibrationProblem(model, und, pricing_method, mkt; parametrization, min_vega), opt_method, opt_options; autodiff, polish, polish_backend, verbose)   # calibrate in two steps:
 res = solve!(cache)                                                                                                    # calibrate(...) is solve!(init(...))
 solve!(with_market(cache, [und2,] mkt2))                                                                               # the next market, from the last solution
+sensitivities(res)                                                                                                     # .κ.vols[i], .κ.spot, .κ.dividends, .κ.rates: every parameter by name, shaped as the market
+sensitivities((model, und, rate) -> number, res; autodiff)                                                             # (value, vols, spot, dividends, rates) of anything priced with the calibrated model
 x = market_inputs(und, mkt)                                                                                            # [flat quotes; spot; dividend and zero rate of each maturity]
 calibrated_parameters(res, x; conditions_backend, implicit_backends = (x = ..., y = ...))                              # differentiable in x
 split_market_inputs(mkt, x)                                                                                            # the blocks of x, or of the columns of a Jacobian, by name

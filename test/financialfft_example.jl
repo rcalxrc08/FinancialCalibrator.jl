@@ -9,6 +9,8 @@ using FinancialToolbox
 using ForwardDiff
 using LinearAlgebra
 using Dates
+using ADTypes: AutoZygote
+using Zygote: Zygote
 
 @testset "The calibration of the FinancialFFT documentation" begin
     # ---- the page, verbatim ----
@@ -90,6 +92,19 @@ using Dates
     @test all(iszero, ∂p_∂v[3, :])
     @test model_params(∂p_∂v) ./ transpose(vegas) ≈ ∂p_∂m rtol = 1e-6
 
+    # the same by name, for every input of the market: each parameter has the shape of the market
+    flat(s) = [flatview(s.vols); s.spot; s.dividends; s.rates]
+    @testset "Sensitivities by name" begin
+        s = sensitivities(res)
+        @test keys(s) == (:σ, :σ₀, :λ, :κ, :ρ, :θ)
+        @test keys(s.κ) == (:vols, :spot, :dividends, :rates)
+        @test length.(s.κ.vols) == length.(mkt.Volatility)
+        @test permutedims(reduce(hcat, flat.(collect(s)))) ≈ ForwardDiff.jacobian(x -> calibrated_parameters(res, x), market_inputs(und, mkt)) rtol = 1e-12
+        unpolished = calibrate(start, und, method, mkt; parametrization = variables, min_vega = 0, polish = false)
+        @test_throws ArgumentError sensitivities(unpolished)
+        @test_throws ArgumentError sensitivities((model, u, z) -> model.σ, unpolished)
+    end
+
     # The calibrated model prices what the quotes do not contain, here an Asian option by Monte Carlo (FinancialMonteCarlo,
     # the same seed at every pricing), and the sensitivity of its price to every quoted volatility is one gradient through
     # the pricing and the calibration. It is the chain rule (∂p*/∂v)ᵀ ∇ₚV, and recalibrating and repricing agrees.
@@ -105,5 +120,22 @@ using Dates
         i, h = 30, 1e-6
         bump(s) = (w = copy(v); w[i] += s; w)
         @test ∂V_∂v[i] ≈ (value(bump(h)) - value(bump(-h))) / 2h rtol = 1e-3
+        # sensitivities: the same by name, with the spot, the dividends and the rates, which also enter the price directly. The gradient of
+        # the composition over the whole market, and a spot moved with a new calibration
+        s = sensitivities((model, u, z) -> pricer(model, u, z, mc, asian), res)
+        market = market_inputs(und, mkt)
+        function whole(x)
+            _, spot, dividends, rates = split_market_inputs(mkt, x)
+            curve(numbers) = FinancialMonteCarlo.ImpliedCurve(numbers, maturities)
+            return pricer(FinancialMonteCarlo.with_parameters(start, calibrated_parameters(res, x)), Underlying(spot, curve(dividends)), ZeroRate(curve(rates)), mc, asian)
+        end
+        @test s.value ≈ value(v) rtol = 1e-10
+        @test flat(s) ≈ ForwardDiff.gradient(whole, market) rtol = 1e-8
+        @test flatview(s.vols) ≈ ∂V_∂v rtol = 1e-8
+        with_spot_moved(h) = (x = copy(market); x[length(v)+1] += h; whole(x))
+        @test s.spot ≈ (with_spot_moved(1e-4) - with_spot_moved(-1e-4)) / 2e-4 rtol = 1e-3
+        # another backend for the price: a European option, whose price every backend differentiates
+        european(model, u, z) = pricer(model, u, z, method, EuropeanOption(1.0, 100.0))
+        @test flat(sensitivities(european, res; autodiff = AutoZygote())) ≈ flat(sensitivities(european, res)) rtol = 1e-8
     end
 end

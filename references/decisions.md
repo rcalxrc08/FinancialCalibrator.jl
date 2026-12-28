@@ -518,3 +518,16 @@ were set at the same time.
 - **Consequences:** the prices differ from those of `pricer` by a few ulps. `cache.plan` is not used by the loss of a closed form, but for its method.
 - **Rejected:** the same in `pricer` for a surface of FinancialClosedForms (it would integrate the curves and spread them over the quotes at every call); one broadcast for the Fourier methods (their nodes depend on the maturity).
 - **Status:** active
+
+## D-034 (2026-12-28) The sensitivities by name, and of any price of the calibrated model
+
+- **Decision:** `sensitivities(res)` gives the derivatives of every calibrated parameter under its name (`s.κ.vols[3]`, `s.κ.spot`), and `sensitivities(f, res)` those of `f(model, und, rate)`, a number such as the price of an exotic, with its `value`
+  (#94, the author's choice among three forms). Both have the shape of `split_market_inputs`: `vols` as the surface, `spot`, `dividends`, `rates`.
+- **Why:** the same took a flat vector in the right order, a closure, a backend and a position per parameter. The exotic also needs the spot, the dividends and the rates twice, in its own price and through the calibration, which is easy to
+  forget: the delta was then that of fixed parameters.
+- **How:** `f` is differentiated in the variables of the calibration, the spot and the two curves, `k + 1 + 2m` numbers whatever the quotes, and multiplied by the Jacobian of the variables (`calibrated_variables`). In the variables and not in the
+  parameters, so that a parameter fixed by the parametrization is not differentiated.
+- **Rejected:** a matrix with labelled axes (a dependency, and the tuples of the mixture have no name of their own); the gradient of the composition (same numbers, one direction per market input through the price: with 61 inputs and an Asian option by Monte Carlo
+  0.53 against 0.23 s).
+- **Consequences:** `calibrated_parameters`, `market_inputs` and `split_market_inputs` stay for compositions and for the reverse backends. The curves reach `f` as implied curves, also where the market has a flat dividend.
+- **Status:** active

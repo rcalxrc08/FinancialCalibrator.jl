@@ -200,6 +200,13 @@ x₀ = market_inputs(underlying, mkt)
 (quotes = size(∂p_∂v), spot = size(∂p.spot), dividends = size(∂p.dividends), rates = size(∂p.rates))
 ```
 
+[`sensitivities`](@ref) gives the same numbers by the name of the parameter, each in the shape of the market:
+
+```@example calibration
+s = sensitivities(res)
+(vols = s.κ.vols[3], spot = s.κ.spot, rates = s.κ.rates)   # of the mean reversion speed, the quotes of the third maturity
+```
+
 The columns of the quotes go maturity by maturity: the strikes of the first maturity, then those of the second, and
 so on. Row by row, on the grid of the quotes:
 

@@ -147,6 +147,12 @@ const FC = FinancialCalibrator
         x, gx = market_inputs(dax_und, mkt), market_inputs(dax_und, gmkt)
         @test gx isa CuVector{Float64} && Array(gx) == x
         @test calibrated_parameters(gpu, gx) ≈ calibrated_parameters(cpu, x) rtol = 1e-10
+        # by name, on the host
+        flat(s) = [flatview(s.vols); s.spot; s.dividends; s.rates]
+        @test flat(sensitivities(gpu).σ) isa Vector{Float64}
+        @test flat(sensitivities(gpu).σ) ≈ flat(sensitivities(cpu).σ) rtol = 1e-8
+        european(model, u, z) = pricer(model, u, z, method, EuropeanOption(1.0, 10000.0))
+        @test flat(sensitivities(european, gpu)) ≈ flat(sensitivities(european, cpu)) rtol = 1e-8
         i = FC.quote_range(mkt, 4)[5]
         # no scalar indexing on the device
         bump(V, h) = (W = V .+ zero(h); W[i:i] .+= h; W)

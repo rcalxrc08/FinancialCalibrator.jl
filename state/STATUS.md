@@ -8,6 +8,8 @@ their Dupire check moved to FinancialClosedForms.jl.
 
 **2026-12-28:** 0.7.4 released (LocalRegistry), on FinancialFFT 0.11.11: D-028 to D-032, Julia 1.11 or later. 0.7.5, not released: D-033, on FinancialClosedForms 0.1.8.
 
+**2026-12-28:** `sensitivities(res)` and `sensitivities(f, res)` (#94, D-034): the derivatives in the market by name, of the parameters and of any price of the calibrated model. Open from the issue: fewer backend options.
+
 **2026-12-28:** one list of the constants for differentiation (#114, D-032), read by the marks of ChainRules and by the extensions of Enzyme and Mooncake; the market is a constant of the errors for Zygote and Mooncake. The Zygote gradient of the loss is 2.7 to 10 times
 faster on DAX, its Jacobian of the errors 5 to 14 times; Mooncake and Enzyme as before.
 

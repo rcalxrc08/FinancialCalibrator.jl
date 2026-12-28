@@ -1,0 +1,77 @@
+# The derivatives in the market by name, for the parameters and for anything priced with the calibrated model: calibrated_parameters
+# without the layout of its inputs (#94).
+
+"""
+    sensitivities(res::CalibratedData)
+    sensitivities(f, res::CalibratedData; autodiff)
+
+The sensitivities to the market of the calibration `res`, by name: `vols`, `spot`, `dividends` and `rates`, shaped as the
+market (`vols[i][j]` is the `j`-th strike of maturity `i`, `dividends` and `rates` have an entry per maturity).
+
+Without a function, those of every calibrated parameter, under the names of the model:
+
+```julia
+s = sensitivities(res)
+s.κ.vols[3]     # ∂κ/∂(the quoted volatilities of the third maturity)
+s.κ.spot
+```
+
+A parameter that is a tuple, as the volatilities of a `LogNormalMixture`, gives a tuple: `s.η[2].spot`.
+
+With a function `f(model, und, rate)`, those of the number it returns, for example the price of an exotic, and `value`, that number:
+
+```julia
+s = sensitivities(res) do model, und, rate
+    pricer(model, und, rate, mc, AsianFixedStrikeOption(1.0, 100.0))
+end
+s.value
+s.vols[3]       # through the calibrated parameters
+s.spot          # through the parameters, and directly: the delta with the model recalibrated
+```
+
+`f` gets the calibrated model, the underlying and the zero rate curve of the market. It is differentiated once, in the
+variables of the calibration, the spot and the two curves: the cost does not depend on the number of quotes. The derivatives of the
+parameters come from the implicit function theorem, as in [`calibrated_parameters`](@ref), and need the same: a
+calibration with `polish = true`. The strikes and the quoted volatilities stay fixed when the spot moves, and a quote
+left out of the loss has a zero sensitivity. First derivatives only.
+
+# Arguments
+- `f`: a function of the model, the underlying and the zero rate that returns a number, differentiable by `autodiff`. A Monte Carlo
+  price needs the same random numbers at every call: a fixed seed.
+- `res`: the result of [`calibrate`](@ref) or [`solve!`](@ref).
+- `autodiff`: the backend (ADTypes) that differentiates `f`; ForwardDiff when it is loaded and finite differences otherwise by default.
+"""
+function sensitivities(res::CalibratedData)
+    (; model, market) = res.state.cache.problem
+    J = market_jacobian(x -> calibrated_parameters(res, x), res)
+    return by_parameter(FinancialMonteCarlo.get_parameters(model), [split_market_inputs(market, row) for row in eachrow(J)])
+end
+function sensitivities(f, res::CalibratedData; autodiff::ADTypes.AbstractADType = default_backend())
+    check_differentiable(res)
+    (; model, underlying, market, parametrization) = res.state.cache.problem
+    T, y = market.TimeToMaturity, res.state.variables
+    k, m = length(y), length(T)
+    # in the variables and not in the parameters: those that the parametrization fixes are not differentiated
+    function value(u)
+        params, (spot, dividends, rates) = parametrization.to_params(u[1:k]), (u[k+1], u[(k+2):(k+1+m)], u[(k+2+m):end])
+        und = Underlying(spot, FinancialMonteCarlo.ImpliedCurve(dividends, T))
+        return f(FinancialMonteCarlo.with_parameters(model, params), und, ZeroRate(FinancialMonteCarlo.ImpliedCurve(rates, T)))
+    end
+    numbers = Array(market_numbers(underlying, market))
+    V, ∂V = DI.value_and_gradient(value, autodiff, [y; numbers])
+    J = market_jacobian(x -> calibrated_variables(x, res, default_backend(), (x = default_backend(), y = default_backend())), res)
+    # through the variables, and directly in the spot and the curves
+    direct = [zeros(eltype(numbers), size(J, 2) - length(numbers)); ∂V[(k+1):end]]
+    return (value = V, split_market_inputs(market, mul!(direct, transpose(J), ∂V[1:k], true, true))...)
+end
+# A column per market input, on the host. With the quotes on a device the inputs go there inside the differentiated function:
+# ForwardDiff writes the directions of a Jacobian one number at a time, which a device refuses.
+market_jacobian(g, res) = DI.jacobian(x -> g(inputs_as(res.state.inputs, x)), default_backend(), Array(res.state.inputs))
+inputs_as(::Array, x) = x
+inputs_as(inputs::AbstractArray, x) = copyto!(similar(inputs, eltype(x)), x)
+# `rows` has an entry per number of parameter_vector(parameters); a tuple of numbers takes one for each
+function by_parameter(parameters::NamedTuple, rows)
+    lengths = map(length, values(parameters))
+    stops = cumsum(lengths)
+    return NamedTuple{keys(parameters)}(map((p, n, stop) -> p isa Number ? rows[stop] : ntuple(j -> rows[stop-n+j], n), values(parameters), lengths, stops))
+end

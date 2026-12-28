@@ -59,13 +59,18 @@ money implied volatilities of its own listed strikes (within a moneyness range):
 ```julia
 using ForwardDiff
 res = calibrate(model, und, LewisMethod(400.0, 8001), mkt)
-x₀ = market_inputs(und, mkt)                                            # quotes, spot, a dividend and a zero rate per maturity
-J = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), x₀)        # ∂p*/∂x; Zygote, Mooncake and Enzyme work too
-split_market_inputs(mkt, J).spot                                        # its columns by name
+s = sensitivities(res)     # of every calibrated parameter, by name
+s.κ.vols[3]                # to the quotes of the third maturity; also s.κ.spot, s.κ.dividends, s.κ.rates
+
+mc = MonteCarloConfiguration(100_000, 50)
+s = sensitivities(res) do model, und, rate      # of any price of the calibrated model
+    pricer(model, und, rate, mc, AsianFixedStrikeOption(1.0, 100.0))
+end
+s.value, s.vols, s.spot, s.dividends, s.rates
 ```
 
-The sensitivity of any contract priced with the calibrated model, to every market input, is one gradient of the composition;
-see the documentation.
+`calibrated_parameters(res, market_inputs(und, mkt))` is the calibration as a function of the whole market, to compose with your own
+code: ForwardDiff, Zygote, Mooncake and Enzyme differentiate it. See the documentation.
 
 ### GPU
 
