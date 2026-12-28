@@ -81,8 +81,10 @@ und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInp
 surface, zero_rate = EuropeanOptionSurface(mkt, und), ZeroRate(mkt)
 model = HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04)
 calibrated = with_parameters(model, calibrate(model, und, CosMethod(512), mkt).OptimalParam)
-model_prices = pricer(calibrated, und, zero_rate, CosMethod(512), surface)   # one per quote, as flatview(mkt.Volatility)
-MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates)   # mkt again
+# one price for each quote, in the order of flatview(mkt.Volatility)
+model_prices = pricer(calibrated, und, zero_rate, CosMethod(512), surface)
+# mkt again
+MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates)
 ```
 
 A surface has no dates: without `maturityDates`, `refDate` rebuilds them as `refDate` plus the maturities in days of

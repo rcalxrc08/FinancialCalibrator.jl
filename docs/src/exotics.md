@@ -44,7 +44,8 @@ function quoted_vols(T, row)
     return blsimpv.(S0, strikes, r, T, prices, d, calls)
 end
 vols = reduce(vcat, [permutedims(quoted_vols(T, i)) for (i, T) in enumerate(maturities)])
-mkt = MarketData(maturities, [Date(2026) + Day(round(Int, 365 * T)) for T in maturities], fill(r, length(maturities)), strikes, vols)
+dates = [Date(2026) + Day(round(Int, 365 * T)) for T in maturities]
+mkt = MarketData(maturities, dates, fill(r, length(maturities)), strikes, vols)
 variables = Parametrization(x -> [exp(x[1]), exp(x[2]), zero(x[1]), exp(x[3]), tanh(x[4]), exp(x[5])],
                             p -> [log(p[1]), log(p[2]), log(p[4]), atanh(p[5]), log(p[6])])
 start = HestonProcess(0.3, 0.25, 0.0, 1.0, -0.3, 0.06)
@@ -71,7 +72,8 @@ maturity that no quote has (strike 110, eighteen months):
 ```
 
 ```@example exotics
-position = AmericanOption(1.0, 95.0, false) - 0.5 * AsianFixedStrikeOption(1.0, 100.0) + 2 * EuropeanOption(1.5, 110.0)
+put, asian = AmericanOption(1.0, 95.0, false), AsianFixedStrikeOption(1.0, 100.0)
+position = put - 0.5 * asian + 2 * EuropeanOption(1.5, 110.0)
 mc = MonteCarloConfiguration(20_000, 50)
 price(p) = pricer(with_parameters(start, p), underlying, zero_rate, mc, position)
 value(w) = price(calibrated(w))
