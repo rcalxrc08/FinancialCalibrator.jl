@@ -124,11 +124,16 @@ function maturity_errors(new_model, S0, cache, vols)
     # the host, a synchronization of the GPU that one per maturity would repeat. Then one broadcast for the implied
     # volatilities of all the quotes
     flat = loss_quotes(cache)
-    prices = all_active_prices(new_model, cache, flat.strikes)
+    prices = prices_in_loss(loss_method(cache), new_model, S0, cache, flat)
     check_prices(prices, S0, flat)
     # in bounds: the positions come from the offsets of the maturities of the surface, whose size vol_errors has checked
     return blsimpv.(S0, flat.strikes, flat.rates, flat.maturities, prices, flat.dividends, flat.is_call) .- @inbounds(vols[flat.positions])
 end
+
+# A closed form prices the quotes of all the maturities in one broadcast, one kernel on the device: each quote has the rate, the dividend and the
+# maturity of its smile next to its strike. The other methods price a maturity at a time, on the plan.
+prices_in_loss(::AnalyticMethod, new_model, S0, cache, flat) = quote_prices(new_model, S0, flat.strikes, flat.rates, flat.dividends, flat.maturities, flat.is_call)
+prices_in_loss(::FinancialMonteCarlo.AbstractMethod, new_model, S0, cache, flat) = all_active_prices(new_model, cache, flat.strikes)
 
 # The prices of the quotes of every maturity with quotes, in order; inferred with dual numbers (tested with `@inferred`):
 # the pricer of a maturity is a function of its own, so its return type is known. On host arrays a loop of vcats: the
@@ -159,6 +164,7 @@ model_prices(new_model, cache, i::Integer) = prices_on(with_model(cache.plan, ne
 # errors stay differentiable in the numbers of the market (with_market_numbers, market_columns).
 loss_spot(cache) = cache.S0
 loss_plan(cache) = cache.plan
+loss_method(cache) = cache.plan.method
 loss_quotes(cache) = cache.flat
 active_count(cache) = length(cache.active)
 # the underlying, the zero rate and the smile of maturity i, and of the j-th maturity with quotes
@@ -166,6 +172,7 @@ maturity_market(cache, i) = (cache.underlyings[i], cache.zero_rates[i], cache.sm
 active_market(cache, j) = maturity_market(cache, cache.active[j])
 ChainRulesCore.@non_differentiable loss_spot(::Any)
 ChainRulesCore.@non_differentiable loss_plan(::Any)
+ChainRulesCore.@non_differentiable loss_method(::Any)
 ChainRulesCore.@non_differentiable loss_quotes(::Any)
 ChainRulesCore.@non_differentiable active_count(::Any)
 ChainRulesCore.@non_differentiable active_market(::Any, ::Any)

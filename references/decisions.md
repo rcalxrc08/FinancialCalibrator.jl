@@ -505,3 +505,16 @@ were set at the same time.
 - **Rejected:** `inactive` rules of Enzyme for the whole list: with rules for the five reads of the cache the gradients of the loss, reverse and forward, take the same time (mixture 126 μs, Black-Scholes 57, Variance Gamma 1055 in reverse mode) and 64 bytes more;
   `ChainRulesCore.@ignore_derivatives` around the reads (a closure that Zygote traces, and nothing for the other two); a cache of values without the market (the quotes are needed for the implied volatilities).
 - **Status:** active
+
+## D-033 (2026-12-28) A closed form prices the quotes of all the maturities in one broadcast
+
+- **Decision:** with an `AnalyticMethod` the errors take their prices from `FinancialClosedForms.quote_prices` (`prices_in_loss`): one broadcast over the flat quotes of the cache, each with the zero rate, the dividend yield and the
+  maturity of its smile. The other methods price a maturity at a time on the plan (`all_active_prices`), whose grid is of one maturity.
+- **Why:** a broadcast per maturity and their concatenation cost more than the prices themselves on nine smiles of eleven quotes: on the device a kernel, its launch and an allocation for each, and for Zygote a pullback each. The rates and the dividends
+  were in the cache already, flat, for the implied volatilities.
+- **Measured** on the DAX surface (99 quotes in the loss, 9 maturities; i7-8550U and MX150, Julia 1.13.4), before → after: on the device the loss of the mixture takes 576 → 311 μs, its gradient 885 → 349 μs with
+  ForwardDiff, 5.3 → 1.1 ms with Zygote, 11.2 → 2.1 ms with Mooncake; on the host 57 → 46 μs, 95 → 65, 227 → 111 and 113 → 123 (Mooncake, slower), Enzyme reverse 126 → 77. Black-Scholes gains on the device as the
+  mixture and little on the host. The gradient of the calibrated mixture on the device takes 155 → 173 ms (not explained yet).
+- **Consequences:** the prices differ from those of `pricer` by a few ulps. `cache.plan` is not used by the loss of a closed form, but for its method.
+- **Rejected:** the same in `pricer` for a surface of FinancialClosedForms (it would integrate the curves and spread them over the quotes at every call); one broadcast for the Fourier methods (their nodes depend on the maturity).
+- **Status:** active

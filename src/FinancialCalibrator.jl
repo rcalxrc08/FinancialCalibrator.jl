@@ -19,7 +19,7 @@ using FinancialMonteCarlo: BlackScholesProcess, LogNormalMixture, ShiftedProcess
 # a smile per maturity in one flat vector, the layout of FinancialMonteCarlo's OptionSurface (#25); flatview re-exported
 using ArraysOfArrays: ArraysOfArrays, VectorOfVectors, VectorOfArrays, flatview
 # the closed forms (AnalyticMethod) are a package of their own since 0.5 (#19, D-013), re-exported here
-using FinancialClosedForms: FinancialClosedForms, AnalyticMethod
+using FinancialClosedForms: FinancialClosedForms, AnalyticMethod, quote_prices
 
 # Directory containing the bundled example market data.
 const DATA_DIR = normpath(joinpath(@__DIR__, "..", "data", "json"))
