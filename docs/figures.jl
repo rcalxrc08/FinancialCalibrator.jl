@@ -29,7 +29,8 @@ end
 # the latest world.
 function page_module(page_name, block_name, last_name)
     page = read(joinpath(@__DIR__, "src", page_name), String)
-    example = Module(Symbol(block_name))
+    # not the name of the block alone: a page may give it to a variable, and a module has its own name as a constant
+    example = Module(Symbol(block_name, :_page))
     for block in eachmatch(Regex("```@example $block_name\\r?\\n(.*?)```", "s"), page)
         # the hidden blocks that call back into this module (the tiles of the page) draw nothing the figures need
         occursin("Main.DocumentationFigures", block.captures[1]) && continue

@@ -213,7 +213,8 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             # another solve!, from the solution: what the first one kept for its derivatives is of no use any more
             calibrated_parameters(calibration, x0 .* 1.001)
             again = solve!(calibration)
-            @test isempty(memo) && again.LossCalls < res.LossCalls && again.OptimalParam ≈ p rtol = 1e-8
+            @test isempty(memo) && again.LossCalls < res.LossCalls
+            @test again.OptimalParam ≈ p rtol = 1e-8
             @test calibrated_parameters(calibration, x0) == again.OptimalParam
             @test ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), x0) ≈ J rtol = 1e-6
         end
