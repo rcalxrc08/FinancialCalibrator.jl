@@ -5,17 +5,16 @@
 | Load | Why |
 |:--|:--|
 | `make.jl`, `figures.jl`, `home.jl`, `pages.jl` | build, figures at build time, home page, page figures |
-| `formulas.jl` | the Dupire check of `closed_form.md`: the mixture closed form traced with Symbolics, differentiated exactly and compared with FinancialMonteCarlo's `lnm_local_variance` (asserted at build time) |
 | `src/*.md` | the pages; `backends.md` holds the AD table |
 | `references/docs_design.md` | the design system shared with the other packages |
 
 ## Process
 
-- `index.md` "Similar packages" summarizes #65 and #66 (which packages differentiate the calibration; Heston on DAX against
+- `comparison.md` (Similar packages) summarizes #65 and #66 (which packages differentiate the calibration; Heston on DAX against
   QuantLibAAD): update the table and the numbers from those issues, with their caveats.
 Benchmarks are not timed at build time: `benchmark/home_page.jl` is run by hand and writes `src/assets/benchmarks.toml` (method
 settings at the start and at the optimum of each model, the tolerance forms `CosMethod(ε)` and `LewisMethod(ε)` included, #10; recommended: `CosMethod(1e-6)`, `CosMethod(1e-4)` for Variance Gamma; optimizers with the recommended method; engines; scaling).
-Measured numbers say on which machine they were taken. The "Which backend" tables of `backends.md` come from
+Measured numbers say on which machine they were taken. The tables of `backends.md` come from
 `benchmark/` (its own contract).
 - `make.jl` sets `canonical = "https://rcalxrc08.github.io/FinancialCalibrator.jl/"` in `Documenter.HTML`, so search engines index one copy of each page; change it with the deployment.
 - GR excludes 0.73.28 and 0.73.29 in `Project.toml` (`"0.73 - 0.73.27, 0.73.30"`): once a process has drawn a few

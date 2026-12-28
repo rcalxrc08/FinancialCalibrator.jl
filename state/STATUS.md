@@ -3,6 +3,9 @@
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
 an agent reads first._ Updated: 2026-12-28
 
+**2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
+their Dupire check moved to FinancialClosedForms.jl.
+
 **2026-12-28:** 0.7.4 released (LocalRegistry), on FinancialFFT 0.11.11: D-028 to D-032, Julia 1.11 or later. 0.7.5, not released: D-033, on FinancialClosedForms 0.1.8.
 
 **2026-12-28:** one list of the constants for differentiation (#114, D-032), read by the marks of ChainRules and by the extensions of Enzyme and Mooncake; the market is a constant of the errors for Zygote and Mooncake. The Zygote gradient of the loss is 2.7 to 10 times

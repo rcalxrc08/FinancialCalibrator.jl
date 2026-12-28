@@ -1,6 +1,6 @@
 ```@raw html
 <div class="fc-page-head">
-<p class="fc-kicker"><span>Guide 04</span> Quote-to-risk</p>
+<p class="fc-kicker"><span>Guide</span> Quote-to-risk</p>
 ```
 
 # Sensitivities of exotics to the surface
@@ -10,12 +10,6 @@
 options, barriers, a whole position. The price of such a contract depends on the quotes only through the calibration,
 so its sensitivity to every quoted volatility, <strong>the bucketed vega of the contract with respect to the
 surface</strong>, follows from the chain rule.</p>
-<div class="fc-meta"><span>Heston</span><span>Monte Carlo</span><span>Longstaff–Schwartz</span><span>implicit function theorem</span><span class="is-live">computed at build time</span></div>
-<nav class="fc-toc">
-<a href="#The-calibrated-model"><b>01</b>The calibrated model</a>
-<a href="#A-position,-priced-by-Monte-Carlo"><b>02</b>A position, by Monte Carlo</a>
-<a href="#Caveats"><b>03</b>Caveats</a>
-</nav>
 </div>
 ```
 
@@ -50,7 +44,8 @@ function quoted_vols(T, row)
     return blsimpv.(S0, strikes, r, T, prices, d, calls)
 end
 vols = reduce(vcat, [permutedims(quoted_vols(T, i)) for (i, T) in enumerate(maturities)])
-mkt = MarketData(maturities, [Date(2026) + Day(round(Int, 365 * T)) for T in maturities], fill(r, length(maturities)), strikes, vols)
+dates = [Date(2026) + Day(round(Int, 365 * T)) for T in maturities]
+mkt = MarketData(maturities, dates, fill(r, length(maturities)), strikes, vols)
 variables = Parametrization(x -> [exp(x[1]), exp(x[2]), zero(x[1]), exp(x[3]), tanh(x[4]), exp(x[5])],
                             p -> [log(p[1]), log(p[2]), log(p[4]), atanh(p[5]), log(p[6])])
 start = HestonProcess(0.3, 0.25, 0.0, 1.0, -0.3, 0.06)
@@ -77,7 +72,8 @@ maturity that no quote has (strike 110, eighteen months):
 ```
 
 ```@example exotics
-position = AmericanOption(1.0, 95.0, false) - 0.5 * AsianFixedStrikeOption(1.0, 100.0) + 2 * EuropeanOption(1.5, 110.0)
+put, asian = AmericanOption(1.0, 95.0, false), AsianFixedStrikeOption(1.0, 100.0)
+position = put - 0.5 * asian + 2 * EuropeanOption(1.5, 110.0)
 mc = MonteCarloConfiguration(20_000, 50)
 price(p) = pricer(with_parameters(start, p), underlying, zero_rate, mc, position)
 value(w) = price(calibrated(w))

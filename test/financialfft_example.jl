@@ -1,7 +1,6 @@
-# The calibration of the FinancialFFT documentation (https://rcalxrc08.github.io/FinancialFFT.jl/calibration/): Heston on
-# four smiles of out of the money options, Levenberg–Marquardt on the volatility errors, and the sensitivities of the
-# calibrated parameters to the quoted prices by the implicit function theorem, assembled by hand. The page's code runs
-# as it is, and calibrate / calibrated_parameters must give the same parameters and the same sensitivities.
+# A calibration written by hand with FinancialFFT (a page of its documentation until 0.11): Heston on four smiles of out of the money
+# options, Levenberg–Marquardt on the volatility errors, and the sensitivities of the calibrated parameters to the quoted prices by
+# the implicit function theorem. calibrate / calibrated_parameters must give the same parameters and the same sensitivities.
 using Test
 using FinancialCalibrator
 using FinancialMonteCarlo

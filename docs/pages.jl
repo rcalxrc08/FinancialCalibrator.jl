@@ -1,4 +1,4 @@
-# The figures and the key numbers of the guides (calibration.md, closed_form.md, exotics.md), included by figures.jl
+# The figures and the key numbers of the guides (calibration.md, exotics.md), included by figures.jl
 # after home.jl (so THEMES, VIZ, base_plot, save_themes, tile and tenor are in scope). The numbers are HTML tiles
 # returned by functions that a hidden @example block of each page calls with the variables of that page; the figures
 # are drawn from the @example blocks of the page, run in a module of their own (page_module).
@@ -49,28 +49,6 @@ function implicit_figure(theme, ∂p_∂v, maturities, strikes)
     return plot(panels..., note; layout = (2, 3), size = (960, 560), background_color = :transparent)
 end
 
-# ---------- Closed forms ----------
-
-"Black–Scholes against the shifted lognormal mixture on the DAX, with the closed form."
-function closed_form_tiles(bs, slnm)
-    rms(res) = 1e4 * sqrt(2 * res.OptimalValue / count(!isnan, flatview(res.ModelVolatility)))
-    return tiles(tile(@sprintf("%.0f", rms(bs)), " bp", "RMS error, Black–Scholes: one volatility for the whole surface"), tile(@sprintf("%.0f", rms(slnm)), " bp", "RMS error, three-component shifted lognormal mixture"; tone = "is-teal"), tile(@sprintf("%.1f", rms(bs) / rms(slnm)), "×", "smaller error, with six parameters and no numerical method"; tone = "is-amber"))
-end
-
-function closed_form_figure(theme, mkt, S0, bs, slnm)
-    v = viz(theme)
-    rows = [1, 3, 5, 9]
-    panels = map(rows) do i
-        p = base_plot(theme; title = "T = $(tenor(mkt.TimeToMaturity[i]))", titlefontsize = 10, legend = i == rows[1] ? :topright : false, ylims = (0.1, 0.36), yticks = (0.15:0.05:0.35, ["15%", "20%", "25%", "30%", "35%"]), xticks = 0.8:0.2:1.6, left_margin = 2Plots.mm, bottom_margin = 2Plots.mm)
-        k = collect(mkt.Strikes[i]) ./ S0
-        plot!(p, k, collect(slnm.ModelVolatility[i]); color = v.series[2], linewidth = 2, marker = :circle, markersize = 3, markerstrokewidth = 0, label = "mixture")
-        plot!(p, k, collect(bs.ModelVolatility[i]); color = v.series[1], linewidth = 2, linestyle = :dash, label = "Black–Scholes")
-        scatter!(p, k, collect(mkt.Volatility[i]); color = v.series[3], markersize = 4.5, markerstrokewidth = 0, label = "quotes")
-        p
-    end
-    return plot(panels...; layout = (2, 2), size = (960, 560), background_color = :transparent)
-end
-
 # ---------- Exotics ----------
 
 "The bucketed vega of the position of exotics.md."
@@ -85,8 +63,4 @@ let calibration = CALIBRATION_PAGE
     F, ∂p_∂v, maturities, strikes = Base.invokelatest(() -> (calibration.F, calibration.∂p_∂v, calibration.maturities, calibration.strikes))
     save_themes(theme -> identifiability_figure(theme, F), "identifiability")
     save_themes(theme -> implicit_figure(theme, ∂p_∂v, maturities, strikes), "implicit")
-end
-let closed_form = page_module("closed_form.md", "closed_form", :slnm)
-    data = Base.invokelatest(() -> (closed_form.mkt, closed_form.underlying.S0, closed_form.bs, closed_form.slnm))
-    save_themes(theme -> closed_form_figure(theme, data...), "closed-form")
 end
