@@ -6,6 +6,8 @@ an agent reads first._ Updated: 2026-12-28
 **2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
 their Dupire check moved to FinancialClosedForms.jl.
 
+**2026-12-28:** Julia 1.10 dropped (the author's choice): the compat floor is 1.11, CI runs Julia 1.
+
 **2026-12-27:** Nelder–Mead with a method sized from a tolerance (D-028, rcalxrc08/FinancialFFT.jl#185): the plan no longer keeps the sizes of discarded points, and
 the first stage runs again only where the loss at the optimum changed. NIG on DAX: 260 losses to 111. Open: with derivatives a trial point still widens the plan for good (Kou with `LBFGS()`
 from one of 8 starts: most of the terms of all eight).
@@ -23,7 +25,7 @@ Tested with FinancialFFT 0.11.8 on Julia 1.10 and 1.13 (634 tests each), Reactan
 
 **2026-12-25:** #100, the GPU on Julia 1.10. The sensitivities work with FinancialToolbox 0.8.12 (compat floor): nested dual numbers through `blsimpv` were
 not inferred. The Mooncake gradient of a Fourier method on the device needs Julia 1.11: Base's flattened broadcast of the NIG exponent is
-`Any` on Mooncake's dual numbers in 1.10; the test is skipped there and the docs say so. CI has no GPU: run `test/gpu.jl` on 1.10 too.
+`Any` on Mooncake's dual numbers in 1.10; the test is skipped there and the docs say so. CI has no GPU: run `test/gpu.jl`.
 
 **2026-12-19:** 0.6.2 released (FinancialFFT 0.11, `innermost_value`, #80, #81); #83 (`CalibratedData` in the parameters'
 type), #84 (Mooncake's own `reduce(vcat)`) merged. Full `benchmark/backends/run_all.sh` again (`benchmark/backends/results/2026-12-19.txt`, 301

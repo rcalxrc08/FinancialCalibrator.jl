@@ -208,7 +208,7 @@ x₀ = market_inputs(und, gmkt)                                   # a CuVector, 
 Zygote.gradient(x -> sum(calibrated_parameters(res, x)), x₀)[1] # a CuVector
 ```
 
-On a laptop GPU (NVIDIA MX150), once compiled, with the default first stage:
+On a laptop GPU (NVIDIA MX150) with the DAX surface of 108 quotes, once compiled, in `Float64` with the default first stage:
 
 | | CPU | GPU | Agreement |
 |:--|--:|--:|:--|
