@@ -30,7 +30,7 @@ come from automatic differentiation (implicit function theorem) instead of bumpi
 
 ## Success criteria
 
-- `test/runtests.jl`: stationarity of `calibrate` on DAX, synthetic surfaces recovered by every model × method,
+- `test/core.jl`: stationarity of `calibrate` on DAX, synthetic surfaces recovered by every model × method,
   derivatives of `calibrated_parameters` equal to −H⁻¹∂ₓ∇L with every backend that is marked as working.
 - `docs/src/backends.md` lists every backend combination with its timing or the issue that explains its failure.
 - The Verify tables of the stage contracts pass in a fresh Kaimon session.

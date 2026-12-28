@@ -6,7 +6,7 @@ an agent reads first._ Updated: 2026-12-28
 **2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
 their Dupire check moved to FinancialClosedForms.jl.
 
-**2026-12-28:** 0.7.4 released (LocalRegistry), on FinancialFFT 0.11.11: D-028 to D-032, Julia 1.11 or later. 0.7.5, not released: D-033, on FinancialClosedForms 0.1.8.
+**2026-12-28:** 0.7.4 released (LocalRegistry), on FinancialFFT 0.11.11: D-028 to D-032, Julia 1.11 or later. 0.7.5 released (LocalRegistry): D-033, D-034, on FinancialMonteCarlo 0.13.1 and FinancialClosedForms 0.1.9; GPU tests 64 of 64 (MX150).
 
 **2026-12-28:** `sensitivities(res)` and `sensitivities(f, res)` (#94, D-034): the derivatives in the market by name, of the parameters and of any price of the calibrated model. Open from the issue: fewer backend options.
 

@@ -6,6 +6,7 @@ _How to test, build the docs, format, and what CI runs._ (Layer 3 reference: sta
 
 ```julia
 julia --project=. -e 'using Pkg; Pkg.test()'     # all tests (about 1 hour: Enzyme compiles for minutes per model; 25 more minutes for the GPU part, skipped without a GPU)
+julia --project=. -e 'using Pkg; Pkg.test(test_args = ["core", "cboe"])'     # test/core.jl and test/cboe.jl only
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 julia --project=docs -e 'using Pkg; Pkg.instantiate()'; julia --project=docs docs/make.jl   # the documentation (a few minutes)
 ```
