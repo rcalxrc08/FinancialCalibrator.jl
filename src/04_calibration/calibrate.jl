@@ -171,7 +171,7 @@ end
 
 Calibrate the parameters of `model` to the implied volatility surface in `mktData`. Each smile is priced with
 `pricing_method`, any `FinancialMonteCarlo.AbstractMethod`: a FinancialFFT method such as `CarrMadanMethod`,
-`AnalyticMethod()` for models with a closed form, a `MonteCarloConfiguration` or a VibratoMonteCarlo method. Its execution
+FinancialClosedForms' `AnalyticMethod()` for models with a closed form, a `MonteCarloConfiguration` or a VibratoMonteCarlo method. Its execution
 mode moves to `CudaMode` when the strikes of `mktData` are on the GPU. Only out of the money options are priced: puts
 below the forward, calls above it; and only the quotes whose Black–Scholes vega at the quoted volatility is at least
 `min_vega * S0`, whose prices are well above the accuracy of a numerical method. `ModelVolatility` is shaped as

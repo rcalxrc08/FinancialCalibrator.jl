@@ -15,13 +15,13 @@ The package is in a registry of its own, added once:
 
 ```julia
 ] registry add https://github.com/rcalxrc08/LocalRegistry.git
-] add FinancialCalibrator, FinancialMonteCarlo, FinancialFFT
+] add FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, FinancialClosedForms
 ```
 
 ## Calibration
 
 ```julia
-using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT
+using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, FinancialClosedForms
 und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
 model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)  # spot and dividends come from the underlying, not from the quotes
 

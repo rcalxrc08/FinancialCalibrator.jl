@@ -25,7 +25,7 @@ vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = f
   in the model's underlying, never in `MarketData` and never as function arguments.**
 - `pricing_method` decides how each smile is priced, through `pricer(model, ZeroRate(r), method, smile)` (four arguments: since FinancialMonteCarlo 0.6 the execution mode is part of the method, `FinancialMonteCarlo.with_mode(method, mode)`): a
   FinancialFFT method (`CarrMadanMethod`, `CarrMadanLewisMethod`, `LewisMethod`, `CosMethod`) is numerical,
-  `AnalyticMethod(; mode)` is closed form (`BlackScholesProcess`, `LogNormalMixture` with tuple parameters, and `ShiftedProcess` of either: the displaced diffusion and the shifted lognormal mixture; it has a `mode` field like every method). There are no calibrator structs: add a model/method
+  `AnalyticMethod(; mode)` of FinancialClosedForms, loaded by the user since 0.8 (#112), is closed form (`BlackScholesProcess`, `LogNormalMixture` with tuple parameters, and `ShiftedProcess` of either: the displaced diffusion and the shifted lognormal mixture; it has a `mode` field like every method). There are no calibrator structs: add a model/method
   pair by adding a `pricer` method.
 - `MarketData{T}` holds maturities, zero rates, strikes and volatilities only, a smile per maturity with its own strikes
   (#25, D-015): `Strikes` and `Volatility` are ArraysOfArrays `VectorOfVectors`, the layout of FinancialMonteCarlo's

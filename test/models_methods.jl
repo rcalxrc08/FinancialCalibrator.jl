@@ -1,5 +1,6 @@
 using Test
 using FinancialCalibrator
+using FinancialClosedForms
 using FinancialMonteCarlo
 using FinancialFFT
 using FinancialToolbox

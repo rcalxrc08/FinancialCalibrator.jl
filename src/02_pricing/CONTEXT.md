@@ -13,7 +13,7 @@ A model and a method price the smiles of the maturities, on one plan.
 ## Process
 
 - There are no calibrator structs: a model/method pair is a `pricer` method of FinancialMonteCarlo's interface, from
-  FinancialClosedForms (`AnalyticMethod`, re-exported), FinancialFFT, FinancialMonteCarlo or VibratoMonteCarlo.
+  FinancialClosedForms (`AnalyticMethod`, not re-exported since 0.8), FinancialFFT, FinancialMonteCarlo or VibratoMonteCarlo.
 
 ## Outputs
 

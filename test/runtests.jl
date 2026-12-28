@@ -10,6 +10,7 @@ progress("Loading the packages")
 
 using Test
 using FinancialCalibrator
+using FinancialClosedForms
 using Dates
 using FinancialMonteCarlo
 using FinancialFFT
