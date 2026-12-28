@@ -134,7 +134,7 @@ does not, or whose parameters are invalid (the pricing throws), which is rejecte
 ```@example calibration
 res = calibrate(start, underlying, method, mkt; parametrization = variables, min_vega = 0)
 p = res.OptimalParam
-(market = [0.5, 0.2, 0.0, 1.5, -0.7, 0.04], calibrated = p, rms_error = sqrt(2 * res.OptimalValue / length(vols)))
+[[0.5, 0.2, 0.0, 1.5, -0.7, 0.04] p]   # of the market, calibrated
 ```
 
 ```@example calibration
@@ -158,7 +158,7 @@ cache = FinancialCalibrator.loss_cache(start, underlying, method, mkt; min_vega 
 x = variables.from_params(p)
 J = ForwardDiff.jacobian(y -> vol_errors(variables.to_params(y), start, method, mkt, cache), x)
 F = svd(J)
-(singular_values = F.S, weakest_direction = F.V[:, end])
+[F.S F.V[:, end]]   # the singular values, and the direction of the smallest
 ```
 
 ![Singular values of the Jacobian and the weakest direction](assets/figures/identifiability-light.svg)![Singular values of the Jacobian and the weakest direction](assets/figures/identifiability-dark.svg)
@@ -221,7 +221,7 @@ i = 2 * length(strikes) + 4   # the fourth strike of the third maturity
 bump(h) = (x = copy(x₀); x[i] += h; x)
 recalibrate(h) = calibrated_parameters(res, bump(h))
 h = 1e-4
-(implicit = ∂p_∂v[:, i], recalibrated = (recalibrate(h) - recalibrate(-h)) / 2h)
+[∂p_∂v[:, i] (recalibrate(h) - recalibrate(-h)) / 2h]   # implicit, recalibrated
 ```
 
 The implicit derivatives match the recalibration to the accuracy of the finite difference, and cost one solve and one
@@ -233,7 +233,8 @@ volatilities. A flat dividend yield moves the dividends of all the maturities, s
 columns:
 
 ```@example calibration
-(spot = ∂p.spot, yield = vec(sum(∂p.dividends; dims = 2)), rates = ∂p.rates[:, 3])
+# in the spot, in a parallel move of the dividend yields, in the rate of the third maturity
+[∂p.spot sum(∂p.dividends; dims = 2) ∂p.rates[:, 3]]
 ```
 
 ## Calibrating again as the market moves
@@ -249,7 +250,11 @@ today = solve!(cache)
 moved = MarketData(mkt.TimeToMaturity, mkt.MaturityDates, mkt.ZeroRates, strikes, vols .+ 0.002)
 tomorrow = solve!(with_market(cache, moved))   # every quote 20 bp higher
 first_order = today.OptimalParam + 0.002 * vec(sum(∂p_∂v; dims = 2))
-(losses = (today.LossCalls, tomorrow.LossCalls), first_order, calibrated = tomorrow.OptimalParam)
+[first_order tomorrow.OptimalParam]   # to first order, calibrated again
+```
+
+```@example calibration
+(today = today.LossCalls, tomorrow = tomorrow.LossCalls)   # evaluations of the loss
 ```
 
 Each result keeps its own market and its derivatives. The names are those of
