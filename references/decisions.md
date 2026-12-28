@@ -481,3 +481,40 @@ were set at the same time.
   In `Float32` 35 end more than 1% above the best loss, 30 before. Over 160 starts each of Variance Gamma and NIG 9 of 320 do, 5 before: too few to tell from chance (p = 0.4). Where the last 1% matters, calibrate in `Float64`.
 - **Rejected:** `g_tol` scaled by the type (D-012); 10 evaluations of the line search for every type (1% fewer in `Float32`, and up to 2% more in `Float64` for Merton and Kou, with the same end points).
 - **Status:** active, refines D-012
+
+## D-031 (2026-12-27) On the device both bounds of the prices are checked before the implied volatilities (#113)
+
+- **Decision:** `maturity_errors` calls `check_prices(prices, S0, flat)`. Its method for `CuArray` prices reduces the distance of every price from the nearer of its bounds, zero and the discounted forward (call) or strike
+  (put), and throws a `DomainError` where the smallest is not positive. The host keeps the check of the sign.
+- **Why:** `blsimpv` throws a `DomainError` for a price at or above its upper bound, which the loss turns into `Inf`. In a GPU kernel the same throw reaches the host as a `KernelException` without the cause, and `calibrate`
+  stopped with it. Kou on DAX, `CosMethod(1e-4)` in `Float32` and `CosMethod(1e-6)` in `Float64`, on an MX150: 5 of 24 calibrations stopped (4 of 24 before D-028 to D-030), none with the check, and the other 19 take the same losses to the same value.
+- **Rejected:** `KernelException` as a numerical failure (any bug in a kernel would be one too, #3, and CUDA prints a report for each); a second reduction for the upper bound (a second synchronization per loss).
+- **Status:** active
+
+## D-032 (2026-12-28) One list of the constants for differentiation (#114)
+
+- **Decision:** `CONSTANTS` (`src/03_loss/constants.jl`) lists every function without a derivative. Each one is marked `@non_differentiable` next to its definition, for Zygote; the extensions of Enzyme and Mooncake define their rules in a
+  loop over the list, and what a backend leaves out is named there with the reason. The errors read the cache through functions of the list (`loss_spot`, `loss_plan`, `loss_quotes`, `active_count`, `active_market`), so the whole market is a
+  constant for Zygote and Mooncake. Enzyme keeps the three rules it had (`priceable`, `widen_plan!`, `market_at`): it finds the rest constant by itself. As in FinancialFFT (rcalxrc08/FinancialFFT.jl#166).
+- **Why:** the three rule systems do not read each other's marks, and seven functions were constants for one or two of them only. Zygote gave every field of the cache a cotangent, one of the size of the market at every maturity, dropped at the end: three
+  quarters of the gradient of the mixture's loss.
+- **Measured** (DAX, 108 quotes, i7-8550U, Julia 1.13.4, one process per backend, the minimum): the Zygote gradient of the loss from 1103 to 248 μs for the shifted mixture, 990 to 100 for Black-Scholes, 2984 to 1028 for Variance Gamma and 3959 to
+  1461 for Heston (`CosMethod`); its Jacobian of `vol_errors` from 121 to 9 ms for the mixture and 351 to 76 for Variance Gamma. Mooncake and Enzyme as before, within the noise.
+- **Consequences:** a derivative of `loss` or `vol_errors` with respect to a number of the market is zero or `nothing` with Zygote and Mooncake; it was partial before, since the flat quotes were constants already. ForwardDiff and FiniteDiff
+  read no mark and give it. Nothing in the package differentiates them there: `calibrated_parameters` takes the market columns from `market_columns`, on ForwardDiff's numbers.
+- **Rejected:** `inactive` rules of Enzyme for the whole list: with rules for the five reads of the cache the gradients of the loss, reverse and forward, take the same time (mixture 126 μs, Black-Scholes 57, Variance Gamma 1055 in reverse mode) and 64 bytes more;
+  `ChainRulesCore.@ignore_derivatives` around the reads (a closure that Zygote traces, and nothing for the other two); a cache of values without the market (the quotes are needed for the implied volatilities).
+- **Status:** active
+
+## D-033 (2026-12-28) A closed form prices the quotes of all the maturities in one broadcast
+
+- **Decision:** with an `AnalyticMethod` the errors take their prices from `FinancialClosedForms.quote_prices` (`prices_in_loss`): one broadcast over the flat quotes of the cache, each with the zero rate, the dividend yield and the
+  maturity of its smile. The other methods price a maturity at a time on the plan (`all_active_prices`), whose grid is of one maturity.
+- **Why:** a broadcast per maturity and their concatenation cost more than the prices themselves on nine smiles of eleven quotes: on the device a kernel, its launch and an allocation for each, and for Zygote a pullback each. The rates and the dividends
+  were in the cache already, flat, for the implied volatilities.
+- **Measured** on the DAX surface (99 quotes in the loss, 9 maturities; i7-8550U and MX150, Julia 1.13.4), before → after: on the device the loss of the mixture takes 576 → 311 μs, its gradient 885 → 349 μs with
+  ForwardDiff, 5.3 → 1.1 ms with Zygote, 11.2 → 2.1 ms with Mooncake; on the host 57 → 46 μs, 95 → 65, 227 → 111 and 113 → 123 (Mooncake, slower), Enzyme reverse 126 → 77. Black-Scholes gains on the device as the
+  mixture and little on the host. The gradient of the calibrated mixture on the device takes 155 → 173 ms (not explained yet).
+- **Consequences:** the prices differ from those of `pricer` by a few ulps. `cache.plan` is not used by the loss of a closed form, but for its method.
+- **Rejected:** the same in `pricer` for a surface of FinancialClosedForms (it would integrate the curves and spread them over the quotes at every call); one broadcast for the Fourier methods (their nodes depend on the maturity).
+- **Status:** active

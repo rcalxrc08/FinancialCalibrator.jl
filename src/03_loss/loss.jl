@@ -87,6 +87,10 @@ the loss (see `loss_cache`: out of the money options, vega at least `min_vega * 
 the quoted volatilities, flat as `flatview(mktData.Volatility)` (every quote, maturity by maturity), or shaped as
 `mktData.Volatility`. Generic in the number type of `params` and of `vols`, so that it can be differentiated with respect
 to both. Throws on invalid parameters, and a `DomainError` on a price that is not positive.
+
+The market itself (spot, dividends, rates, strikes) is a constant for Zygote and Mooncake, which would otherwise carry its derivatives
+through every maturity: with them the derivatives of the errors in these inputs are zero, or `nothing`. The derivatives of the calibrated
+parameters with respect to every market input come from [`calibrated_parameters`](@ref), with every backend.
 """
 vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData); vols::AbstractVector = quoted_volatilities(mktData)) = vol_errors(params, model, method, mktData, cache; vols = vols)
 vol_errors(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache; vols::AbstractVector = quoted_volatilities(mktData)) = quote_errors(params, model, method, mktData, cache, vols)
@@ -112,19 +116,24 @@ function quote_errors(params, model, method, mktData, cache, vols)
     # the positions of the quotes in the cache index the quotes of mktData: checked here on the sizes, on the host, so that
     # maturity_errors reads them without a bounds check, which on the GPU is a reduction read back to the host (a sync)
     check_surface_size(vols, mktData)
-    return maturity_errors(new_model, cache.S0, cache, vols)
+    return maturity_errors(new_model, loss_spot(cache), cache, vols)
 end
 
 function maturity_errors(new_model, S0, cache, vols)
     # all the maturities are priced first, on one plan, and the prices checked once: the check reads a reduction of the prices back to
     # the host, a synchronization of the GPU that one per maturity would repeat. Then one broadcast for the implied
     # volatilities of all the quotes
-    prices = all_active_prices(new_model, cache, cache.flat.strikes)
-    check_prices(prices)
-    flat = cache.flat
+    flat = loss_quotes(cache)
+    prices = prices_in_loss(loss_method(cache), new_model, S0, cache, flat)
+    check_prices(prices, S0, flat)
     # in bounds: the positions come from the offsets of the maturities of the surface, whose size vol_errors has checked
     return blsimpv.(S0, flat.strikes, flat.rates, flat.maturities, prices, flat.dividends, flat.is_call) .- @inbounds(vols[flat.positions])
 end
+
+# A closed form prices the quotes of all the maturities in one broadcast, one kernel on the device: each quote has the rate, the dividend and the
+# maturity of its smile next to its strike. The other methods price a maturity at a time, on the plan.
+prices_in_loss(::AnalyticMethod, new_model, S0, cache, flat) = quote_prices(new_model, S0, flat.strikes, flat.rates, flat.dividends, flat.maturities, flat.is_call)
+prices_in_loss(::FinancialMonteCarlo.AbstractMethod, new_model, S0, cache, flat) = all_active_prices(new_model, cache, flat.strikes)
 
 # The prices of the quotes of every maturity with quotes, in order; inferred with dual numbers (tested with `@inferred`):
 # the pricer of a maturity is a function of its own, so its return type is known. On host arrays a loop of vcats: the
@@ -132,22 +141,41 @@ end
 # Float32 (EnzymeRuntimeActivityError, #41 item 9); a mutation would stop Zygote. Elsewhere (the device, traced arrays) the
 # comprehension and one reduce(vcat), which Mooncake differentiates on the device through its rule (#41 group 3b).
 function all_active_prices(new_model, cache, ::Array)
-    plan = with_model(cache.plan, new_model)
-    prices = maturity_prices(plan, cache, first(cache.active))
-    for j = 2:length(cache.active)
-        prices = vcat(prices, maturity_prices(plan, cache, cache.active[j]))
+    plan = with_model(loss_plan(cache), new_model)
+    prices = prices_on(plan, active_market(cache, 1))
+    for j = 2:active_count(cache)
+        prices = vcat(prices, prices_on(plan, active_market(cache, j)))
     end
     return prices
 end
 function all_active_prices(new_model, cache, ::AbstractArray)
-    plan = with_model(cache.plan, new_model)
-    return reduce(vcat, [maturity_prices(plan, cache, i) for i in cache.active])
+    plan = with_model(loss_plan(cache), new_model)
+    return reduce(vcat, [prices_on(plan, active_market(cache, j)) for j = 1:active_count(cache)])
 end
 
 # The model prices of the quotes of maturity i that enter the loss, on the plan of the model: the market of the maturity
 # is its own, what the plan computed from the parameters is shared.
-maturity_prices(plan, cache, i::Integer) = vec(solve(with_market(plan, cache.underlyings[i], cache.zero_rates[i]), cache.smiles[i]))
-model_prices(new_model, cache, i::Integer) = maturity_prices(with_model(cache.plan, new_model), cache, i)
+prices_on(plan, (und, zero_rate, smile)::Tuple) = vec(solve(with_market(plan, und, zero_rate), smile))
+model_prices(new_model, cache, i::Integer) = prices_on(with_model(cache.plan, new_model), maturity_market(cache, i))
+
+# What the errors read of the cache, each part through a function that Zygote and Mooncake take as a constant (constants.jl). Read as fields,
+# the parts of the cache are inputs for Zygote, which then accumulates a cotangent for the whole market at every maturity only to drop it: three
+# quarters of its gradient of the mixture's loss, nine tenths on Black-Scholes. ForwardDiff and finite differences read no mark: through them the
+# errors stay differentiable in the numbers of the market (with_market_numbers, market_columns).
+loss_spot(cache) = cache.S0
+loss_plan(cache) = cache.plan
+loss_method(cache) = cache.plan.method
+loss_quotes(cache) = cache.flat
+active_count(cache) = length(cache.active)
+# the underlying, the zero rate and the smile of maturity i, and of the j-th maturity with quotes
+maturity_market(cache, i) = (cache.underlyings[i], cache.zero_rates[i], cache.smiles[i])
+active_market(cache, j) = maturity_market(cache, cache.active[j])
+ChainRulesCore.@non_differentiable loss_spot(::Any)
+ChainRulesCore.@non_differentiable loss_plan(::Any)
+ChainRulesCore.@non_differentiable loss_method(::Any)
+ChainRulesCore.@non_differentiable loss_quotes(::Any)
+ChainRulesCore.@non_differentiable active_count(::Any)
+ChainRulesCore.@non_differentiable active_market(::Any, ::Any)
 
 # The checks on the differentiated path are validations (their branches are not traced, #39): named functions marked
 # @non_differentiable and called directly, not ChainRulesCore.@ignore_derivatives blocks, whose closures Zygote traces
@@ -165,7 +193,12 @@ function check_prices(prices)
     return lowest > 0 ? nothing : throw_domain_error(lowest, "a model price is not positive")
 end
 ChainRulesCore.@non_differentiable check_surface_size(::Any, ::Any)
+# A price has an upper bound too, the discounted forward of a call and the discounted strike of a put. On the host blsimpv throws the DomainError
+# of a price above it. In a GPU kernel its throw reaches the host as a KernelException, which does not say that the parameters cannot be
+# priced, and ended the calibration (#113): the CUDA extension checks the bound before the kernel.
+check_prices(prices, S0, flat) = check_prices(prices)
 ChainRulesCore.@non_differentiable check_prices(::Any)
+ChainRulesCore.@non_differentiable check_prices(::Any, ::Any, ::Any)
 # The quotes and the strikes of the surface as flat vectors, as data: the loss and vol_errors are functions of the
 # parameters, and a derivative with respect to the quotes passes them explicitly (`vols`, the conditions of
 # calibrated_parameters); the strikes are never differentiated. No derivative, so that Zygote does not project a cotangent
@@ -176,6 +209,7 @@ quoted_strike_values(mktData) = flat_values(mktData.Strikes)
 ChainRulesCore.@non_differentiable quoted_volatilities(::Any)
 ChainRulesCore.@non_differentiable quoted_strike_values(::Any)
 ChainRulesCore.@non_differentiable widen_plan!(::Any, ::Any, ::Any, ::Any)
+ChainRulesCore.@non_differentiable loss_cache(::Any, ::Any, ::Any, ::Any)
 
 implied_volatilities(S0, mktData::MarketData, cache, prices, i::Integer) = blsimpv.(S0, cache.strikes[i], mktData.ZeroRates[i], mktData.TimeToMaturity[i], prices, cache.dividends[i], cache.is_call[i])
 

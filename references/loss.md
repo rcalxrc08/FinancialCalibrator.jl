@@ -21,7 +21,7 @@ a stationary point). `ModelVolatility` of `CalibratedData` is `NaN` at the quote
 
 `cache.plan` is the pricing plan (FinancialMonteCarlo's `init`, D-020) that prices every maturity: a loss moves it to the
 parameters once (`with_model`), then to the underlying and the rate of each maturity (`with_market`), and solves it on the smile
-(`maturity_prices`). FinancialFFT's methods then evaluate the characteristic exponent of a Lévy model once for all the
+(`prices_on`). FinancialFFT's methods then evaluate the characteristic exponent of a Lévy model once for all the
 maturities. A method that sizes itself from a tolerance (`LewisMethod(ε)`, #47, `CosMethod(ε)`, #55, and the Carr-Madan
 methods) is sized once per maturity, at the start parameters. Where the optimizer meets an `Inf` loss, and at the
 optimum, before the polish and after it, `widen_plan!` widens the sizes that no longer meet the tolerance; where that changes the loss at the
