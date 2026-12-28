@@ -6,6 +6,8 @@ an agent reads first._ Updated: 2026-12-28
 **2026-12-28:** one list of the constants for differentiation (#114, D-032), read by the marks of ChainRules and by the extensions of Enzyme and Mooncake; the market is a constant of the errors for Zygote and Mooncake. The Zygote gradient of the loss is 2.7 to 10 times
 faster on DAX, its Jacobian of the errors 5 to 14 times; Mooncake and Enzyme as before.
 
+**2026-12-28:** Julia 1.10 dropped (the author's choice): the compat floor is 1.11, CI runs Julia 1.
+
 **2026-12-27:** on the device a price at its upper bound is an `Inf` loss too, no longer a `KernelException` that ended the calibration (#113, D-031). Kou on DAX: 5 of 24 calibrations stopped, now none.
 
 **2026-12-27:** Nelder–Mead with a method sized from a tolerance (D-028, rcalxrc08/FinancialFFT.jl#185): the plan no longer keeps the sizes of discarded points, and
@@ -25,7 +27,7 @@ Tested with FinancialFFT 0.11.8 on Julia 1.10 and 1.13 (634 tests each), Reactan
 
 **2026-12-25:** #100, the GPU on Julia 1.10. The sensitivities work with FinancialToolbox 0.8.12 (compat floor): nested dual numbers through `blsimpv` were
 not inferred. The Mooncake gradient of a Fourier method on the device needs Julia 1.11: Base's flattened broadcast of the NIG exponent is
-`Any` on Mooncake's dual numbers in 1.10; the test is skipped there and the docs say so. CI has no GPU: run `test/gpu.jl` on 1.10 too.
+`Any` on Mooncake's dual numbers in 1.10; the test is skipped there and the docs say so. CI has no GPU: run `test/gpu.jl`.
 
 **2026-12-19:** 0.6.2 released (FinancialFFT 0.11, `innermost_value`, #80, #81); #83 (`CalibratedData` in the parameters'
 type), #84 (Mooncake's own `reduce(vcat)`) merged. Full `benchmark/backends/run_all.sh` again (`benchmark/backends/results/2026-12-19.txt`, 301
