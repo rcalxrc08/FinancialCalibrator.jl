@@ -35,7 +35,7 @@ reference = LewisMethod(3200.0, 512001)
 settings = [CosMethod(128), CosMethod(256), CosMethod(512), CosMethod(1024), CosMethod(2048), LewisMethod(100.0, 1001), LewisMethod(100.0, 2001), LewisMethod(100.0, 4001), LewisMethod(200.0, 4001), LewisMethod(400.0, 8001), LewisMethod(800.0, 16001), CosMethod(1e-4), CosMethod(1e-6), LewisMethod(1e-4), LewisMethod(1e-6), CarrMadanLewisMethod(400.0, 14), CarrMadanMethod(400.0, 14)]
 method_name(m::CosMethod{<:FinancialFFT.CosTerms}) = "CosMethod($(m.grid.N))"
 method_name(m::LewisMethod{<:FinancialFFT.QuadratureGrid}) = "LewisMethod($(round(Int, m.grid.A)), $(m.grid.N))"
-method_name(m::Union{CosMethod{<:FinancialFFT.CosTolerance}, LewisMethod{<:FinancialFFT.QuadratureTolerance}}) = "$(nameof(typeof(m)))($(m.grid.ε))"
+method_name(m::Union{CosMethod, LewisMethod}) = "$(nameof(typeof(m)))($(m.grid.ε))"
 method_name(m::CarrMadanLewisMethod) = "CarrMadanLewisMethod(400, 14)"
 method_name(m::CarrMadanMethod) = "CarrMadanMethod(400, 14)"
 recommended = Dict(name => CosMethod(name == "Variance Gamma" ? 1e-4 : 1e-6) for (name, _) in models)
