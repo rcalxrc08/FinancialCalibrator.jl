@@ -197,7 +197,7 @@ progress("Running the core testset")
         @testset "$(nameof(typeof(model))) / $(nameof(typeof(method)))" for (model, method) in ((BlackScholesProcess(0.2), AnalyticMethod()), (HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), CosMethod(256)), (VarianceGammaProcess(0.2, -0.1, 0.2), LewisMethod(100.0, 4001)))
             cache = FC.loss_cache(model, und, method, mkt; min_vega = 0)
             @test reduce(vcat, cache.is_call) == flatview(surface.isCall)
-            @test pricer(model, und, zero_rate, method, surface) ≈ FC.all_active_prices(model, cache, cache.flat.strikes) rtol = 1e-12 atol = 1e-12 * und.S0
+            @test pricer(model, und, zero_rate, method, surface) ≈ FC.prices_in_loss(method, model, und.S0, cache, cache.flat) rtol = 1e-12 atol = 1e-12 * und.S0
         end
         # back: the same maturities, rates, strikes and quotes; the dates from refDate in days of 365 (informational)
         back = MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), refDate = Date(2016, 8, 22))

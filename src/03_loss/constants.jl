@@ -11,6 +11,7 @@ const CONSTANTS = (
     # the parts of the cache that the errors read
     loss_spot,
     loss_plan,
+    loss_method,
     loss_quotes,
     active_count,
     active_market,
@@ -35,6 +36,6 @@ const CONSTANTS = (
 const NOT_CHAINRULES = (priceable,)
 # Not inactive for Enzyme, which finds them constant by itself: with rules for the parts of the cache the gradients of the loss take the same time, in reverse
 # and in forward mode (closed forms and a Fourier method on DAX, Julia 1.13.4).
-const NOT_ENZYME = (loss_spot, loss_plan, loss_quotes, active_count, active_market, calibration_plan, loss_cache, quoted_volatilities, quoted_strike_values, check_surface_size, check_prices, check_differentiable, check_market_inputs, reuse_gradient, deprecated_form, market_numbers, implicit_calibration)
+const NOT_ENZYME = (loss_spot, loss_plan, loss_method, loss_quotes, active_count, active_market, calibration_plan, loss_cache, quoted_volatilities, quoted_strike_values, check_surface_size, check_prices, check_differentiable, check_market_inputs, reuse_gradient, deprecated_form, market_numbers, implicit_calibration)
 # Not a primitive of Mooncake: the rule of loss calls it on the primal values, outside of what it differentiates, and it returns a Bool.
 const NOT_MOONCAKE = (priceable,)

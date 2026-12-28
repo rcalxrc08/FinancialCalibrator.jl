@@ -8,6 +8,8 @@ an agent reads first._ Updated: 2026-12-28
 **2026-12-28:** one list of the constants for differentiation (#114, D-032), read by the marks of ChainRules and by the extensions of Enzyme and Mooncake; the market is a constant of the errors for Zygote and Mooncake. The Zygote gradient of the loss is 2.7 to 10 times
 faster on DAX, its Jacobian of the errors 5 to 14 times; Mooncake and Enzyme as before.
 
+**2026-12-28:** a closed form prices the quotes of all the maturities in one broadcast (`quote_prices` of FinancialClosedForms, D-033).
+
 **2026-12-28:** Julia 1.10 dropped (the author's choice): the compat floor is 1.11, CI runs Julia 1.
 
 **2026-12-27:** on the device a price at its upper bound is an `Inf` loss too, no longer a `KernelException` that ended the calibration (#113, D-031). Kou on DAX: 5 of 24 calibrations stopped, now none.
