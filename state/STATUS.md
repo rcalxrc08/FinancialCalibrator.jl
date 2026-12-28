@@ -1,7 +1,7 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-28
+an agent reads first._ Updated: 2026-12-29
 
 **`master` is ahead of 0.7.5 with a breaking change: the next release is 0.8.0, on the author's word** (then the compat of FinancialCalibrator in `docs/`, `benchmark/`, `benchmark/backends/` and `test/reactant/` too). Its notes, so far:
 
@@ -9,6 +9,7 @@ an agent reads first._ Updated: 2026-12-28
 - Breaking: the result of `calibrate` and `solve!` is numbers, with the calibrated model as `res.model` (#97, D-035). `sensitivities` and `calibrated_parameters` take the calibration instead of its result: `calibration = init(CalibrationProblem(model, und, method, mkt));
   res = solve!(calibration); sensitivities(calibration)`.
 - Breaking: the functions of the quotes alone, `calibrated_parameters(model, und, method, mkt, vols)` and `calibrated_parameters_function`, deprecated since 0.7, are gone.
+- GPU tests of #97: 64 of 64 (MX150, 2026-12-29).
 
 **2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
 their Dupire check moved to FinancialClosedForms.jl.

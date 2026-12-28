@@ -29,6 +29,9 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   unprepared `DI.jacobian` picks ForwardDiff's chunk at run time, which made everything `Any`); `@inferred` test of
   `optimal_variables` in `test/core.jl`, no type assertion. Tested in `test/models_methods.jl` and `test/gpu.jl`
   (reverse on the device compiles for about 18 minutes, then 2.3 s on BS/Cos DAX).
+- **Runtime activity and the quotes** (2026-12-28, ImplicitDifferentiation 0.9.5, Enzyme 0.13.238, `f(x) = sqrt.(x)` as an implicit function): with `set_runtime_activity` its reverse rule adds the adjoint to an input
+  that is constant only at run time. The gradient is right, but the array of the caller changes (`[4, 9]` became `[4.25, 9.17]`). The rule here delegates to it, so `calibrated_parameters(calibration, x)` should have the
+  same defect on such an `x` (read in the code, not run): annotate it `Const`. The derivatives of the calibration in `x` itself are not concerned.
 - Enzyme as an inner backend of the implicit function (`conditions_backend`, `implicit_backends.x`/`.y`, #41 group 2):
   next to ForwardDiff it needs no runtime activity since FinancialToolbox 0.8.7 (rcalxrc08/FinancialToolbox.jl#108: no
   identity call returns the constant strikes into the tuple of a broadcast of duals) and #61 (each branch of the
