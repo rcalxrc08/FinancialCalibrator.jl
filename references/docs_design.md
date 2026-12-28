@@ -5,7 +5,7 @@ _The Documenter site: design system, figures, home page, benchmarks._ (Layer 3 r
 The documentation is Documenter.jl: hero on `index.md`, figures computed at build time by `docs/figures.jl` in a light and a dark variant (the dark one in the Dark Quant colours), from the `@example`
 blocks of the pages run in a module of their own.
 
-- The design is shared by the docs of all the rcalxrc08 packages (identical copies, edit them together): `assets/style.css` (Dark Quant palette of rcalxrc08.github.io), `dark.js` (dark theme by default), `figures.css`,
+- The design is shared by the docs of all the rcalxrc08 packages (identical copies, edit them together): `assets/style.css` (Dark Quant palette of rcalxrc08.github.io), `theme.js` (the theme of the system, unless the reader picks one), `figures.css`,
   `site.css`, `home.css` (the landing page) and `page.js`, which lists the sections of a page on the right of a wide screen. Its rules (2026-12-28):
     - text at about 75 characters a line (`--fc-measure`), code, tables, figures and formulas across the column (`--fc-column`): lines of code up to about 90 characters, or they scroll;
     - one colour for links, underlined in the text; inline code without colour; no numbers, chips or strips of links by hand;
