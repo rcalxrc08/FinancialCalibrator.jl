@@ -133,7 +133,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   (models, curves, `with_parameters`) must be. The branch stacks on that path (`Core._typeof_captured_variable`,
   which Zygote has a rule for only in forward mode, FluxML/Zygote.jl#1753, 33-57 of them; `Adapt.adapt_structure`;
   FinancialFFT's `pricer`) cost only 3-16% of it. Zygote upstream, filed 2026-11-19 (Zygote 0.7.18): #1751 `oftype`
-  pullback not inferred (our `promote`; still open), #1752 `gradient`/`pullback` compiled for `f::Function` (4.4 μs ->
+  pullback not inferred (our `promote`; fixed in 0.7.20, 2026-11-23), #1752 `gradient`/`pullback` compiled for `f::Function` (4.4 μs ->
   57 ns specialized, the size-dependent slowdowns), #1753, #1754 branch-only stacks: #1752-#1754 fixed in Zygote 0.7.19
   (2026-11-22). Re-measured on 0.7.19 (fresh processes, the same toy kernel): ternary 18-21 → 2.8-2.9 μs, `Bool *`
   4.5-4.6 → 3.2-3.4 μs, `ifelse` on the flag 13.5-13.8 → 12.6 μs; two nested branches 30-43 → 5.4-5.7 μs against
@@ -168,8 +168,8 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
 - **Zygote: one uninferred pullback makes the whole gradient dynamic.** Besides branches, two constructs did it in the
   mixture kernel (#39): `sum(map(closure, w, σ))` over tuples (7.5 μs vs 0.9 μs unrolled, pullback not inferred with the kernel's closure over
   `F`, `κ` and `blkprice`; a minimal tuple `map` is inferred, so the cause is not pinned down)
-  and `oftype(x, y)` (Base's `oftype` is `y isa typeof(x) ? y : convert(...)`, a branch: FluxML/Zygote.jl#1751, Zygote
-  0.7.18, still open in 0.7.19; recheck on new Zygote releases, `oftype` could come back then). The kernel now sums with the `@generated` `mixture_price` (nested `muladd`s, any arity) and ends
+  and `oftype(x, y)` (Base's `oftype` is `y isa typeof(x) ? y : convert(...)`, a branch: FluxML/Zygote.jl#1751,
+  fixed in Zygote 0.7.20: `oftype` can come back when that is the floor). The kernel now sums with the `@generated` `mixture_price` (nested `muladd`s, any arity) and ends
   with `ifelse(positive, promote(mixture, linear)...)`: Zygote gradient 18.2 μs -> 0.55 μs on a copy of the kernel,
   Mooncake ~0.75 μs and Enzyme ~1.05 μs either way. The real kernel built from the parameters inside the gradient (as
   `pricer` does), fresh process per arity: value / Zygote gradient 87/120, 179/262, 265/369, 345/462 ns for 1-4
