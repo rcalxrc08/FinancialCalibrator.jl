@@ -134,6 +134,8 @@ What `autodiff` changes, on a whole calibration with `LBFGS()`:
 | Zygote | 58 ms | 0.35 s | 0.32 s |
 | none, with `NelderMead()` | 6.7 ms | 0.18 s | 0.42 s |
 
+These times are of version 0.7.3 or earlier. From 0.7.4 on, Zygote's gradient of the loss is 2.7 to 10 times faster.
+
 Leave `polish_backend` to ForwardDiff: a reverse backend builds the Jacobian one quote at a time, tens to hundreds of times slower. The one keyword that can pay is `implicit_backends.x`, on the device or with thousands of
 quotes, where a reverse backend needs one pass per parameter and forward mode one per quote:
 
