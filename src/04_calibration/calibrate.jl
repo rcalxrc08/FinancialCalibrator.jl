@@ -7,8 +7,7 @@
 # (#52). DefaultOptimizer only stands for that choice; first_stage resolves it.
 struct DefaultOptimizer <: Optim.AbstractOptimizer end
 # Built once: a default argument is evaluated in the body of the method that a reverse mode backend traces, and
-# NelderMead() builds a Dict of its keywords, whose constructor has a try/catch on Julia 1.10, which Mooncake cannot
-# differentiate. All are immutable.
+# NelderMead() builds a Dict of its keywords, nothing to differentiate. All are immutable.
 const DEFAULT_OPTIMIZER = DefaultOptimizer()
 const DERIVATIVE_FREE_FIRST_STAGE = NelderMead()
 # T: the type of the variables. The line search ends where its interval is sqrt(eps(T)) (relative), or after as many evaluations as halvings
