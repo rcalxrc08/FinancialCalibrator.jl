@@ -27,7 +27,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   `createCacheForScope` on GPU quotes). Those rules check the type of the shadow against the result, so the solver must
   be inferred: `levenberg_marquardt` prepares its Jacobian once and writes the trial point into a copy of `x` (an
   unprepared `DI.jacobian` picks ForwardDiff's chunk at run time, which made everything `Any`); `@inferred` test of
-  `optimal_variables` in `test/runtests.jl`, no type assertion. Tested in `test/models_methods.jl` and `test/gpu.jl`
+  `optimal_variables` in `test/core.jl`, no type assertion. Tested in `test/models_methods.jl` and `test/gpu.jl`
   (reverse on the device compiles for about 18 minutes, then 2.3 s on BS/Cos DAX).
 - Enzyme as an inner backend of the implicit function (`conditions_backend`, `implicit_backends.x`/`.y`, #41 group 2):
   next to ForwardDiff it needs no runtime activity since FinancialToolbox 0.8.7 (rcalxrc08/FinancialToolbox.jl#108: no
