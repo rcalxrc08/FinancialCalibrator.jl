@@ -8,7 +8,7 @@
 #             host64 | host32 | dev64 | dev32  (flat dividend, so that the same data go to the GPU)
 #   PART      A <backend>                   gradient of loss and Jacobian of vol_errors in the variables
 #             B <autodiff> <polish> <opt>   calibrate(…, opt; autodiff, polish_backend), opt NM or LBFGS
-#             C <outer> <conditions> <x> <y> gradient of w' calibrated_parameters(res, x) in the market inputs
+#             C <outer> <conditions> <x> <y> gradient of w' calibrated_parameters(calibration, x) in the market inputs
 #             J <backend>                   full Jacobian ∂p*/∂x, over the quotes, the spot, the dividends and the rates
 # Quotes are synthetic (a known model on the DAX strikes and maturities): a well-conditioned optimum.
 using FinancialCalibrator, FinancialClosedForms, FinancialMonteCarlo, FinancialFFT, Optim, LinearAlgebra, Printf, Dates
@@ -108,8 +108,9 @@ elseif part in ("C", "J")
     w = T.(collect(1:np))
     # the reference, on the Float64 host problem: ForwardDiff outside (default chunk), Zygote on the big surface
     xh = market_inputs(und64, mh)
-    resh = calibrate(modelh, und64, methodh, mh)
-    fh(x) = calibrated_parameters(resh, x)
+    solved(args...) = (calibration = init(CalibrationProblem(args...)); solve!(calibration); calibration)
+    calibrationh = solved(modelh, und64, methodh, mh)
+    fh(x) = calibrated_parameters(calibrationh, x)
     big = scen == "big"
     calibrate(model, und, method, mkt)   # one calibration: the first call below is the compilation of the derivatives
     # each timing includes a calibration, as before 0.7 (#75), when calibrated_parameters calibrated inside. ForwardDiff with
@@ -120,7 +121,7 @@ elseif part in ("C", "J")
         gref = big ? Zygote.gradient(x -> dot(Float64.(w), fh(x)), xh)[1] : ForwardDiff.gradient(x -> dot(Float64.(w), fh(x)), xh)
         res = try
             function grad()
-                cal = calibrate(model, und, method, mkt)
+                cal = solved(model, und, method, mkt)
                 f(x) = dot(w, calibrated_parameters(cal, x; conditions_backend = cb, implicit_backends = (x = xb, y = yb)))
                 return outer == "FD" ? ForwardDiff.gradient(f, v0) : DI.gradient(f, backend(outer), v0)
             end
@@ -135,7 +136,7 @@ elseif part in ("C", "J")
         bname = ARGS[4]
         res = try
             function jac()
-                cal = calibrate(model, und, method, mkt)
+                cal = solved(model, und, method, mkt)
                 pstar(x) = calibrated_parameters(cal, x)
                 return bname == "FD" ? ForwardDiff.jacobian(pstar, v0) : DI.jacobian(pstar, backend(bname), v0)
             end

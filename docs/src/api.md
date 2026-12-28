@@ -11,7 +11,7 @@
 <a href="../backends/#Pricing-methods">Pricing methods</a>.</p>
 </div>
 <div class="fc-grid fc-grid-3">
-<div class="fc-card"><span class="fc-card-k is-blue">Calibrate</span><p><a href="#FinancialCalibrator.calibrate"><code>calibrate</code></a> fit a model to a surface<br><a href="#FinancialCalibrator.Parametrization"><code>Parametrization</code></a> the variables of the search<br><a href="#FinancialCalibrator.default_parametrization"><code>default_parametrization</code></a> one per model<br><a href="#FinancialCalibrator.CalibratedData"><code>CalibratedData</code></a> the result</p></div>
+<div class="fc-card"><span class="fc-card-k is-blue">Calibrate</span><p><a href="#FinancialCalibrator.calibrate"><code>calibrate</code></a> fit a model to a surface<br><a href="#CommonSolve.init"><code>init</code></a>, <a href="#CommonSolve.solve!"><code>solve!</code></a> the same in two steps, to differentiate or to repeat<br><a href="#FinancialCalibrator.Parametrization"><code>Parametrization</code></a> the variables of the search<br><a href="#FinancialCalibrator.default_parametrization"><code>default_parametrization</code></a> one per model<br><a href="#FinancialCalibrator.CalibratedData"><code>CalibratedData</code></a> the result</p></div>
 <div class="fc-card"><span class="fc-card-k">Differentiate</span><p><a href="#FinancialCalibrator.sensitivities"><code>sensitivities</code></a> to the market, by name<br><a href="#FinancialCalibrator.calibrated_parameters"><code>calibrated_parameters</code></a> p*(x), differentiable<br><a href="#FinancialCalibrator.market_inputs"><code>market_inputs</code></a> the market as one vector x<br><a href="#FinancialCalibrator.vol_errors"><code>vol_errors</code></a> the residuals<br><a href="#FinancialCalibrator.loss"><code>loss</code></a> half their sum of squares</p></div>
 <div class="fc-card"><span class="fc-card-k is-amber">Market data</span><p><a href="#FinancialCalibrator.MarketData"><code>MarketData</code></a> the surface<br><a href="#FinancialCalibrator.retriever"><code>retriever</code></a>, <a href="#FinancialCalibrator.adapter"><code>adapter</code></a> read and parse<br><a href="#FinancialCalibrator.CboeInputStrategy"><code>CboeInputStrategy</code></a>, <a href="#FinancialCalibrator.CboeWebInputStrategy"><code>CboeWebInputStrategy</code></a>, <a href="#FinancialCalibrator.cboe_snapshot"><code>cboe_snapshot</code></a> CBOE quotes</p></div>
 </div>
@@ -26,7 +26,7 @@ default_parametrization
 CalibratedData
 ```
 
-### Calibrating again
+### In two steps, to differentiate the calibration or to repeat it
 
 ```@docs
 CalibrationProblem
@@ -42,7 +42,6 @@ sensitivities
 market_inputs
 split_market_inputs
 calibrated_parameters
-calibrated_parameters_function
 vol_errors
 FinancialCalibrator.loss
 ```
@@ -81,7 +80,7 @@ the calibrated model, the model prices of the quotes.
 und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
 surface, zero_rate = EuropeanOptionSurface(mkt, und), ZeroRate(mkt)
 model = HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04)
-calibrated = with_parameters(model, calibrate(model, und, CosMethod(512), mkt).OptimalParam)
+calibrated = calibrate(model, und, CosMethod(512), mkt).model
 # one price for each quote, in the order of flatview(mkt.Volatility)
 model_prices = pricer(calibrated, und, zero_rate, CosMethod(512), surface)
 # mkt again

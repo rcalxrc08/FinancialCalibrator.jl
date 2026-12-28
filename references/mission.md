@@ -15,9 +15,9 @@ come from automatic differentiation (implicit function theorem) instead of bumpi
 - Any pricing method of FinancialMonteCarlo's `pricer(model, zero_rate, method, payoff)` interface calibrates with the
   same call: FinancialFFT's Fourier methods, FinancialMonteCarlo's Monte Carlo, VibratoMonteCarlo, the closed forms of
   `AnalyticMethod`.
-- `calibrated_parameters(res, x)` is differentiable with respect to the market inputs `x` with ForwardDiff, Zygote,
+- `calibrated_parameters(calibration, x)` is differentiable with respect to the market inputs `x` with ForwardDiff, Zygote,
   Mooncake and Enzyme, on the host and on the GPU (status per combination: `docs/src/backends.md`, #41).
-- The same calibration on the next market: `solve!(with_market(cache, mkt))`, from the last solution.
+- The same calibration on the next market: `solve!(with_market(calibration, mkt))`, from the last solution.
 - Generic number types: Float32 works, on the host and on the device.
 - Market data from files (`data/json/`) and from the CBOE.
 

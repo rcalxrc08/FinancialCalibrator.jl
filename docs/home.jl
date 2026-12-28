@@ -17,8 +17,9 @@ const DAX = let
     und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
     method = CosMethod(512)   # exact to the rounding for Heston, start and optimum (benchmark/home_page.jl, settings)
     model = HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04)
-    res = calibrate(model, und, method, mkt)
-    (und = und, mkt = mkt, method = method, model = model, res = res, calibrated = with_parameters(model, res.OptimalParam))
+    calibration = init(CalibrationProblem(model, und, method, mkt))
+    res = solve!(calibration)
+    (und = und, mkt = mkt, method = method, model = model, calibration = calibration, res = res, calibrated = res.model)
 end
 
 # The implied volatilities of the calibrated model on a grid of strikes and maturities, computed as the loss computes
@@ -335,7 +336,7 @@ let d = DAX, S0 = DAX.und.S0
     smiles = model_surface(d, smile_strikes, d.mkt.TimeToMaturity)
     save_themes(theme -> smiles_figure(theme, d, smile_strikes, smiles), "home-smiles")
     save_themes(theme -> error_figure(theme, d), "home-errors")
-    J = ForwardDiff.jacobian(x -> calibrated_parameters(d.res, x), market_inputs(d.und, d.mkt))[:, eachindex(flatview(d.mkt.Volatility))]
+    J = ForwardDiff.jacobian(x -> calibrated_parameters(d.calibration, x), market_inputs(d.und, d.mkt))[:, eachindex(flatview(d.mkt.Volatility))]
     save_themes(theme -> sensitivity_figure(theme, d, J), "home-sensitivities")
     p = d.res.OptimalParam
     cache = FinancialCalibrator.loss_cache(d.model, d.und, d.method, d.mkt)

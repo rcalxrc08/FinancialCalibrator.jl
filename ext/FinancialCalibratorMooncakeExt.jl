@@ -9,7 +9,7 @@
 module FinancialCalibratorMooncakeExt
 
 using FinancialCalibrator
-using FinancialCalibrator: CalibratedData, CalibrationCache, CalibrationState
+using FinancialCalibrator: CalibrationCache
 using ChainRulesCore: ChainRulesCore, RuleConfig, NoForwardsMode, NoReverseMode, NoTangent, unthunk
 using ImplicitDifferentiation: ImplicitFunction
 using Mooncake: Mooncake, CoDual, NoRData, primal, tangent, zero_rdata, zero_fcodual, build_rrule, @is_primitive, @zero_derivative, DefaultCtx, ReverseMode
@@ -21,9 +21,9 @@ using Mooncake: Mooncake, CoDual, NoRData, primal, tangent, zero_rdata, zero_fco
 for f in setdiff(FinancialCalibrator.CONSTANTS, FinancialCalibrator.NOT_MOONCAKE)
     @eval @zero_derivative DefaultCtx Tuple{$(typeof(f)), Vararg}
 end
-# The result of a calibration, captured by the functions that differentiate it (#75), is a constant: no tangents for the
+# A calibration, captured by the functions that differentiate it (#75), is a constant: no tangents for the
 # market data, the plan (a dictionary behind a lock, FFTW's pointers) and the options of Optim it holds.
-Mooncake.tangent_type(::Type{<:Union{CalibratedData, CalibrationCache, CalibrationState}}) = Mooncake.NoTangent
+Mooncake.tangent_type(::Type{<:CalibrationCache}) = Mooncake.NoTangent
 
 struct NoModesConfig <: RuleConfig{Union{NoForwardsMode, NoReverseMode}} end
 

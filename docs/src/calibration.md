@@ -132,7 +132,9 @@ parameters). ``\mu`` is divided after a step that decreases the loss, which is a
 does not, or whose parameters are invalid (the pricing throws), which is rejected.
 
 ```@example calibration
-res = calibrate(start, underlying, method, mkt; parametrization = variables, min_vega = 0)
+problem = CalibrationProblem(start, underlying, method, mkt; parametrization = variables, min_vega = 0)
+calibration = init(problem)
+res = solve!(calibration)
 p = res.OptimalParam
 [[0.5, 0.2, 0.0, 1.5, -0.7, 0.04] p]   # of the market, calibrated
 ```
@@ -140,6 +142,9 @@ p = res.OptimalParam
 ```@example calibration
 Main.DocumentationFigures.calibration_tiles(res, vols, start, underlying, method, mkt, variables)  # hide
 ```
+
+[`solve!`](@ref) returns numbers, `res.model` among them, the calibrated model ready to price; the calibration keeps the solution, for the
+sensitivities below. [`calibrate`](@ref) is the three calls in one, where only the result matters.
 
 `min_vega = 0` keeps every quote. The root mean square error is about 6 basis points of
 volatility, from prices moved by up to 1%. `res.ModelVolatility` holds the model volatilities at the quotes:
@@ -188,13 +193,13 @@ since ``\partial_v g = -J^\top``.
 [`calibrated_parameters`](@ref) is the calibration as a function of the market, with these derivatives
 as its rules ([ImplicitDifferentiation.jl](https://github.com/JuliaDecisionFocusedLearning/ImplicitDifferentiation.jl)
 builds them from the solver and the conditions ``g = 0``): a method for ForwardDiff's dual numbers and a ChainRules
-reverse rule. It takes the result of [`calibrate`](@ref), and calibrates nothing at its market. The market is one vector,
+reverse rule. It takes the calibration after its [`solve!`](@ref), and calibrates nothing again at its own market. The market is one vector,
 [`market_inputs`](@ref): the quotes, the spot, and a dividend and a zero rate per maturity. The whole
 ``6 \times (n + 1 + 2m)`` Jacobian is one call, and [`split_market_inputs`](@ref) names its blocks of columns (`vols` has one per maturity):
 
 ```@example calibration
 x₀ = market_inputs(underlying, mkt)
-∂p_∂x = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), x₀)
+∂p_∂x = ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), x₀)
 ∂p = split_market_inputs(mkt, ∂p_∂x)
 ∂p_∂v = reduce(hcat, ∂p.vols)   # a column per quote
 (quotes = size(∂p_∂v), spot = size(∂p.spot), dividends = size(∂p.dividends), rates = size(∂p.rates))
@@ -203,7 +208,7 @@ x₀ = market_inputs(underlying, mkt)
 [`sensitivities`](@ref) gives the same numbers by the name of the parameter, each in the shape of the market:
 
 ```@example calibration
-s = sensitivities(res)
+s = sensitivities(calibration)
 (vols = s.κ.vols[3], spot = s.κ.spot, rates = s.κ.rates)   # of the mean reversion speed, the quotes of the third maturity
 ```
 
@@ -226,7 +231,7 @@ recalibrating:
 ```@example calibration
 i = 2 * length(strikes) + 4   # the fourth strike of the third maturity
 bump(h) = (x = copy(x₀); x[i] += h; x)
-recalibrate(h) = calibrated_parameters(res, bump(h))
+recalibrate(h) = calibrated_parameters(calibration, bump(h))
 h = 1e-4
 [∂p_∂v[:, i] (recalibrate(h) - recalibrate(-h)) / 2h]   # implicit, recalibrated
 ```
@@ -246,25 +251,21 @@ columns:
 
 ## Calibrating again as the market moves
 
-[`CalibrationProblem`](@ref) says what to calibrate and [`init`](@ref) sets it up; `calibrate` is
-[`solve!`](@ref) on that. [`with_market`](@ref) moves the calibration to another market: it starts from the last
-solution, on the grids and the optimizer it already has.
+[`with_market`](@ref) moves a calibration to another market: it starts from the last solution, with the pricing method and the
+optimizer it already has.
 
 ```@example calibration
-problem = CalibrationProblem(start, underlying, method, mkt; parametrization = variables, min_vega = 0)
-cache = init(problem)
-today = solve!(cache)
 moved = MarketData(mkt.TimeToMaturity, mkt.MaturityDates, mkt.ZeroRates, strikes, vols .+ 0.002)
-tomorrow = solve!(with_market(cache, moved))   # every quote 20 bp higher
-first_order = today.OptimalParam + 0.002 * vec(sum(∂p_∂v; dims = 2))
+tomorrow = solve!(with_market(calibration, moved))   # every quote 20 bp higher
+first_order = res.OptimalParam + 0.002 * vec(sum(∂p_∂v; dims = 2))
 [first_order tomorrow.OptimalParam]   # to first order, calibrated again
 ```
 
 ```@example calibration
-(today = today.LossCalls, tomorrow = tomorrow.LossCalls)   # evaluations of the loss
+(today = res.LossCalls, tomorrow = tomorrow.LossCalls)   # evaluations of the loss
 ```
 
-Each result keeps its own market and its derivatives. The names are those of
+Each calibration keeps its own market and its own solution to differentiate. The names are those of
 [CommonSolve.jl](https://github.com/SciML/CommonSolve.jl), as for the
 [pricing plans](https://rcalxrc08.github.io/FinancialMonteCarlo.jl/) of FinancialMonteCarlo, on which the loss
 prices every maturity.

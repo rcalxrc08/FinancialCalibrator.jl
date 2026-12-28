@@ -27,7 +27,8 @@ const SPX_DIR = joinpath(@__DIR__, "..", "..", "data", "json", "cboe", "2026-11-
     variables = Parametrization(x -> [exp(x[1]), x[2], exp(x[3])], p -> [log(p[1]), p[2], log(p[3])])
     start = NormalInverseGaussianProcess(0.15, -0.1, 0.5)
     method = LewisMethod(400.0, 40001)
-    res = calibrate(start, und, method, mkt; parametrization = variables)
+    calibration = init(CalibrationProblem(start, und, method, mkt; parametrization = variables))
+    res = solve!(calibration)
     rms = sqrt(2 * res.OptimalValue / count(!isnan, flatview(res.ModelVolatility)))
     @info "NIG on the SPX surface" parameters = res.OptimalParam rms
     @test rms < 0.02
@@ -36,7 +37,7 @@ const SPX_DIR = joinpath(@__DIR__, "..", "..", "data", "json", "cboe", "2026-11-
     @test norm(ForwardDiff.gradient(x -> FinancialCalibrator.loss(variables.to_params(x), start, method, mkt, cache), variables.from_params(res.OptimalParam))) < 1e-8
 
     # the sensitivity of the calibrated parameters to one quote, by the implicit function theorem, against recalibrating
-    calibrated(x) = calibrated_parameters(res, x)
+    calibrated(x) = calibrated_parameters(calibration, x)
     i = FinancialCalibrator.quote_range(mkt, 3)[5]
     bump(h) = (x = market_inputs(und, mkt) .+ zero(h); x[i] += h; x)
     ∂p = ForwardDiff.derivative(h -> calibrated(bump(h)), 0.0)

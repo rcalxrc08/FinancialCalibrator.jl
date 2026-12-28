@@ -185,7 +185,7 @@ ChainRulesCore.@non_differentiable active_market(::Any, ::Any)
 @noinline throw_domain_error(value, msg) = throw(DomainError(value, msg))
 # The quotes: flat (every quote of the surface, maturity by maturity), or shaped as the surface, a smile per maturity.
 check_surface_size(vols::AbstractVector, mktData) = length(vols) == length(flat_values(mktData.Volatility)) ? nothing : throw_dimension_mismatch(vols, mktData)
-check_surface_size(vols::VectorOfVectors, mktData) = vols.elem_ptr == mktData.Volatility.elem_ptr ? nothing : throw_layout_mismatch(vols, mktData)
+check_surface_size(vols::VectorOfVectors, mktData) = same_layout(vols, mktData.Volatility) ? nothing : throw_layout_mismatch(vols, mktData)
 flat_quotes(vols::AbstractVector) = vols
 flat_quotes(vols::VectorOfVectors) = flatview(vols)
 function check_prices(prices)

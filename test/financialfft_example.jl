@@ -73,7 +73,9 @@ using Zygote: Zygote
     variables = Parametrization(y -> [exp(y[1]), exp(y[2]), zero(y[1]), exp(y[3]), tanh(y[4]), exp(y[5])], q -> [log(q[1]), log(q[2]), log(q[4]), atanh(q[5]), log(q[6])])
     start = HestonProcess(0.3, 0.25, 0.0, 1.0, -0.3, 0.06)
     # every quote, as on the page
-    res = calibrate(start, und, method, mkt; parametrization = variables, min_vega = 0)
+    problem = CalibrationProblem(start, und, method, mkt; parametrization = variables, min_vega = 0)
+    calibration = init(problem)
+    res = solve!(calibration)
     model_params(q::AbstractVector) = q[[1, 2, 4, 5, 6]]
     model_params(q::AbstractMatrix) = q[[1, 2, 4, 5, 6], :]
     @test res.OptimalParam[3] == 0
@@ -87,7 +89,7 @@ using Zygote: Zygote
     # ∂p*/∂v by ForwardDiff through calibrated_parameters, nothing assembled by hand; the quoted prices move the
     # quoted volatilities by 1/vega
     numbers = market_inputs(und, mkt)[(length(v)+1):end]   # the spot, the dividends and the rates
-    calibrated(w) = calibrated_parameters(res, [w; numbers])
+    calibrated(w) = calibrated_parameters(calibration, [w; numbers])
     ∂p_∂v = ForwardDiff.jacobian(calibrated, v)
     @test all(iszero, ∂p_∂v[3, :])
     @test model_params(∂p_∂v) ./ transpose(vegas) ≈ ∂p_∂m rtol = 1e-6
@@ -95,12 +97,13 @@ using Zygote: Zygote
     # the same by name, for every input of the market: each parameter has the shape of the market
     flat(s) = [flatview(s.vols); s.spot; s.dividends; s.rates]
     @testset "Sensitivities by name" begin
-        s = sensitivities(res)
+        s = sensitivities(calibration)
         @test keys(s) == (:σ, :σ₀, :λ, :κ, :ρ, :θ)
         @test keys(s.κ) == (:vols, :spot, :dividends, :rates)
         @test length.(s.κ.vols) == length.(mkt.Volatility)
-        @test permutedims(reduce(hcat, flat.(collect(s)))) ≈ ForwardDiff.jacobian(x -> calibrated_parameters(res, x), market_inputs(und, mkt)) rtol = 1e-12
-        unpolished = calibrate(start, und, method, mkt; parametrization = variables, min_vega = 0, polish = false)
+        @test permutedims(reduce(hcat, flat.(collect(s)))) ≈ ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), market_inputs(und, mkt)) rtol = 1e-12
+        unpolished = init(problem; polish = false)
+        solve!(unpolished)
         @test_throws ArgumentError sensitivities(unpolished)
         @test_throws ArgumentError sensitivities((model, u, z) -> model.σ, unpolished)
     end
@@ -122,12 +125,12 @@ using Zygote: Zygote
         @test ∂V_∂v[i] ≈ (value(bump(h)) - value(bump(-h))) / 2h rtol = 1e-3
         # sensitivities: the same by name, with the spot, the dividends and the rates, which also enter the price directly. The gradient of
         # the composition over the whole market, and a spot moved with a new calibration
-        s = sensitivities((model, u, z) -> pricer(model, u, z, mc, asian), res)
+        s = sensitivities((model, u, z) -> pricer(model, u, z, mc, asian), calibration)
         market = market_inputs(und, mkt)
         function whole(x)
             _, spot, dividends, rates = split_market_inputs(mkt, x)
             curve(numbers) = FinancialMonteCarlo.ImpliedCurve(numbers, maturities)
-            return pricer(FinancialMonteCarlo.with_parameters(start, calibrated_parameters(res, x)), Underlying(spot, curve(dividends)), ZeroRate(curve(rates)), mc, asian)
+            return pricer(FinancialMonteCarlo.with_parameters(start, calibrated_parameters(calibration, x)), Underlying(spot, curve(dividends)), ZeroRate(curve(rates)), mc, asian)
         end
         @test s.value ≈ value(v) rtol = 1e-10
         @test flat(s) ≈ ForwardDiff.gradient(whole, market) rtol = 1e-8
@@ -136,6 +139,6 @@ using Zygote: Zygote
         @test s.spot ≈ (with_spot_moved(1e-4) - with_spot_moved(-1e-4)) / 2e-4 rtol = 1e-3
         # another backend for the price: a European option, whose price every backend differentiates
         european(model, u, z) = pricer(model, u, z, method, EuropeanOption(1.0, 100.0))
-        @test flat(sensitivities(european, res; autodiff = AutoZygote())) ≈ flat(sensitivities(european, res)) rtol = 1e-8
+        @test flat(sensitivities(european, calibration; autodiff = AutoZygote())) ≈ flat(sensitivities(european, calibration)) rtol = 1e-8
     end
 end

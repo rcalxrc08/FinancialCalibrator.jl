@@ -25,7 +25,7 @@ const FC = FinancialCalibrator
         # the flat strikes and quotes on the device, the offsets of the maturities on the host (#25)
         @test flatview(gmkt.Strikes) isa CuVector{Float64}
         @test flatview(gmkt.Volatility) isa CuVector{Float64}
-        @test gmkt.Volatility.elem_ptr isa Vector{Int}
+        @test FC.maturity_offsets(gmkt.Volatility) isa Vector{Int}
         @test gmkt.TimeToMaturity isa Vector{Float64}
         @test Array(flatview(gmkt.Strikes)) == flatview(mkt.Strikes)
         @test Array(flatview(gmkt.Volatility)) == flatview(mkt.Volatility)
@@ -143,8 +143,8 @@ const FC = FinancialCalibrator
     @testset "calibrated_parameters on the GPU" begin
         progress("calibrated_parameters on the GPU")
         method = CosMethod(1024)
-        cpu = calibrate(BlackScholesProcess(0.3), dax_und, method, mkt)
-        gpu = calibrate(BlackScholesProcess(0.3), dax_und, method, gmkt)
+        cpu, gpu = [init(CalibrationProblem(BlackScholesProcess(0.3), dax_und, method, m)) for m in (mkt, gmkt)]
+        foreach(solve!, (cpu, gpu))
         x, gx = market_inputs(dax_und, mkt), market_inputs(dax_und, gmkt)
         @test gx isa CuVector{Float64} && Array(gx) == x
         @test calibrated_parameters(gpu, gx) ≈ calibrated_parameters(cpu, x) rtol = 1e-10
@@ -173,7 +173,7 @@ const FC = FinancialCalibrator
         @test ge isa CuVector{Float64}
         @test Array(ge) ≈ Array(g) rtol = 1e-10
         # the conditions are linear in the market on the device too (#50): B stays on the device, the conditions on the host
-        x0, ys, z = only(gpu.state.memo)
+        x0, ys, z = only(gpu.memo)
         @test z isa FC.LinearInputs && z.B isa CuMatrix{Float64}
         backend = FC.default_backend()
         @test @inferred(FC.implicit_calibration(gpu, backend, (x = backend, y = backend)).conditions(x0, ys, z)) isa Vector{Float64}

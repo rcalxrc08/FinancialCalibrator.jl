@@ -6,8 +6,8 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
 
 | Load | Why |
 |:--|:--|
-| `calibrate.jl` | `CalibrationProblem`, `init`, `with_market`, `solve!` on a `CalibrationCache`, `calibrate` (`solve!(init(...))`, D-021), `warn_if_stopped_by_limit`, `optimal_variables_and_errors`, `search_objective`, `errors_and_change` (D-028), `levenberg_marquardt`, `polish_step`, `residual_curvature` (D-024), `step_accepted`, `normal_equations_or_nothing` (#33) |
-| `calibrated_data.jl` | `CalibratedData`, and the `CalibrationState` it keeps for stage 05: the calibration, its solution and the memo (D-022) |
+| `calibrate.jl` | `CalibrationProblem`, `init`, `with_market`, `solve!` on a `CalibrationCache` (which keeps the last solution for the next `solve!` and for stage 05, `keep_solution!`, D-035), `calibrate` (`solve!(init(...))`, D-021), `warn_if_stopped_by_limit`, `optimal_variables_and_errors`, `search_objective`, `errors_and_change` (D-028), `levenberg_marquardt`, `polish_step`, `residual_curvature` (D-024), `step_accepted`, `normal_equations_or_nothing` (#33) |
+| `calibrated_data.jl` | `CalibratedData`, the result: numbers and the calibrated model, nothing of the calibration (D-035) |
 | `references/optimization.md` | the defaults, the acceptance rules of the polish, the time split |
 | `references/loss.md` | what the polish minimizes |
 
@@ -34,7 +34,7 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
 ## Outputs
 
 `calibrate(model, und, method, mkt, opt_method, opt_options; parametrization, autodiff, polish, polish_backend, min_vega)`
-returns `CalibratedData` (`OptimalParam`, `OptimalValue`, `ModelVolatility` shaped as `mkt.Volatility`, a smile per
+returns `CalibratedData` (`model`, `OptimalParam`, `OptimalValue`, `ModelVolatility` shaped as `mkt.Volatility`, a smile per
 maturity on the host, `NaN` at the quotes left out (#25); `Converged`,
 `Iterations`, `LossCalls` of the optimizer) and warns when the optimizer stopped at its iteration or time limit
 (`warn_if_stopped_by_limit`, #46; tested in `test/runtests.jl`, "Optimizer at its limit"). Checked by

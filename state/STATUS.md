@@ -6,6 +6,9 @@ an agent reads first._ Updated: 2026-12-28
 **`master` is ahead of 0.7.5 with a breaking change: the next release is 0.8.0, on the author's word** (then the compat of FinancialCalibrator in `docs/`, `benchmark/`, `benchmark/backends/` and `test/reactant/` too). Its notes, so far:
 
 - Breaking: `AnalyticMethod` is no longer exported (#112, D-013). Code that takes it from here loads its package: `using FinancialCalibrator, FinancialClosedForms`.
+- Breaking: the result of `calibrate` and `solve!` is numbers, with the calibrated model as `res.model` (#97, D-035). `sensitivities` and `calibrated_parameters` take the calibration instead of its result: `calibration = init(CalibrationProblem(model, und, method, mkt));
+  res = solve!(calibration); sensitivities(calibration)`.
+- Breaking: the functions of the quotes alone, `calibrated_parameters(model, und, method, mkt, vols)` and `calibrated_parameters_function`, deprecated since 0.7, are gone.
 
 **2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
 their Dupire check moved to FinancialClosedForms.jl.
@@ -85,7 +88,7 @@ COS methods (the worst: Variance Gamma with `CosMethod(1e-4)`; tables on the PR)
   gone.
 - `CalibrationProblem`, `init`, `solve!`, `with_market` (D-021); `calibrate` is `solve!(init(...))`.
 - `calibrated_parameters(res, x)`, `x = market_inputs(und, mkt)` (D-022): the sensitivities to the spot, the dividends and
-  the rates too. The forms of the quotes alone are deprecated, to delete in 0.8 (`src/05_sensitivities/deprecated.jl`).
+  the rates too. The forms of the quotes alone are deprecated.
 - The polish takes undamped steps at the rounding floor (D-023) and learns the curvature of the residuals (D-024).
 - The sizes of `CosMethod(ε)` and `LewisMethod(ε)` are checked at the optimum before the polish too (D-011): one polish less where
   they grow, Heston on DAX with `CosMethod(1e-6)` 91 → 68 ms.

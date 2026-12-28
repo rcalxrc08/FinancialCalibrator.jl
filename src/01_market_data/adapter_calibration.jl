@@ -11,7 +11,7 @@ function interpolate_linear(x::AbstractVector, y::AbstractVector, t::Real)
     t >= last(x) && return last(y)
     i = searchsortedlast(x, t)
     w = (t - x[i]) / (x[i+1] - x[i])
-    return (1 - w) * y[i] + w * y[i+1]
+    return muladd(w, y[i+1], (1 - w) * y[i])
 end
 
 function general_adapter_strategy(SpotString::String, RfString::String, IdString::String, VolaString::String, YfrTreshold::Tuple{Real, Real} = (0.1, 5.0), MoneynessTreshold::Tuple{Real, Real} = (0.7, 2.0), BasisConvention::Integer = 1)

@@ -357,7 +357,7 @@ were set at the same time.
   own dividend and rate only, so three directions, the spot, all the dividends, all the rates, give the 1 + 2m
   columns. The strikes are fixed: the spot column is at fixed strikes and fixed quoted volatilities. An `ArgumentError`
   without `polish = true` or with an `Inf` loss: the theorem needs the optimum.
-- **Status:** active, extends D-009 and D-010
+- **Status:** active, extends D-009 and D-010; the calibration instead of its result since D-035
 
 ## D-023 (2026-12-22, #75) At the rounding floor the polish takes undamped steps
 
@@ -533,3 +533,15 @@ were set at the same time.
   0.53 against 0.23 s).
 - **Consequences:** `calibrated_parameters`, `market_inputs` and `split_market_inputs` stay for compositions and for the reverse backends. The curves reach `f` as implied curves, also where the market has a flat dividend.
 - **Status:** active
+
+## D-035 (2026-12-28, #97) The result is numbers, and the calibration keeps its own solution
+
+- **Decision:** `CalibratedData` holds the calibrated `model`, its parameters, the loss, the model volatilities and the diagnostics, nothing else. The last solution, its market inputs and the memo of the implicit function are in the calibration that `init` returns
+  (`CalibrationCache`; `CalibrationState` is gone), and `sensitivities` and `calibrated_parameters` take that calibration, after its `solve!`. The forms of the quotes alone (deprecated in 0.7, D-022) are removed. The layout of the surfaces is read by the public
+  functions of ArraysOfArrays 1.5 (`fused`, `internal_element_ptr`, `innerlengths`), no longer by its fields.
+- **Why:** a result kept its market, the plan of the pricing method, the optimizer and a lock: who saved a calibration a day saved all of that, a file of a result held closures, and stage 05 read through five fields. `res.model` is what most code wants next.
+- **How:** `solve!` writes the solution into the calibration under its lock and empties the memo, so a second `solve!` is what the next derivatives see. `check_differentiable` tells a calibration that has not run from one that stopped where nothing can be priced
+  by the loss it keeps, `NaN` or `Inf`.
+- **Rejected:** a type of our own for the ragged vectors, or asking for accessors upstream: ArraysOfArrays 1.5, already the compat floor, has them.
+- **Consequences:** breaking (0.8): `res = calibrate(...); sensitivities(res)` becomes `calibration = init(CalibrationProblem(...)); res = solve!(calibration); sensitivities(calibration)`. `calibrate` is for who needs the numbers only.
+- **Status:** active, replaces the result of D-022 and D-034 by the calibration

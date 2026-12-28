@@ -58,9 +58,9 @@ function MarketData(surface::FinancialMonteCarlo.EuropeanOptionSurface, und::Fin
     T = collect(surface.T)
     rates = [FinancialMonteCarlo.integral(zero_rate.r, t) / t for t in T]
     # the quotes of maturity i, on the host, from the offsets of the surface
-    offsets = surface.K.elem_ptr .- first(surface.K.elem_ptr) .+ 1
     host_quotes = Array(quotes)
-    smile_quotes = [host_quotes[offsets[i]:(offsets[i+1]-1)] for i in eachindex(T)]
+    first_quotes = maturity_offsets(surface.K) .- first(maturity_offsets(surface.K)) .+ 1
+    smile_quotes = [host_quotes[first_quotes[i]:(first_quotes[i+1]-1)] for i in eachindex(T)]
     strikes = [Array(surface.K[i]) for i in eachindex(T)]
     if prices !== nothing
         smile_quotes = [blsimpv.(und.S0, strikes[i], rates[i], T[i], smile_quotes[i], implied_dividend(und, T[i]), Array(surface.isCall[i])) for i in eachindex(T)]

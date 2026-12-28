@@ -135,7 +135,7 @@ function parity_forward(quotes, S0, r, T; strikes = 6)
     puts = Dict(q.strike => q.mid for q in quotes if !q.isCall)
     common = sort(collect(intersect(keys(calls), keys(puts))), by = K -> abs(K - S0))
     length(common) < 2 && return nothing
-    forwards = [K + exp(r * T) * (calls[K] - puts[K]) for K in common[1:min(strikes, end)]]
+    forwards = [muladd(exp(r * T), calls[K] - puts[K], K) for K in common[1:min(strikes, end)]]
     return median(forwards)
 end
 

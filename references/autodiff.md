@@ -6,8 +6,8 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   on fixed paths: right for smooth payoffs, biased for barriers and binaries (the knock-out is not differentiated).
 - Timings (VG/Lewis, 15 quotes, `docs/src/backends.md`): once compiled a gradient of `calibrated_parameters` costs about
   one calibration (0.1-0.2 s: NelderMead 128 loss evaluations at 0.75 ms, then the polish); the implicit derivatives ~8 ms.
-  `calibrated_parameters(res, x)` calibrates nothing at the inputs of `res`, whatever ForwardDiff's chunk (the memo of the
-  result, #48, D-022): keep the default chunk. Not one chunk for all the inputs:
+  `calibrated_parameters(calibration, x)` calibrates nothing at the inputs of `calibration`, whatever ForwardDiff's chunk (its memo,
+  #48, D-035): keep the default chunk. Not one chunk for all the inputs:
   since ImplicitDifferentiation 0.9.5 (its #238) a chunk is one batched pushforward of the conditions, and
   DifferentiationInterface's ForwardDiff duals for B tangents cost ~B² and compile for minutes past B ≈ 30 (`Dual.(x,
   tx...)`, a broadcast with one argument per tangent: 100 tangents 77 ms and 234 s to compile, 12 tangents 7 μs;

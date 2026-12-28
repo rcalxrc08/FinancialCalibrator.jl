@@ -21,7 +21,7 @@ Quotes in, `(underlying, mkt::MarketData)` out.
 - The adapter keeps the maturities within the year-fraction thresholds and, in each, the moneyness points within the
   moneyness thresholds (#2); a maturity left without a point is dropped. Every maturity has its own strikes (#25).
 - `MarketData` follows FinancialMonteCarlo's `OptionSurface`: flat strikes and quotes (`flatview`), `Strikes[i]` the
-  view of maturity `i`, the offsets (`elem_ptr`) on the host also when the flat vectors are on the device.
+  view of maturity `i`, the offsets (`maturity_offsets(v)`, by ArraysOfArrays' public functions) on the host also when the flat vectors are on the device.
 - No interpolation package: linear in the year fraction, flat outside the nodes.
 
 ## Outputs

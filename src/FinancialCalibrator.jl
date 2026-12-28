@@ -17,7 +17,7 @@ import CommonSolve: init, solve, solve!
 import FinancialMonteCarlo: with_model, with_market
 using FinancialMonteCarlo: BlackScholesProcess, LogNormalMixture, ShiftedProcess
 # a smile per maturity in one flat vector, the layout of FinancialMonteCarlo's OptionSurface (#25); flatview re-exported
-using ArraysOfArrays: ArraysOfArrays, VectorOfVectors, VectorOfArrays, flatview
+using ArraysOfArrays: ArraysOfArrays, VectorOfVectors, VectorOfArrays, flatview, fused, innerlengths
 # the closed forms are a package of their own (#19, D-013), which exports AnalyticMethod: here the loss prices them in one call
 using FinancialClosedForms: FinancialClosedForms, AnalyticMethod, quote_prices
 
@@ -44,11 +44,10 @@ include("04_calibration/calibrate.jl")
 # 05: the calibrated parameters as a differentiable function of the market inputs (implicit function theorem)
 include("05_sensitivities/sensitivities.jl")
 include("05_sensitivities/by_name.jl")
-include("05_sensitivities/deprecated.jl")
 # what no back-end differentiates, in one list for their rules
 include("03_loss/constants.jl")
 
-export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters, calibrated_parameters_function, sensitivities, market_inputs, split_market_inputs
+export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters, sensitivities, market_inputs, split_market_inputs
 export CalibrationProblem, init, solve, solve!, with_market
 export CalibratedData, MarketData, RawMarketData, Parametrization, default_parametrization, vol_errors, flatview
 

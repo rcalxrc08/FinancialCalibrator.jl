@@ -27,7 +27,10 @@ for (name, (model, method)) in CASES
     rule = Mooncake.prepare_gradient_cache(loss, x)
     group["loss, Mooncake"] = @benchmarkable Mooncake.value_and_gradient!!($rule, $loss, $x)
     # the sensitivities to every market input (quotes, spot, dividends, rates)
-    calibrated = calibrate(model, und, method, mkt)
+    # (up to 0.7 they took the result of calibrate: this file also runs on the version that a pull request is compared with)
+    calibration = init(FC.CalibrationProblem(model, und, method, mkt))
+    result = solve!(calibration)
+    calibrated = hasproperty(result, :state) ? result : calibration
     inputs = market_inputs(und, mkt)
     group["sensitivities, ForwardDiff"] = @benchmarkable ForwardDiff.jacobian(v -> calibrated_parameters($calibrated, v), $inputs)
     group["sensitivities of one parameter, Zygote"] = @benchmarkable Zygote.gradient(v -> calibrated_parameters($calibrated, v)[1], $inputs)
