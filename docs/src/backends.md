@@ -20,7 +20,7 @@ change the others.</p>
 
 ## Pricing methods
 
-The third argument of [`calibrate`](@ref) is any pricing method of FinancialMonteCarlo's `pricer` interface, so the kind of calibration is the choice of that argument:
+The third argument of [`calibrate`](@ref) is any pricing method of FinancialMonteCarlo's `pricer` interface, so the kind of calibration is the choice of that argument. A method comes with its package, to load next to this one:
 
 | Method | Package | Models |
 |:--|:--|:--|
@@ -30,6 +30,7 @@ The third argument of [`calibrate`](@ref) is any pricing method of FinancialMont
 | `Vibrato`, `VibratoSaltando`, `PureLRM` | [VibratoMonteCarlo.jl](https://github.com/rcalxrc08/VibratoMonteCarlo.jl) | Monte Carlo with smooth estimators of the derivatives |
 
 ```julia
+using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, FinancialClosedForms
 calibrate(model, und, CosMethod(1e-6), mkt)                    # Fourier, sized by a tolerance
 calibrate(model, und, LewisMethod(400.0, 40001), mkt)          # Fourier, a fixed quadrature
 calibrate(mixture, und, AnalyticMethod(), mkt)                 # closed form
@@ -236,7 +237,7 @@ The closed-form loss (`AnalyticMethod`: Black–Scholes and the lognormal mixtur
 data and the cache are constants of the compiled program.
 
 ```julia
-using Reactant, Enzyme
+using Reactant, Enzyme, FinancialClosedForms
 cache = FinancialCalibrator.loss_cache(model, und, AnalyticMethod(), mkt)
 L(q) = FinancialCalibrator.loss(q, model, AnalyticMethod(), mkt, cache)
 p = Reactant.to_rarray(get_parameters(model))

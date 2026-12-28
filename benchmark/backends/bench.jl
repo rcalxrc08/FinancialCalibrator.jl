@@ -11,7 +11,7 @@
 #             C <outer> <conditions> <x> <y> gradient of w' calibrated_parameters(res, x) in the market inputs
 #             J <backend>                   full Jacobian ∂p*/∂x, over the quotes, the spot, the dividends and the rates
 # Quotes are synthetic (a known model on the DAX strikes and maturities): a well-conditioned optimum.
-using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, Optim, LinearAlgebra, Printf, Dates
+using FinancialCalibrator, FinancialClosedForms, FinancialMonteCarlo, FinancialFFT, Optim, LinearAlgebra, Printf, Dates
 import ForwardDiff, Zygote, Mooncake, Enzyme
 import DifferentiationInterface as DI
 using ADTypes

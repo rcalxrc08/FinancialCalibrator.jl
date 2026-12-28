@@ -3,6 +3,10 @@
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
 an agent reads first._ Updated: 2026-12-28
 
+**`master` is ahead of 0.7.5 with a breaking change: the next release is 0.8.0, on the author's word** (then the compat of FinancialCalibrator in `docs/`, `benchmark/`, `benchmark/backends/` and `test/reactant/` too). Its notes, so far:
+
+- Breaking: `AnalyticMethod` is no longer exported (#112, D-013). Code that takes it from here loads its package: `using FinancialCalibrator, FinancialClosedForms`.
+
 **2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
 their Dupire check moved to FinancialClosedForms.jl.
 
@@ -191,7 +195,7 @@ Upstream to recheck: ImplicitDifferentiation#239 (open) adds native Mooncake rul
 (keep it for the device) and test Mooncake forward mode for `calibrated_parameters`.
 
 `master` (2026-12-08, #19, D-013, PR #53): the closed forms moved to FinancialClosedForms.jl
-(LocalRegistry, 0.1.0 registered 2026-12-08); `AnalyticMethod` re-exported, the CUDA+Mooncake extension and `check_shift`
+(LocalRegistry, 0.1.0 registered 2026-12-08); `AnalyticMethod` re-exported (until #112), the CUDA+Mooncake extension and `check_shift`
 gone with them. For 0.5.0, with the default first stage (D-012).
 
 Docs (2026-12-08, merged): `closed_form.md` checks Dupire's formula at build time: the mixture closed form traced with

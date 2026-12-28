@@ -1,6 +1,7 @@
 [deps]
 BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
 FinancialCalibrator = "60ce4190-d1b0-11e9-1cf6-9f8fd6ff6838"
+FinancialClosedForms = "af029175-add0-461f-9561-1d9cd36e3f1f"
 FinancialFFT = "ccc4acef-1676-4a84-946d-4093fe376f06"
 FinancialMonteCarlo = "078f23cc-2637-5a1d-aba6-8a9ba9a6ff83"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
@@ -14,6 +15,7 @@ FinancialCalibrator = {path = ".."}
 [compat]
 BenchmarkTools = "1"
 FinancialCalibrator = "0.7"
+FinancialClosedForms = "0.1.9"
 FinancialFFT = "0.11.11"
 FinancialMonteCarlo = "0.13"
 ForwardDiff = "0.10, 1"

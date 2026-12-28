@@ -38,6 +38,6 @@ come from automatic differentiation (implicit function theorem) instead of bumpi
 ## Non-goals
 
 - Pricing: models and methods live in FinancialMonteCarlo, FinancialFFT, VibratoMonteCarlo, and the closed forms
-  (`AnalyticMethod`) in FinancialClosedForms (#19, D-013), whose name this package re-exports.
+  (`AnalyticMethod`) in FinancialClosedForms (#19, D-013).
 - Black–Scholes formulas and implied volatility: FinancialToolbox (`blsprice`, `blsimpv`).
 - A general-purpose optimizer: Optim, plus the Levenberg–Marquardt polish.

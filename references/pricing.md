@@ -8,4 +8,4 @@ the pricing plan of the loss and the sizes of a method from a tolerance on it, t
 
 The closed forms (`AnalyticMethod`, the kernels of Black and Scholes, of the lognormal mixture and of the shifted
 models, the Mooncake rule on the device and the Reactant check) are in FinancialClosedForms.jl since 0.5 (#19, D-013);
-FinancialCalibrator re-exports `AnalyticMethod`.
+`AnalyticMethod` is exported there only (#112).

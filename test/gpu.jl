@@ -2,6 +2,7 @@ using Test
 using CUDA
 using Adapt
 using FinancialCalibrator
+using FinancialClosedForms
 using FinancialMonteCarlo
 using FinancialFFT
 using Optim

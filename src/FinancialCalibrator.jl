@@ -18,7 +18,7 @@ import FinancialMonteCarlo: with_model, with_market
 using FinancialMonteCarlo: BlackScholesProcess, LogNormalMixture, ShiftedProcess
 # a smile per maturity in one flat vector, the layout of FinancialMonteCarlo's OptionSurface (#25); flatview re-exported
 using ArraysOfArrays: ArraysOfArrays, VectorOfVectors, VectorOfArrays, flatview
-# the closed forms (AnalyticMethod) are a package of their own since 0.5 (#19, D-013), re-exported here
+# the closed forms are a package of their own (#19, D-013), which exports AnalyticMethod: here the loss prices them in one call
 using FinancialClosedForms: FinancialClosedForms, AnalyticMethod, quote_prices
 
 # Directory containing the bundled example market data.
@@ -50,6 +50,6 @@ include("03_loss/constants.jl")
 
 export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters, calibrated_parameters_function, sensitivities, market_inputs, split_market_inputs
 export CalibrationProblem, init, solve, solve!, with_market
-export AnalyticMethod, CalibratedData, MarketData, RawMarketData, Parametrization, default_parametrization, vol_errors, flatview
+export CalibratedData, MarketData, RawMarketData, Parametrization, default_parametrization, vol_errors, flatview
 
 end # module

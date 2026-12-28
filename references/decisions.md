@@ -179,11 +179,13 @@ were set at the same time.
 
 - **Decision:** `AnalyticMethod`, its generic `pricer`, the kernels and models, `FinancialCalibratorCUDAMooncakeExt` (the
   Mooncake rule on the device) and `check_shift` of the Reactant extension move to FinancialClosedForms.jl (LocalRegistry,
-  rcalxrc08/FinancialClosedForms.jl, #19 is its #1). FinancialCalibrator depends on it and re-exports `AnalyticMethod`.
+  rcalxrc08/FinancialClosedForms.jl, #19 is its #1). FinancialCalibrator depends on it. It re-exported `AnalyticMethod` until 0.7; since 0.8 (#112) the user
+  loads FinancialClosedForms, as FinancialFFT for its methods, and each name has one home and one page of documentation.
 - **Why:** the closed forms are a method of FinancialMonteCarlo's `pricer` interface, not specific to calibration, and
   the numerical packages need them as references.
 - **Consequences:** a new closed form is a PR there; the kernel's own tests (Zygote pullback, gradients) moved with it,
   the calibration tests with `AnalyticMethod` stay here. Black and Scholes calls `blsprice` there (its D-003).
+  The dependency stays without the export: the loss of a closed form is `quote_prices` of that package (D-033).
 - **Status:** active
 
 ## D-014 (2026-12-08, #44) The closed-form loss on the host is one scalar loop over the quotes

@@ -1,7 +1,7 @@
 # The benchmark suite, `SUITE[model][task]`: whole calibrations on the DAX surface of the package (9 maturities, 99 quotes in the loss), the loss
 # and its gradients, and the sensitivities of the calibrated parameters. AirspeedVelocity.jl compares it with master on every pull
 # request (Benchmark.yml).
-using BenchmarkTools, FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff, Zygote, Mooncake
+using BenchmarkTools, FinancialCalibrator, FinancialClosedForms, FinancialMonteCarlo, FinancialFFT, ForwardDiff, Zygote, Mooncake
 using Optim: NelderMead
 const FC = FinancialCalibrator
 const FMC = FinancialMonteCarlo
