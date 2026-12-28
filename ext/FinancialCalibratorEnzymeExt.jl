@@ -60,7 +60,7 @@ end
 # inactive call computed sqrt and inv of a ComplexF32 wrong (EnzymeAD/Enzyme.jl#4108, the Heston exponent in Float32, #41 group 7): priceable said
 # "cannot be priced", and the rules here called it through invokelatest instead.
 for f in setdiff(FinancialCalibrator.CONSTANTS, FinancialCalibrator.NOT_ENZYME)
-    @eval EnzymeRules.inactive(::$(typeof(f)), args...) = nothing
+    @eval EnzymeRules.inactive(::$(typeof(f)), args...) = true
 end
 # the result of a calibration, captured by the functions that differentiate it, is a constant
 EnzymeRules.inactive_type(::Type{<:Union{CalibratedData, CalibrationCache, CalibrationState}}) = true
