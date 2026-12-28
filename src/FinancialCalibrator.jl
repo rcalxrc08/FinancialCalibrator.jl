@@ -44,6 +44,8 @@ include("04_calibration/calibrate.jl")
 # 05: the calibrated parameters as a differentiable function of the market inputs (implicit function theorem)
 include("05_sensitivities/sensitivities.jl")
 include("05_sensitivities/deprecated.jl")
+# what no back-end differentiates, in one list for their rules
+include("03_loss/constants.jl")
 
 export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters, calibrated_parameters_function, market_inputs, split_market_inputs
 export CalibrationProblem, init, solve, solve!, with_market

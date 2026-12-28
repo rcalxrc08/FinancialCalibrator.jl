@@ -7,7 +7,7 @@
 # derivative, as in the ChainRules rule.
 module FinancialCalibratorEnzymeExt
 
-using FinancialCalibrator: CalibrationSolver, calibrated_variables, CalibratedData, CalibrationCache, CalibrationState, implicit_calibration, market_at, priceable, widen_plan!
+using FinancialCalibrator: FinancialCalibrator, CalibrationSolver, calibrated_variables, CalibratedData, CalibrationCache, CalibrationState, implicit_calibration
 using EnzymeCore: Active, Annotation, BatchDuplicated, BatchDuplicatedNoNeed, Const, Duplicated, DuplicatedNoNeed
 using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal
 
@@ -56,14 +56,12 @@ function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(calibrated_variab
     return (nothing, map(a -> a isa Active ? zero(a.val) : nothing, setup)...)
 end
 
-# The check of loss that the values of the parameters can be priced (#42): a Bool, nothing to differentiate. Until
-# Enzyme 0.13.222 an inactive call computed sqrt and inv of a ComplexF32 wrong (EnzymeAD/Enzyme.jl#4108, the Heston
-# exponent in Float32, #41 group 7): it said "cannot be priced", and the rules here called it through invokelatest instead.
-EnzymeRules.inactive(::typeof(priceable), args...) = true
-# the widening of the plan of the cache where the objective of the optimizer is Inf (#47): run as is
-EnzymeRules.inactive(::typeof(widen_plan!), args...) = true
-# the market and the loss cache at the inputs of the solution, constants of the conditions (#75)
-EnzymeRules.inactive(::typeof(market_at), args...) = true
+# The constants for differentiation of the package. The list, and what is left out of it here, is in src/03_loss/constants.jl. Until Enzyme 0.13.222 an
+# inactive call computed sqrt and inv of a ComplexF32 wrong (EnzymeAD/Enzyme.jl#4108, the Heston exponent in Float32, #41 group 7): priceable said
+# "cannot be priced", and the rules here called it through invokelatest instead.
+for f in setdiff(FinancialCalibrator.CONSTANTS, FinancialCalibrator.NOT_ENZYME)
+    @eval EnzymeRules.inactive(::$(typeof(f)), args...) = true
+end
 # the result of a calibration, captured by the functions that differentiate it, is a constant
 EnzymeRules.inactive_type(::Type{<:Union{CalibratedData, CalibrationCache, CalibrationState}}) = true
 

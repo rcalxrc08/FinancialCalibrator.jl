@@ -64,6 +64,8 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   also `@non_differentiable` (a derivative with respect to the quotes passes them as `vols`): otherwise Zygote projects
   a cotangent onto the `VectorOfVectors`, which on the device is an ArraysOfArrays kernel with a type argument that
   CUDA refuses (`test/gpu.jl`, Zygote gradient of the closed form, 2026-12-09).
+  Since 2026-12-28 (#114, D-032) one list says what is a constant for Zygote, Enzyme and Mooncake (`src/03_loss/constants.jl`), and the errors read the cache through functions
+  of that list: `cache.field` on the differentiated path costs Zygote a cotangent of the whole cache at every read. ForwardDiff and FiniteDiff do not read the marks.
   Measured 2026-11-22 (DAX, shifted mixture of 3, `AnalyticMethod`, Zygote gradient of `sum(abs2, vol_errors)`,
   minimum, fresh processes interleaved): 1838 / 2211 μs with the blocks, 1504 / 1616 μs without; value and
   ForwardDiff unchanged. Enzyme and Mooncake are indifferent to the pattern (FinancialMonteCarlo#85). Which backends differentiate `vol_errors` and `loss` (checked 2026-11-19, DAX, mixture with

@@ -490,3 +490,18 @@ were set at the same time.
   stopped with it. Kou on DAX, `CosMethod(1e-4)` in `Float32` and `CosMethod(1e-6)` in `Float64`, on an MX150: 5 of 24 calibrations stopped (4 of 24 before D-028 to D-030), none with the check, and the other 19 take the same losses to the same value.
 - **Rejected:** `KernelException` as a numerical failure (any bug in a kernel would be one too, #3, and CUDA prints a report for each); a second reduction for the upper bound (a second synchronization per loss).
 - **Status:** active
+
+## D-032 (2026-12-28) One list of the constants for differentiation (#114)
+
+- **Decision:** `CONSTANTS` (`src/03_loss/constants.jl`) lists every function without a derivative. Each one is marked `@non_differentiable` next to its definition, for Zygote; the extensions of Enzyme and Mooncake define their rules in a
+  loop over the list, and what a backend leaves out is named there with the reason. The errors read the cache through functions of the list (`loss_spot`, `loss_plan`, `loss_quotes`, `active_count`, `active_market`), so the whole market is a
+  constant for Zygote and Mooncake. Enzyme keeps the three rules it had (`priceable`, `widen_plan!`, `market_at`): it finds the rest constant by itself. As in FinancialFFT (rcalxrc08/FinancialFFT.jl#166).
+- **Why:** the three rule systems do not read each other's marks, and seven functions were constants for one or two of them only. Zygote gave every field of the cache a cotangent, one of the size of the market at every maturity, dropped at the end: three
+  quarters of the gradient of the mixture's loss.
+- **Measured** (DAX, 108 quotes, i7-8550U, Julia 1.13.4, one process per backend, the minimum): the Zygote gradient of the loss from 1103 to 248 μs for the shifted mixture, 990 to 100 for Black-Scholes, 2984 to 1028 for Variance Gamma and 3959 to
+  1461 for Heston (`CosMethod`); its Jacobian of `vol_errors` from 121 to 9 ms for the mixture and 351 to 76 for Variance Gamma. Mooncake and Enzyme as before, within the noise.
+- **Consequences:** a derivative of `loss` or `vol_errors` with respect to a number of the market is zero or `nothing` with Zygote and Mooncake; it was partial before, since the flat quotes were constants already. ForwardDiff and FiniteDiff
+  read no mark and give it. Nothing in the package differentiates them there: `calibrated_parameters` takes the market columns from `market_columns`, on ForwardDiff's numbers.
+- **Rejected:** `inactive` rules of Enzyme for the whole list: with rules for the five reads of the cache the gradients of the loss, reverse and forward, take the same time (mixture 126 μs, Black-Scholes 57, Variance Gamma 1055 in reverse mode) and 64 bytes more;
+  `ChainRulesCore.@ignore_derivatives` around the reads (a closure that Zygote traces, and nothing for the other two); a cache of values without the market (the quotes are needed for the implied volatilities).
+- **Status:** active

@@ -726,6 +726,7 @@ progress("Finished the core testset")
 logged_include("models_methods.jl")
 logged_include("financialfft_example.jl")
 logged_include("cboe.jl")
+logged_include("constants.jl")
 # market data that is not in the repository: run where it is on disk
 if isfile(joinpath(@__DIR__, "..", "data", "json", "cboe", "2026-11-12", "CboeOptions_SPX12Nov2026.json"))
     logged_include(joinpath("local", "cboe_spx.jl"))
