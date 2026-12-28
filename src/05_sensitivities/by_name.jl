@@ -64,8 +64,11 @@ function sensitivities(f, res::CalibratedData; autodiff::ADTypes.AbstractADType 
     direct = [zeros(eltype(numbers), size(J, 2) - length(numbers)); ∂V[(k+1):end]]
     return (value = V, split_market_inputs(market, mul!(direct, transpose(J), ∂V[1:k], true, true))...)
 end
-# a column per market input, on the host
-market_jacobian(g, res) = Array(DI.jacobian(g, default_backend(), res.state.inputs))
+# A column per market input, on the host. With the quotes on a device the inputs go there inside the differentiated function:
+# ForwardDiff writes the directions of a Jacobian one number at a time, which a device refuses.
+market_jacobian(g, res) = DI.jacobian(x -> g(inputs_as(res.state.inputs, x)), default_backend(), Array(res.state.inputs))
+inputs_as(::Array, x) = x
+inputs_as(inputs::AbstractArray, x) = copyto!(similar(inputs, eltype(x)), x)
 # `rows` has an entry per number of parameter_vector(parameters); a tuple of numbers takes one for each
 function by_parameter(parameters::NamedTuple, rows)
     lengths = map(length, values(parameters))
