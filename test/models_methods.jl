@@ -259,6 +259,12 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             loss0 = FC.loss(FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(start)), start, und0, AnalyticMethod(), smkt)
             res = calibrate(start, und0, AnalyticMethod(), smkt)
             @test res.OptimalValue < loss0 / 10
+            # by name: a tuple of parameters gives a tuple of sensitivities
+            s = sensitivities(res)
+            @test keys(s) == (:η, :λ, :α) && length(s.η) == 2 && length(s.λ) == 1
+            rows = split_market_inputs(smkt, ForwardDiff.jacobian(x -> calibrated_parameters(res, x), market_inputs(und0, smkt)))
+            @test [s.η[1].spot, s.η[2].spot, s.λ[1].spot, s.α.spot] == rows.spot
+            @test s.η[2].vols[3] == rows.vols[3][2, :]
         end
     end
 

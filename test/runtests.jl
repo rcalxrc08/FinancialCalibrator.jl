@@ -642,7 +642,6 @@ progress("Running the core testset")
             @test ∂σ ≈ (calibrated_parameters(res, bump(h)) - calibrated_parameters(res, bump(-h))) / 2h rtol = 1e-4
             @test_throws DimensionMismatch calibrated_parameters(res, x0[2:end])
             # a Hessian that is not that of a minimum is reported, not used in silence (#88)
-            sensitivities(res) = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), market_inputs(und, mkt))
             wrong = calibrate(BlackScholesProcess(0.3), und, WrongSecondDerivative(), mkt)
             right = calibrate(BlackScholesProcess(0.3), und, AnalyticMethod(), mkt)
             @test wrong.OptimalParam ≈ right.OptimalParam rtol = 1e-8

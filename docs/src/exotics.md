@@ -101,8 +101,34 @@ Main.DocumentationFigures.exotic_tiles(∂V_∂v, maturities, strikes)  # hide
 
 ![Sensitivity of the position to every quoted volatility](assets/figures/exotic-light.svg)![Sensitivity of the position to every quoted volatility](assets/figures/exotic-dark.svg)
 
-The chain rule, written out, gives the same numbers: the sensitivities of the price to the parameters, at the
-calibrated point, times those of the parameters to the quotes.
+## Every market input, by name
+
+[`sensitivities`](@ref) takes the price as a function of the model, the underlying and the zero rate, and gives its
+derivatives in the whole market: the quotes, and the spot, the dividends and the rates, which enter the price twice,
+directly and through the calibrated parameters.
+
+```@example exotics
+s = sensitivities(res) do model, und, rate
+    pricer(model, und, rate, mc, position)
+end
+(value = s.value, spot = s.spot, dividends = s.dividends, rates = s.rates)
+```
+
+`s.spot` is the delta with the model calibrated again: the strikes and the quoted volatilities stay fixed as the spot
+moves. `s.vols[i]` are the entries of `∂V_∂v` of the maturity `i`:
+
+```@example exotics
+maximum(abs, reduce(vcat, s.vols) - ∂V_∂v)
+```
+
+It differentiates the price once, in the variables of the calibration, the spot and the two curves, ``5 + 1 + 2 \times 4 = 14``
+numbers here, and multiplies by the derivatives of the calibration. The gradient of the composition above carries one
+direction per market input, ``52 + 1 + 2 \times 4 = 61``, through the simulation.
+
+## The chain rule
+
+Written out, it gives the same numbers: the sensitivities of the price to the parameters, at the calibrated point, times
+those of the parameters to the quotes.
 
 ```@example exotics
 p = calibrated(quotes)

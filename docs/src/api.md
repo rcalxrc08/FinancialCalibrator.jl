@@ -12,7 +12,7 @@
 </div>
 <div class="fc-grid fc-grid-3">
 <div class="fc-card"><span class="fc-card-k is-blue">Calibrate</span><p><a href="#FinancialCalibrator.calibrate"><code>calibrate</code></a> fit a model to a surface<br><a href="#FinancialCalibrator.Parametrization"><code>Parametrization</code></a> the variables of the search<br><a href="#FinancialCalibrator.default_parametrization"><code>default_parametrization</code></a> one per model<br><a href="#FinancialCalibrator.CalibratedData"><code>CalibratedData</code></a> the result</p></div>
-<div class="fc-card"><span class="fc-card-k">Differentiate</span><p><a href="#FinancialCalibrator.calibrated_parameters"><code>calibrated_parameters</code></a> p*(x), differentiable<br><a href="#FinancialCalibrator.market_inputs"><code>market_inputs</code></a> the market as one vector x<br><a href="#FinancialCalibrator.vol_errors"><code>vol_errors</code></a> the residuals<br><a href="#FinancialCalibrator.loss"><code>loss</code></a> half their sum of squares</p></div>
+<div class="fc-card"><span class="fc-card-k">Differentiate</span><p><a href="#FinancialCalibrator.sensitivities"><code>sensitivities</code></a> to the market, by name<br><a href="#FinancialCalibrator.calibrated_parameters"><code>calibrated_parameters</code></a> p*(x), differentiable<br><a href="#FinancialCalibrator.market_inputs"><code>market_inputs</code></a> the market as one vector x<br><a href="#FinancialCalibrator.vol_errors"><code>vol_errors</code></a> the residuals<br><a href="#FinancialCalibrator.loss"><code>loss</code></a> half their sum of squares</p></div>
 <div class="fc-card"><span class="fc-card-k is-amber">Market data</span><p><a href="#FinancialCalibrator.MarketData"><code>MarketData</code></a> the surface<br><a href="#FinancialCalibrator.retriever"><code>retriever</code></a>, <a href="#FinancialCalibrator.adapter"><code>adapter</code></a> read and parse<br><a href="#FinancialCalibrator.CboeInputStrategy"><code>CboeInputStrategy</code></a>, <a href="#FinancialCalibrator.CboeWebInputStrategy"><code>CboeWebInputStrategy</code></a>, <a href="#FinancialCalibrator.cboe_snapshot"><code>cboe_snapshot</code></a> CBOE quotes</p></div>
 </div>
 ```
@@ -38,6 +38,7 @@ with_market
 ## Derivatives of the calibration
 
 ```@docs
+sensitivities
 market_inputs
 split_market_inputs
 calibrated_parameters

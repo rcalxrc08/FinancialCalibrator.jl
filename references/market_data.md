@@ -35,4 +35,5 @@ without one): the JSON surface need not be a grid, and a missing point is no lon
   Before, the loader used `/365` and the adapter 30/360, so the forward rebuilt from the adapted curves missed the
   parity forward (5053.20 against 5052.47 on a 4-month SPX expiry of the test chain).
 - The sample data is `data/json/*Dax22Aug2016.json`.
-- `ImpliedCurve` prepends the point `0 => 0` so the integrated dividend over a maturity is not the spot value at that maturity.
+- `ImpliedCurve` holds the zero rates of the maturities, with a constant rate between them: its integral to a quoted maturity is
+  the quoted rate times the maturity (since FinancialMonteCarlo 0.13.1; before, linear from zero, it swung around the quotes).

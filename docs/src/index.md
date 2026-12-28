@@ -82,10 +82,8 @@ quotes, the spot, the dividends and the rates, by the implicit function theorem.
 ```
 
 ```@example quickstart
-J = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), market_inputs(und, mkt))
-∂p = split_market_inputs(mkt, J)   # the columns by name: vols, spot, dividends, rates
-∂p_∂v = reduce(hcat, ∂p.vols)      # parameters × quotes, maturity by maturity
-size(∂p_∂v)
+∂p = sensitivities(res)   # by parameter, then by input: vols, spot, dividends, rates
+∂p.σ.vols[end]            # the volatility of the model, to the quotes of the last maturity
 ```
 
 ```@raw html
@@ -98,7 +96,7 @@ fit in bp, and the response of the parameters to a parallel shift of the surface
 e = 1e4 .* (flatview(res.ModelVolatility) .- flatview(mkt.Volatility))
 used = filter(!isnan, e)
 (rms = sqrt(sum(abs2, used) / length(used)), largest = maximum(abs, used),
- parallel_shift = vec(sum(∂p_∂v; dims = 2)))   # ∂p* when every quote moves
+ parallel_shift = map(s -> sum(flatview(s.vols)), ∂p))   # ∂p* when every quote moves
 ```
 
 ## The mathematics in short
