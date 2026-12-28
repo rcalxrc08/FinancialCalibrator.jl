@@ -14,28 +14,16 @@ using ChainRulesCore: ChainRulesCore, RuleConfig, NoForwardsMode, NoReverseMode,
 using ImplicitDifferentiation: ImplicitFunction
 using Mooncake: Mooncake, CoDual, NoRData, primal, tangent, zero_rdata, zero_fcodual, build_rrule, @is_primitive, @zero_derivative, DefaultCtx, ReverseMode
 
-# The setup of the implicit function does not depend on the inputs being differentiated (they enter through
-# implicit_variables), so it has no derivative; without this, Mooncake would differentiate it, and fail on the copies
-# of the quotes from the GPU. Its result holds the arguments (the model, the market data), but no tangent flows into it:
-# the rule of implicit_variables gives the implicit function no cotangent.
-@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.implicit_calibration), Vararg}
-# The loss cache depends neither on the parameters nor on the quotes being differentiated (which quotes enter is a
-# selection), so it has no derivative either; the loss and vol_errors build it when it is not passed. On the device it
-# copies the vega mask to the host, whose CUDA copy has a try/finally that Mooncake rejects (#41).
-@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.loss_cache), Vararg}
-# the widening of the plan of the cache where the objective of the optimizer is Inf (#47): no derivative
-@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.widen_plan!), Vararg}
-# the check of the prices, a reduction of several device arrays there
-@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.check_prices), Any, Any, Any}
+# The constants for differentiation of the package. The list, and what is left out of it here, is in src/03_loss/constants.jl. Among them
+# implicit_calibration, which Mooncake would differentiate, failing on the copies of the quotes from the GPU (its result holds the model and the
+# market data, but the rule of implicit_variables gives it no cotangent), and loss_cache, which on the device copies the vega mask to the host with a
+# try/finally that Mooncake rejects (#41).
+for f in setdiff(FinancialCalibrator.CONSTANTS, FinancialCalibrator.NOT_MOONCAKE)
+    @eval @zero_derivative DefaultCtx Tuple{$(typeof(f)), Vararg}
+end
 # The result of a calibration, captured by the functions that differentiate it (#75), is a constant: no tangents for the
 # market data, the plan (a dictionary behind a lock, FFTW's pointers) and the options of Optim it holds.
 Mooncake.tangent_type(::Type{<:Union{CalibratedData, CalibrationCache, CalibrationState}}) = Mooncake.NoTangent
-# Its checks, and the setup that depends on it only.
-@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.check_differentiable), Any}
-@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.check_market_inputs), Any, Any}
-@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.market_numbers), Any, Any}
-@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.market_at), Any, Any}
-@zero_derivative DefaultCtx Tuple{typeof(FinancialCalibrator.deprecated_form), Any, Any}
 
 struct NoModesConfig <: RuleConfig{Union{NoForwardsMode, NoReverseMode}} end
 
