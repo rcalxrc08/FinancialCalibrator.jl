@@ -31,9 +31,18 @@ activity_of(::Type{<:BatchDuplicated{<:Any, W}}, T) where {W} = BatchDuplicated{
 activity_of(::Type{<:BatchDuplicatedNoNeed{<:Any, W}}, T) where {W} = BatchDuplicatedNoNeed{T, W}
 implicit_activity(RT, implicit) = activity_of(RT, output_type(implicit))
 
+# With set_runtime_activity, market inputs that are constant only at run time come with themselves as their tangent or shadow. The rules of
+# ImplicitDifferentiation take that for a derivative (ImplicitDifferentiation.jl#247): a wrong number in forward mode, and in reverse mode
+# the adjoint added to the market of the caller.
+constant_market(inputs::Const) = true
+constant_market(inputs::Union{Duplicated, DuplicatedNoNeed}) = inputs.dval === inputs.val
+constant_market(inputs::Union{BatchDuplicated, BatchDuplicatedNoNeed}) = first(inputs.dval) === inputs.val
+
 function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(calibrated_variables)}, RT::Type{<:Annotation}, inputs::Annotation, setup::Vararg{Annotation, N}) where {N}
     implicit = implicit_calibration(map(a -> a.val, setup)...)
-    return variables_return(config, EnzymeRules.forward(config, Const(implicit), implicit_activity(RT, implicit), inputs))
+    activity = implicit_activity(RT, implicit)
+    constant_market(inputs) && return variables_return(config, EnzymeRules.forward(config, Const(implicit), activity, Const(inputs.val)))
+    return variables_return(config, EnzymeRules.forward(config, Const(implicit), activity, inputs))
 end
 
 variables_shadow(::RevConfig{<:Any, true, 1}, shadow) = first(shadow)
@@ -51,7 +60,7 @@ end
 
 function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(calibrated_variables)}, RT::Type{<:Annotation}, tape, inputs::Annotation, setup::Vararg{Annotation, N}) where {N}
     implicit, implicit_tape = tape
-    EnzymeRules.reverse(config, Const(implicit), implicit_activity(RT, implicit), implicit_tape, inputs)
+    constant_market(inputs) || EnzymeRules.reverse(config, Const(implicit), implicit_activity(RT, implicit), implicit_tape, inputs)
     # no derivative for the setup; an active number (that of a setting) needs a zero
     return (nothing, map(a -> a isa Active ? zero(a.val) : nothing, setup)...)
 end
