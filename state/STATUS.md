@@ -3,15 +3,18 @@
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
 an agent reads first._ Updated: 2026-12-29
 
-**`master` is ahead of 0.7.5 with a breaking change: the next release is 0.8.0, on the author's word** (then the compat of FinancialCalibrator in `docs/`, `benchmark/`, `benchmark/backends/` and `test/reactant/` too). Its notes, so far:
+**0.8.0 (2026-12-29, LocalRegistry), breaking.** Its notes:
 
 - Breaking: `AnalyticMethod` is no longer exported (#112, D-013). Code that takes it from here loads its package: `using FinancialCalibrator, FinancialClosedForms`.
 - Breaking: the result of `calibrate` and `solve!` is numbers, with the calibrated model as `res.model` (#97, D-035). `sensitivities` and `calibrated_parameters` take the calibration instead of its result: `calibration = init(CalibrationProblem(model, und, method, mkt));
   res = solve!(calibration); sensitivities(calibration)`.
 - Breaking: the functions of the quotes alone, `calibrated_parameters(model, und, method, mkt, vols)` and `calibrated_parameters_function`, deprecated since 0.7, are gone.
-- GPU tests of #97: 64 of 64 (MX150, 2026-12-29).
+- GPU tests of #97 and #125: 64 of 64 (MX150, 2026-12-29).
+- `benchmark/backends/stages.jl`: the chain from the market to an exotic by stage and backend, measured on Heston ("From the market to an exotic" in `docs/src/backends.md`). ForwardDiff inside the calibration, a reverse backend outside.
 - One Hessian of the loss for each solution (#125, D-036): the derivatives of a calibration in the market no longer compute it again for each chunk of inputs, gradient or exotic.
 - Fixed: with Enzyme and `set_runtime_activity`, a market that is constant only at run time had a derivative in forward mode, and was written into in reverse mode.
+
+- Needs FinancialToolbox 0.8.15 (its #140): before it, Enzyme in forward mode as `conditions_backend` could give a wrong gradient without an error (0.2% on the synthetic market of the tests, on aarch64; right on x86). The tests and the docs take FinancialFFT 0.11.13.
 
 **2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
 their Dupire check moved to FinancialClosedForms.jl.
