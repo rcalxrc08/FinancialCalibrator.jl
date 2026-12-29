@@ -10,6 +10,7 @@ an agent reads first._ Updated: 2026-12-29
   res = solve!(calibration); sensitivities(calibration)`.
 - Breaking: the functions of the quotes alone, `calibrated_parameters(model, und, method, mkt, vols)` and `calibrated_parameters_function`, deprecated since 0.7, are gone.
 - GPU tests of #97: 64 of 64 (MX150, 2026-12-29).
+- One Hessian of the loss for each solution (#125, D-036): the derivatives of a calibration in the market no longer compute it again for each chunk of inputs, gradient or exotic.
 
 **2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
 their Dupire check moved to FinancialClosedForms.jl.

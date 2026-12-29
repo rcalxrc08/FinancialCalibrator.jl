@@ -169,10 +169,10 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             empty!(memo)
             @test ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), x0) ≈ J rtol = 1e-12
             @test only(memo)[1] == x0
-            # the conditions are linear in the market (#49, #75): the byproduct of the solver
+            # the conditions are linear in the market (#49, #75) and in the variables: the byproduct of the solver
             z = only(memo)[3]
             @test z isa FC.LinearInputs
-            # inferred for every way ImplicitDifferentiation calls them, and g₀ reused only where x is not differentiated
+            # inferred for every way ImplicitDifferentiation calls them
             forward = (x = AutoForwardDiff(), y = AutoForwardDiff())
             implicit = FC.implicit_calibration(calibration, AutoForwardDiff(), forward)
             cond, ys = implicit.conditions, only(memo)[2]
@@ -184,12 +184,16 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             @inferred cond(x0, yd, z)
             # and the implicit function as a whole on dual inputs: no run-time dispatch in a calibration's derivatives (#103)
             @test first(@inferred(implicit(Xd))) isa Vector{eltype(Xd)}
-            @test FC.reuse_gradient(Xd, ys, z, Val(false)) && FC.reuse_gradient(x0 .+ 1e-6, ys, z, Val(false))
-            @test !FC.reuse_gradient(x0, ys, z, Val(false)) && !FC.reuse_gradient(x0, yd, z, Val(true))
-            # with dual variables (ForwardDiff for y), a plain-array call at the solution is the derivative in the market
-            @test FC.reuse_gradient(x0, ys, z, Val(true))
-            # the gradient of the loss that g₀ stands for
-            @test FC.loss_gradient(calibration.problem, FC.market_at(calibration, x0)..., AutoForwardDiff(), x0[1:n], ys) == z.g0
+            # the Jacobian by name, from H and B without the implicit function
+            flat(s) = [flatview(s.vols); s.spot; s.dividends; s.rates]
+            named = sensitivities(calibration)
+            @test only(memo)[3] === z
+            @test reduce(vcat, [permutedims(flat(s)) for s in named]) ≈ J rtol = 1e-10
+            # another backend for the conditions or the variables: computed again, by it
+            @test implicit.solver(x0)[2] === z
+            other = FC.implicit_calibration(calibration, AutoForwardDiff(; chunksize = 1), forward).solver(x0)[2]
+            @test other !== z
+            @test other.H ≈ z.H rtol = 1e-10
             # recalibrating agrees: a quote, the spot, the dividend and the rate of a maturity. The bumps of 1e-6 are far below
             # the tolerance of the first stage: the polish brings each solution to its own optimum.
             recalibrate(i, h) = calibrated_parameters(calibration, x0 .+ h .* (eachindex(x0) .== i))
@@ -262,8 +266,8 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             s = sensitivities(calibration)
             @test keys(s) == (:η, :λ, :α) && length(s.η) == 2 && length(s.λ) == 1
             rows = split_market_inputs(smkt, ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), market_inputs(und0, smkt)))
-            @test [s.η[1].spot, s.η[2].spot, s.λ[1].spot, s.α.spot] == rows.spot
-            @test s.η[2].vols[3] == rows.vols[3][2, :]
+            @test [s.η[1].spot, s.η[2].spot, s.λ[1].spot, s.α.spot] ≈ rows.spot rtol = 1e-10
+            @test s.η[2].vols[3] ≈ rows.vols[3][2, :] rtol = 1e-10
         end
     end
 

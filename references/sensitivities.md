@@ -5,8 +5,9 @@ _Stage 05 reference._ (Layer 3 reference: stable facts, loaded only when a stage
 `src/05_sensitivities/sensitivities.jl`: `calibrated_parameters` (the solver and the conditions are structs there; `implicit_variables` is
 the call of the implicit function, a separate function for the Mooncake rule) wraps the calibration in `ImplicitDifferentiation.ImplicitFunction`:
 `CalibrationSolver` (the solution of the calibration at its own inputs; elsewhere `optimal_variables` on plain numbers, on the cache
-of the calibration at the new spot, dividends and rates, from the last solution) and `CalibrationConditions` (∇ᵧL by `DI.gradient` with `conditions_backend`; ∇ᵧL(y, x₀) + B (x - x₀) with the byproduct `LinearInputs` of the solver, so that the inputs enter by one matrix-vector product, D-010, #49, D-022; on the device B is a device matrix and the product one reduction per variable, #50), which
-ImplicitDifferentiation differentiates with `implicit_backends` (x: the market inputs, y: the parameters), `MatrixRepresentation`
+of the calibration at the new spot, dividends and rates, from the last solution) and `linear_conditions`: g₀ + H (y - y₀) + B (x - x₀) with the byproduct `LinearInputs` of the solver, so that no pricing is differentiated
+from outside (D-010, #49, D-022, D-036; on the device B is a device matrix and its product one reduction per variable, #50). The solver computes g₀ = ∇ᵧL by `DI.gradient` with `conditions_backend` and H as its Jacobian with
+`implicit_backends.y`, once for each solution and pair of backends. ImplicitDifferentiation differentiates the linear conditions with `implicit_backends` (x: the market inputs, y: the parameters), `MatrixRepresentation`
 and `DirectLinearSolver`, with DifferentiationInterface's strict check of the prepared pullbacks (the default). It
 was off (`strict = Val(false)`) from 2026-11-12 to 2026-12-12: Zygote's cotangent of `sum(p)` was then a lazy vector,
 not the `Vector` the pullback was prepared with. Now it is a `Vector`, or with PatternVectors loaded (by FinancialFFT) a

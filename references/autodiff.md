@@ -34,9 +34,9 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   same defect on such an `x` (read in the code, not run): annotate it `Const`. The derivatives of the calibration in `x` itself are not concerned.
 - Enzyme as an inner backend of the implicit function (`conditions_backend`, `implicit_backends.x`/`.y`, #41 group 2):
   next to ForwardDiff it needs no runtime activity since FinancialToolbox 0.8.7 (rcalxrc08/FinancialToolbox.jl#108: no
-  identity call returns the constant strikes into the tuple of a broadcast of duals) and #61 (each branch of the
-  conditions returns an array of its own, instead of a variable holding the constant g₀ or a computed gradient: Enzyme
-  reverse as `x`). Checked 2026-12-12 on the mixture (`x`, `y`, conditions) and Black–Scholes/Cos (conditions, tested).
+  identity call returns the constant strikes into the tuple of a broadcast of duals) and #61. Since D-036 the conditions are a line in `x` and `y`: as `x` a backend differentiates
+  one matrix-vector product, and the roles of `y` and of the conditions meet only once, in the Hessian that the solver keeps. With Enzyme's forward mode for the conditions that Hessian was wrong on a closed form
+  (0.75825 for 0.76007 on Black–Scholes, on the machines where the compiler does not inline `primal_value`): rcalxrc08/FinancialToolbox.jl#140. Checked 2026-12-12 on the mixture (`x`, `y`, conditions) and Black–Scholes/Cos (conditions, tested).
   VG/Lewis and Heston/Cos fail to compile in all three roles: `IllegalTypeAnalysisException` in Base's complex `sqrt`
   and `ssqs` (complex division) of duals, whose `ldexp` ForwardDiff differentiates as `exp2(k)` with a run-time `k`;
   Enzyme alone fails on `x * exp2(exponent(x))` (EnzymeAD/Enzyme.jl#4193). A dual `ldexp` that scales the partials with

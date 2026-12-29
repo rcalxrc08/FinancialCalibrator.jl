@@ -89,7 +89,7 @@ struct CalibrationCache{V <: AbstractVector, X <: AbstractVector{<:Real}, Q, T <
     variables::X
     value::Base.RefValue{T}
     inputs::V
-    memo::Vector{Tuple{V, X, Q}}
+    memo::Vector{Tuple{V, X, Q, Any}}
     lock::ReentrantLock
 end
 Base.show(io::IO, cache::CalibrationCache) = print(io, "CalibrationCache(", nameof(typeof(cache.problem.model)), ", ", nameof(typeof(cache.problem.method)), ", ", sum(length, cache.loss_cache.quoted), " quotes, ", length(cache.loss_cache.active), " maturities)")
