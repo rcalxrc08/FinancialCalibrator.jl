@@ -32,6 +32,8 @@ const HESTON_ERRORS = let (und, mkt) = adapter(retriever(CalibrationID("Dax", "2
     (model = model, mkt = mkt, cache = FC.loss_cache(model, und, CosMethod(1024), mkt))
 end
 heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON_ERRORS.mkt, HESTON_ERRORS.cache)
+# one of two arrays, chosen at run time: whether the result is a constant is not known to Enzyme when it compiles
+@noinline one_of(use, a, b) = use ? a : b
 
 @testset "Models and methods" begin
     progress("Models and methods")
@@ -157,6 +159,15 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             @test vec(DI.gradient(x -> dot(w, calibrated_parameters(calibration, x)), enzyme(Enzyme.Reverse), x0)) ≈ transpose(J) * w rtol = 1e-10
             if name == "BlackScholes"
                 @test vec(DI.gradient(x -> dot(w, calibrated_parameters(calibration, x)), enzyme(Enzyme.Forward), x0)) ≈ transpose(J) * w rtol = 1e-10
+                # a market that is constant only at run time: no derivative, and it is not written into (ImplicitDifferentiation.jl#247)
+                market = copy(x0)
+                price(q, market, constant) = q[1] * dot(w, calibrated_parameters(calibration, one_of(constant, market, q[end] .* market)))
+                @testset "market constant at run time: $constant, $mode, $n inputs" for constant in (true, false), mode in (Enzyme.Reverse, Enzyme.Forward), n in 1:2
+                    ∂scale = constant ? 0.0 : dot(transpose(J) * w, x0)
+                    exact = n == 1 ? [dot(w, p) + ∂scale] : [dot(w, p), ∂scale]
+                    @test collect(first(Enzyme.gradient(Enzyme.set_runtime_activity(mode), price, ones(n), Enzyme.Const(market), Enzyme.Const(constant)))) ≈ exact rtol = 1e-10
+                    @test market == x0
+                end
                 # Enzyme forward for the conditions, under ForwardDiff's x and y, without runtime activity since
                 # FinancialToolbox 0.8.7 (rcalxrc08/FinancialToolbox.jl#108, #41 group 2): its gradient comes as Enzyme's
                 # TupleArray (JuliaDiff/DifferentiationInterface.jl#754), converted (#61)
