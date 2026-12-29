@@ -19,7 +19,7 @@ FinancialCalibrator = {path = ".."}
 [compat]
 Documenter = "1"
 FinancialCalibrator = "0.8"
-FinancialFFT = "0.11.11"
+FinancialFFT = "0.11.13"
 FinancialMonteCarlo = "0.13"
 FinancialToolbox = "0.8.7"
 ForwardDiff = "0.10, 1"

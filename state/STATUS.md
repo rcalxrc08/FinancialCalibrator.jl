@@ -14,6 +14,8 @@ an agent reads first._ Updated: 2026-12-29
 - One Hessian of the loss for each solution (#125, D-036): the derivatives of a calibration in the market no longer compute it again for each chunk of inputs, gradient or exotic.
 - Fixed: with Enzyme and `set_runtime_activity`, a market that is constant only at run time had a derivative in forward mode, and was written into in reverse mode.
 
+- Needs FinancialToolbox 0.8.15 (its #140): before it, Enzyme in forward mode as `conditions_backend` could give a wrong gradient without an error (0.2% on the synthetic market of the tests, on aarch64; right on x86). The tests and the docs take FinancialFFT 0.11.13.
+
 **2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
 their Dupire check moved to FinancialClosedForms.jl.
 
