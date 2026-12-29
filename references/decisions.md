@@ -550,8 +550,11 @@ were set at the same time.
 
 - **Decision:** the solver of the implicit function returns H = ∇²ᵧL next to B and g₀ (D-010), and the conditions are g₀ + H (y - y₀) + B (x - x₀) (`linear_conditions`). The memo of the calibration keeps them, with the two backends
   that computed them: `conditions_backend` for the gradient, `implicit_backends.y` for its Jacobian. `sensitivities` solves H J = -B itself (`variables_jacobian`), without ImplicitDifferentiation.
-- **Why:** ImplicitDifferentiation takes the derivative of the conditions in y at each call: a Hessian of the loss for each chunk of ForwardDiff's inputs (6 for the 61 inputs of a DAX calibration) and for each gradient of a reverse
+- **Why:** ImplicitDifferentiation takes the derivative of the conditions in y at each call: a Hessian of the loss for each chunk of ForwardDiff's inputs (11 for the 127 inputs of a DAX calibration) and for each gradient of a reverse
   backend. It is the same matrix, at the solution.
+- **Time** (idle i7-8550U, Julia 1.13.4, Heston with `CosMethod(1e-6)` on a DAX surface of 99 quotes, the calibration already done, with the partials of rcalxrc08/FinancialFFT.jl#205 too): the gradient of `calibrated_parameters` in the
+  market takes 44 to 1.1 ms with ForwardDiff, 3.9 to 0.28 with Mooncake, Zygote and Enzyme in reverse mode, 32 to 0.97 with Enzyme in forward mode. `sensitivities(f, calibration)` of an Asian option by Monte Carlo: 181 to 137 ms with
+  ForwardDiff, 151 to 87 with Mooncake, 73 to 32 with Enzyme in reverse mode: what is left is the simulation.
 - **Consequences:** no backend of the caller differentiates a pricing in `calibrated_parameters`, so they all cost about the same, compile less, and a second derivative of the same calibration costs a linear system. A value at other inputs
   computes H and B whether they are used or not: a few percent of its calibration. The conditions no longer choose between g₀ and a new gradient (`reuse_gradient`, `dual_variables`: gone).
 - **Rejected:** `sensitivities` through the ChainRules rule of the implicit function, one Hessian for each call: right, but the same matrix again for each exotic, and nothing for who differentiates `calibrated_parameters` with ForwardDiff.
