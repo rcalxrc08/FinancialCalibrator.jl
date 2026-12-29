@@ -34,9 +34,7 @@ implicit_activity(RT, implicit) = activity_of(RT, output_type(implicit))
 # With set_runtime_activity, market inputs that are constant only at run time come with themselves as their tangent or shadow. The rules of
 # ImplicitDifferentiation take that for a derivative (ImplicitDifferentiation.jl#247): a wrong number in forward mode, and in reverse mode
 # the adjoint added to the market of the caller.
-constant_market(inputs::Const) = true
-constant_market(inputs::Union{Duplicated, DuplicatedNoNeed}) = inputs.dval === inputs.val
-constant_market(inputs::Union{BatchDuplicated, BatchDuplicatedNoNeed}) = first(inputs.dval) === inputs.val
+constant_market(inputs::Annotation) = inputs isa Const || (inputs.dval isa Tuple ? first(inputs.dval) : inputs.dval) === inputs.val
 
 function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(calibrated_variables)}, RT::Type{<:Annotation}, inputs::Annotation, setup::Vararg{Annotation, N}) where {N}
     implicit = implicit_calibration(map(a -> a.val, setup)...)
