@@ -2,16 +2,18 @@
 # without the layout of its inputs (#94).
 
 """
-    sensitivities(res::CalibratedData)
-    sensitivities(f, res::CalibratedData; autodiff)
+    sensitivities(calibration)
+    sensitivities(f, calibration; autodiff)
 
-The sensitivities to the market of the calibration `res`, by name: `vols`, `spot`, `dividends` and `rates`, shaped as the
+The sensitivities to the market of a `calibration`, from [`init`](@ref) and run by [`solve!`](@ref), by name: `vols`, `spot`, `dividends` and `rates`, shaped as the
 market (`vols[i][j]` is the `j`-th strike of maturity `i`, `dividends` and `rates` have an entry per maturity).
 
 Without a function, those of every calibrated parameter, under the names of the model:
 
 ```julia
-s = sensitivities(res)
+calibration = init(CalibrationProblem(model, und, method, mkt))
+res = solve!(calibration)
+s = sensitivities(calibration)
 s.κ.vols[3]     # ∂κ/∂(the quoted volatilities of the third maturity)
 s.κ.spot
 ```
@@ -21,7 +23,7 @@ A parameter that is a tuple, as the volatilities of a `LogNormalMixture`, gives 
 With a function `f(model, und, rate)`, those of the number it returns, for example the price of an exotic, and `value`, that number:
 
 ```julia
-s = sensitivities(res) do model, und, rate
+s = sensitivities(calibration) do model, und, rate
     pricer(model, und, rate, mc, AsianFixedStrikeOption(1.0, 100.0))
 end
 s.value
@@ -38,18 +40,18 @@ left out of the loss has a zero sensitivity. First derivatives only.
 # Arguments
 - `f`: a function of the model, the underlying and the zero rate that returns a number, differentiable by `autodiff`. A Monte Carlo
   price needs the same random numbers at every call: a fixed seed.
-- `res`: the result of [`calibrate`](@ref) or [`solve!`](@ref).
+- `calibration`: the calibration, from [`init`](@ref) or [`with_market`](@ref), after its [`solve!`](@ref).
 - `autodiff`: the backend (ADTypes) that differentiates `f`; ForwardDiff when it is loaded and finite differences otherwise by default.
 """
-function sensitivities(res::CalibratedData)
-    (; model, market) = res.state.cache.problem
-    J = market_jacobian(x -> calibrated_parameters(res, x), res)
+function sensitivities(calibration::CalibrationCache)
+    (; model, market) = calibration.problem
+    J = market_jacobian(x -> calibrated_parameters(calibration, x), calibration.inputs)
     return by_parameter(FinancialMonteCarlo.get_parameters(model), [split_market_inputs(market, row) for row in eachrow(J)])
 end
-function sensitivities(f, res::CalibratedData; autodiff::ADTypes.AbstractADType = default_backend())
-    check_differentiable(res)
-    (; model, underlying, market, parametrization) = res.state.cache.problem
-    T, y = market.TimeToMaturity, res.state.variables
+function sensitivities(f, calibration::CalibrationCache; autodiff::ADTypes.AbstractADType = default_backend())
+    check_differentiable(calibration)
+    (; model, underlying, market, parametrization) = calibration.problem
+    T, y = market.TimeToMaturity, calibration.variables
     k, m = length(y), length(T)
     # in the variables and not in the parameters: those that the parametrization fixes are not differentiated
     function value(u)
@@ -59,14 +61,14 @@ function sensitivities(f, res::CalibratedData; autodiff::ADTypes.AbstractADType 
     end
     numbers = Array(market_numbers(underlying, market))
     V, ∂V = DI.value_and_gradient(value, autodiff, [y; numbers])
-    J = market_jacobian(x -> calibrated_variables(x, res, default_backend(), (x = default_backend(), y = default_backend())), res)
+    J = market_jacobian(x -> calibrated_variables(x, calibration, default_backend(), (x = default_backend(), y = default_backend())), calibration.inputs)
     # through the variables, and directly in the spot and the curves
     direct = [zeros(eltype(numbers), size(J, 2) - length(numbers)); ∂V[(k+1):end]]
     return (value = V, split_market_inputs(market, mul!(direct, transpose(J), ∂V[1:k], true, true))...)
 end
 # A column per market input, on the host. With the quotes on a device the inputs go there inside the differentiated function:
 # ForwardDiff writes the directions of a Jacobian one number at a time, which a device refuses.
-market_jacobian(g, res) = DI.jacobian(x -> g(inputs_as(res.state.inputs, x)), default_backend(), Array(res.state.inputs))
+market_jacobian(g, inputs) = DI.jacobian(x -> g(inputs_as(inputs, x)), default_backend(), Array(inputs))
 inputs_as(::Array, x) = x
 inputs_as(inputs::AbstractArray, x) = copyto!(similar(inputs, eltype(x)), x)
 # `rows` has an entry per number of parameter_vector(parameters); a tuple of numbers takes one for each

@@ -85,36 +85,39 @@
         @test res64.OptimalParam ≈ [0.25] rtol = 1e-5
         @test eltype(flatview(res64.ModelVolatility)) == Float64
         # the smiles, with the quote of low vega left out: NaN there, the errors of the polish elsewhere
-        res = calibrate(model, und, AnalyticMethod(), mkt)
+        calibration = init(CalibrationProblem(model, und, AnalyticMethod(), mkt))
+        res = solve!(calibration)
         cache = FC.loss_cache(model, und, AnalyticMethod(), mkt)
         @test cache.quoted[1] == 1:4 && isnan(res.ModelVolatility[1][5])
         @test count(isnan, flatview(res.ModelVolatility)) == 1
-        calibrated = FinancialMonteCarlo.with_parameters(model, res.OptimalParam)
-        @test all(res.ModelVolatility[i][cache.quoted[i]] ≈ FC.model_volatilities(calibrated, S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
+        @test res.model === FinancialMonteCarlo.with_parameters(model, res.OptimalParam)
+        @test all(res.ModelVolatility[i][cache.quoted[i]] ≈ FC.model_volatilities(res.model, S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
         # the derivatives of the calibrated parameters, a column per quote: on Black–Scholes every quote in the loss weighs
         # the same, the quotes left out nothing
         n = sum(length, cache.quoted)
         x0 = market_inputs(und, mkt)
-        J = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), x0)
+        J = ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), x0)
         @test size(J) == (1, length(x0))
         ∂σ_∂v = J[1:length(flatview(mkt.Volatility))]
         @test ∂σ_∂v[cache.flat.positions] ≈ fill(1 / n, n) rtol = 1e-8
         @test count(iszero, ∂σ_∂v) == length(∂σ_∂v) - n
         # the closed form does not see the market: a volatility for a volatility, whatever the spot, the dividends and the rates
         @test norm(J[(length(∂σ_∂v)+1):end]) < 1e-10
-        @test Zygote.gradient(x -> sum(calibrated_parameters(res, x)), x0)[1] ≈ vec(J) rtol = 1e-10
-        # the surface itself is flattened by the form of the quotes alone (deprecated)
-        @test (@test_deprecated calibrated_parameters(model, und, AnalyticMethod(), mkt, mkt.Volatility)) == res.OptimalParam
-        @test_throws DimensionMismatch calibrated_parameters(model, und, AnalyticMethod(), mkt, grid.Volatility)
+        @test Zygote.gradient(x -> sum(calibrated_parameters(calibration, x)), x0)[1] ≈ vec(J) rtol = 1e-10
+        # the result is numbers (#97): it goes to a file and comes back
+        file = IOBuffer()
+        serialize(file, res)
+        saved = deserialize(seekstart(file))
+        @test saved.model == res.model && saved.OptimalParam == res.OptimalParam && isequal(flatview(saved.ModelVolatility), flatview(res.ModelVolatility))
         # the implicit function is inferred (Enzyme's rules need it): ArraysOfArrays' flatview is a Union, the package reads
         # the storage of the quotes, which MarketData checks to hold the quotes only
-        setup = (res, FC.default_backend(), (x = FC.default_backend(), y = FC.default_backend()))
+        setup = (calibration, FC.default_backend(), (x = FC.default_backend(), y = FC.default_backend()))
         @test only(Base.return_types(FC.calibrated_variables, (Vector{Float64}, typeof.(setup)...))) == Vector{Float64}
-        longer = FC.VectorOfArrays(zeros(30), mkt.Volatility.elem_ptr, mkt.Volatility.kernel_size, FC.ArraysOfArrays.no_consistency_checks)
+        longer = FC.vectors_between(zeros(30), FC.maturity_offsets(mkt.Volatility))
         @test_throws ArgumentError MarketData(mkt.TimeToMaturity, mkt.MaturityDates, mkt.ZeroRates, mkt.Strikes, longer)
         # Adapt moves the flat vectors and keeps the offsets of the maturities
         moved = FC.Adapt.adapt(Array, mkt)
-        @test moved.Volatility.elem_ptr === mkt.Volatility.elem_ptr && flatview(moved.Strikes) == flatview(mkt.Strikes)
+        @test FC.maturity_offsets(moved.Volatility) === FC.maturity_offsets(mkt.Volatility) && flatview(moved.Strikes) == flatview(mkt.Strikes)
     end
 
     # The market data as an option surface of FinancialMonteCarlo, and back (#56, D-018): the zero rates become one curve
@@ -125,10 +128,10 @@
         und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
         surface = FinancialMonteCarlo.EuropeanOptionSurface(mkt, und)
         zero_rate = ZeroRate(mkt)
-        @test surface.T == mkt.TimeToMaturity && surface.K.elem_ptr == mkt.Strikes.elem_ptr && flatview(surface.K) == flatview(mkt.Strikes)
+        @test surface.T == mkt.TimeToMaturity && length.(surface.K) == length.(mkt.Strikes) && flatview(surface.K) == flatview(mkt.Strikes)
         @test [FinancialMonteCarlo.integral(zero_rate.r, t) for t in mkt.TimeToMaturity] ≈ mkt.ZeroRates .* mkt.TimeToMaturity rtol = 1e-13
         # copies, not views of mkt
-        @test surface.K.data !== mkt.Strikes.data && surface.T !== mkt.TimeToMaturity
+        @test flatview(surface.K) !== flatview(mkt.Strikes) && surface.T !== mkt.TimeToMaturity
         # the prices of the loss, with its call flags: closed form, COS and Lewis (2026-12-14: equal to 1e-13, 0 and 0)
         @testset "$(nameof(typeof(model))) / $(nameof(typeof(method)))" for (model, method) in ((BlackScholesProcess(0.2), AnalyticMethod()), (HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), CosMethod(256)), (VarianceGammaProcess(0.2, -0.1, 0.2), LewisMethod(100.0, 4001)))
             cache = FC.loss_cache(model, und, method, mkt; min_vega = 0)
@@ -139,7 +142,7 @@
         back = MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), refDate = Date(2016, 8, 22))
         @test back.TimeToMaturity == mkt.TimeToMaturity
         @test back.ZeroRates ≈ mkt.ZeroRates rtol = 1e-13
-        @test back.Strikes.elem_ptr == mkt.Strikes.elem_ptr && flatview(back.Strikes) == flatview(mkt.Strikes) && flatview(back.Volatility) == flatview(mkt.Volatility)
+        @test length.(back.Strikes) == length.(mkt.Strikes) && flatview(back.Strikes) == flatview(mkt.Strikes) && flatview(back.Volatility) == flatview(mkt.Volatility)
         @test first(back.MaturityDates) == Date(2016, 8, 22) + Day(round(Int, 365 * first(mkt.TimeToMaturity)))
         # with the dates of mkt, the round trip is exact in them
         @test MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), maturityDates = mkt.MaturityDates).MaturityDates == mkt.MaturityDates
@@ -361,7 +364,7 @@
             # inferred
             bs = BlackScholesProcess(0.2)
             cache = init(CalibrationProblem(bs, und, CosMethod(256), mkt; parametrization = Parametrization()), FC.DEFAULT_OPTIMIZER, FC.Optim.Options(iterations = 5))
-            @test (@inferred FC.optimal_variables(cache, mkt, cache.loss_cache, cache.start)) isa Vector{Float64}
+            @test (@inferred FC.optimal_variables(cache, mkt, cache.loss_cache, cache.variables)) isa Vector{Float64}
             # the polish (#36): the ForwardDiff chunk from the number of parameters of the model, so the prepared Jacobian,
             # and the loop computed from it, are inferred; a parametrization that changes the number of variables keeps
             # the backend as given
@@ -443,14 +446,15 @@
             @test calibrate(model, und, method, mkt; polish = false).OptimalValue >= res.OptimalValue * (1 - 1e-12)
             # a start point that cannot be priced (a too coarse Lewis gives a negative price): the Inf result, with and
             # without the polish (#38; with it, calibrate used to throw the DomainError of the loss)
-            unpriceable(polish) = calibrate(HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04), und, LewisMethod(100.0, 501), mkt; polish = polish).OptimalValue
-            @test unpriceable(false) == unpriceable(true) == Inf
+            unpriceable(polish) = init(CalibrationProblem(HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04), und, LewisMethod(100.0, 501), mkt); polish = polish)
+            stopped = unpriceable(true)
+            @test solve!(unpriceable(false)).OptimalValue == solve!(stopped).OptimalValue == Inf
+            @test_throws r"cannot be priced" sensitivities(stopped)
             # no model volatility at the quotes left out of the loss
             @test count(isnan, flatview(res.ModelVolatility)) == 9
             # the model volatilities come from the errors of the polish: the same as pricing the surface again
             cache = FC.loss_cache(model, und, method, mkt)
-            calibrated = FinancialMonteCarlo.with_parameters(model, res.OptimalParam)
-            @test all(res.ModelVolatility[i][cache.quoted[i]] ≈ FC.model_volatilities(calibrated, und.S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
+            @test all(res.ModelVolatility[i][cache.quoted[i]] ≈ FC.model_volatilities(res.model, und.S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
             @test res.OptimalValue ≈ FC.loss(res.OptimalParam, model, und, method, mkt)
         end
 
@@ -567,20 +571,22 @@
             model = BlackScholesProcess(0.3)
             method = CosMethod(1024)
             n = sum(length, FC.loss_cache(model, und, method, mkt).quoted)
-            res = calibrate(model, und, method, mkt)
+            calibration = init(CalibrationProblem(model, und, method, mkt))
             x0 = market_inputs(und, mkt)
-            @test calibrated_parameters(res, x0) == res.OptimalParam
+            # before solve! there is no solution to differentiate
+            @test_throws r"run solve!" calibrated_parameters(calibration, x0)
+            res = solve!(calibration)
+            @test calibrated_parameters(calibration, x0) == res.OptimalParam
             i = FC.quote_range(mkt, 4)[5]
             bump(h) = (x = x0 .+ zero(h); x[i] += h; x)
-            ∂σ = ForwardDiff.derivative(h -> calibrated_parameters(res, bump(h)), 0.0)
+            ∂σ = ForwardDiff.derivative(h -> calibrated_parameters(calibration, bump(h)), 0.0)
             @test ∂σ ≈ [1 / n] rtol = 1e-8
             h = 1e-4
-            @test ∂σ ≈ (calibrated_parameters(res, bump(h)) - calibrated_parameters(res, bump(-h))) / 2h rtol = 1e-4
-            @test_throws DimensionMismatch calibrated_parameters(res, x0[2:end])
+            @test ∂σ ≈ (calibrated_parameters(calibration, bump(h)) - calibrated_parameters(calibration, bump(-h))) / 2h rtol = 1e-4
+            @test_throws DimensionMismatch calibrated_parameters(calibration, x0[2:end])
             # a Hessian that is not that of a minimum is reported, not used in silence (#88)
-            wrong = calibrate(BlackScholesProcess(0.3), und, WrongSecondDerivative(), mkt)
-            right = calibrate(BlackScholesProcess(0.3), und, AnalyticMethod(), mkt)
-            @test wrong.OptimalParam ≈ right.OptimalParam rtol = 1e-8
+            wrong, right = [init(CalibrationProblem(BlackScholesProcess(0.3), und, method, mkt)) for method in (WrongSecondDerivative(), AnalyticMethod())]
+            @test solve!(wrong).OptimalParam ≈ solve!(right).OptimalParam rtol = 1e-8
             @test_logs (:warn, r"negative eigenvalue.*WrongSecondDerivative") sensitivities(wrong)
             @test_logs sensitivities(right)
             # the dividend of DAX is a curve: its flat equivalent at every maturity

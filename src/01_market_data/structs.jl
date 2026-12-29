@@ -72,18 +72,24 @@ end
 function validate_market_data(TimeToMaturity, MaturityDates, ZeroRates, Strikes, Volatility)
     n = length(TimeToMaturity)
     (length(MaturityDates) == n && length(ZeroRates) == n && length(Strikes) == n) || throw(DimensionMismatch("MarketData needs one maturity date, zero rate and smile per maturity: $n maturities, $(length(MaturityDates)) dates, $(length(ZeroRates)) rates, $(length(Strikes)) smiles"))
-    Strikes.elem_ptr == Volatility.elem_ptr || throw(DimensionMismatch("the strikes and the volatilities of MarketData must have the same number of quotes per maturity: $(quote_counts(Strikes)) and $(quote_counts(Volatility))"))
-    all(>(0), diff(Strikes.elem_ptr)) || throw(ArgumentError("every maturity of MarketData must have at least one quote: $(quote_counts(Strikes))"))
+    same_layout(Strikes, Volatility) || throw(DimensionMismatch("the strikes and the volatilities of MarketData must have the same number of quotes per maturity: $(quote_counts(Strikes)) and $(quote_counts(Volatility))"))
+    all(>(0), quote_counts(Strikes)) || throw(ArgumentError("every maturity of MarketData must have at least one quote: $(quote_counts(Strikes))"))
     (exact_storage(Strikes) && exact_storage(Volatility)) || throw(ArgumentError("the strikes and the volatilities of MarketData must store their quotes only (a VectorOfVectors built from vectors of vectors)"))
     return nothing
 end
-quote_counts(v::VectorOfVectors) = diff(v.elem_ptr)
-exact_storage(v::VectorOfVectors) = first(v.elem_ptr) == firstindex(v.data) && last(v.elem_ptr) == lastindex(v.data) + 1
+# The layout of a VectorOfVectors by the public functions of ArraysOfArrays (1.5): the offsets of its vectors in the flat one, on the host also with the
+# quotes on a device, never modified here.
+maturity_offsets(v::VectorOfVectors) = ArraysOfArrays.internal_element_ptr(v)
+same_layout(v::VectorOfVectors, w::VectorOfVectors) = maturity_offsets(v) == maturity_offsets(w)
+quote_counts(v::VectorOfVectors) = innerlengths(v)
+exact_storage(v::VectorOfVectors) = first(maturity_offsets(v)) == firstindex(fused(v)) && last(maturity_offsets(v)) == lastindex(fused(v)) + 1
+# the vectors of `flat` between the offsets; the inner size that ArraysOfArrays asks for is that of the matrices, empty for vectors
+vectors_between(flat::AbstractVector, offsets) = VectorOfArrays(flat, offsets, fill((), length(offsets) - 1), ArraysOfArrays.no_consistency_checks)
 
 # The flat strikes or quotes of MarketData: the storage of the VectorOfVectors, which its constructor checks to hold the
 # quotes only. ArraysOfArrays' flatview is the same vector, but typed as a Union with a view of it (its storage may be
 # longer): the solver of calibrated_parameters would not be inferred, which Enzyme's rules need.
-flat_values(v::VectorOfVectors) = v.data
+flat_values(v::VectorOfVectors) = fused(v)
 
 # The floating point type is the promotion of the types of all the numeric inputs.
 function MarketData(TimeToMaturity::AbstractVector{<:Real}, MaturityDates::AbstractVector{Date}, ZeroRates::AbstractVector{<:Real}, Strikes::AbstractVector{<:AbstractVector{<:Real}}, Volatility::AbstractVector{<:AbstractVector{<:Real}})
@@ -97,10 +103,10 @@ function MarketData(TimeToMaturity::AbstractVector{<:Real}, MaturityDates::Abstr
 end
 
 # The positions of the quotes of maturity i in the flat vector of the quotes, flatview(mktData.Volatility).
-quote_range(mktData::MarketData, i::Integer) = mktData.Volatility.elem_ptr[i]:(mktData.Volatility.elem_ptr[i+1]-1)
+quote_range(mktData::MarketData, i::Integer) = maturity_offsets(mktData.Volatility)[i]:(maturity_offsets(mktData.Volatility)[i+1]-1)
 # The quotes, or strikes, in the layout of the surface of mktData (the offsets of its maturities, on the host) from
 # their flat vector.
-with_surface_layout(mktData::MarketData, flat::AbstractVector) = VectorOfArrays(flat, mktData.Volatility.elem_ptr, mktData.Volatility.kernel_size, ArraysOfArrays.no_consistency_checks)
+with_surface_layout(mktData::MarketData, flat::AbstractVector) = vectors_between(flat, maturity_offsets(mktData.Volatility))
 # The same market data with the quotes `vols`, flat, converted to the array type of its quotes.
 with_volatilities(mktData::MarketData, vols::AbstractVector{<:Real}) = MarketData(mktData.TimeToMaturity, mktData.MaturityDates, mktData.ZeroRates, mktData.Strikes, with_surface_layout(mktData, convert(typeof(flat_values(mktData.Volatility)), vols)))
 

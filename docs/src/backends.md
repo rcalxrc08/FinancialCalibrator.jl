@@ -82,8 +82,9 @@ Main.DocumentationFigures.settings_table()  # hide
 
 ```julia
 using ForwardDiff, Zygote
-res = calibrate(model, und, method, mkt)
-f(x) = calibrated_parameters(res, x)
+calibration = init(CalibrationProblem(model, und, method, mkt))
+solve!(calibration)
+f(x) = calibrated_parameters(calibration, x)
 x₀ = market_inputs(und, mkt)              # the quotes, the spot, the dividends and the rates
 Zygote.jacobian(f, x₀)[1]                 # ∂p*/∂x, a row per parameter
 Zygote.gradient(x -> w' * f(x), x₀)[1]    # wᵀ ∂p*/∂x
@@ -142,7 +143,7 @@ quotes, where a reverse backend needs one pass per parameter and forward mode on
 
 ```julia
 backends = (x = AutoMooncake(; config = nothing), y = AutoForwardDiff())
-calibrated_parameters(res, x; implicit_backends = backends)
+calibrated_parameters(calibration, x; implicit_backends = backends)
 ```
 
 !!! details "Why forward mode, and the cost of one gradient"
@@ -205,10 +206,11 @@ derivatives. The small linear systems, of Levenberg–Marquardt and of the impli
 
 ```julia
 using CUDA, Adapt
-gmkt = adapt(CuArray, mkt)                                      # strikes and volatilities on the device
-res = calibrate(model, und, CosMethod(1024), gmkt)
-x₀ = market_inputs(und, gmkt)                                   # a CuVector, as the quotes
-Zygote.gradient(x -> sum(calibrated_parameters(res, x)), x₀)[1] # a CuVector
+gmkt = adapt(CuArray, mkt)                                              # strikes and volatilities on the device
+calibration = init(CalibrationProblem(model, und, CosMethod(1024), gmkt))
+solve!(calibration)
+x₀ = market_inputs(und, gmkt)                                           # a CuVector, as the quotes
+Zygote.gradient(x -> sum(calibrated_parameters(calibration, x)), x₀)[1] # a CuVector
 ```
 
 On a laptop GPU (NVIDIA MX150) with the DAX surface of 108 quotes, once compiled, in `Float64` with the default first stage:

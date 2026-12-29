@@ -132,48 +132,49 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
                     return sum(abs2, blsimpv.(S0, K, r, t, prices, d, isCall(K)) .- parts.vols[i][quoted[i]]) / 2
                 end
             end
-            res = calibrate(start, und0, method, smkt)
+            calibration = init(CalibrationProblem(start, und0, method, smkt))
+            res = solve!(calibration)
             p = res.OptimalParam
             @test res.OptimalValue ≈ L(p, x0)
             @test norm(ForwardDiff.gradient(q -> L(q, x0), p)) < 1e-9
-            @test calibrated_parameters(res, x0) == p
-            J = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), x0)
+            @test calibrated_parameters(calibration, x0) == p
+            J = ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), x0)
             H = ForwardDiff.hessian(q -> L(q, x0), p)
             # the market inside, the parameters outside (the other way round needs FinancialToolbox 0.8.11)
             ∂g_∂x = transpose(ForwardDiff.jacobian(q -> ForwardDiff.gradient(x -> L(q, x), x0), p))
             @test J ≈ -(H \ ∂g_∂x) rtol = 1e-9
             # reverse mode from outside, through the ChainRules rule of ImplicitDifferentiation
             w = collect(1.0:length(p))
-            @test vec(Zygote.gradient(x -> dot(w, calibrated_parameters(res, x)), x0)[1]) ≈ transpose(J) * w rtol = 1e-10
+            @test vec(Zygote.gradient(x -> dot(w, calibrated_parameters(calibration, x)), x0)[1]) ≈ transpose(J) * w rtol = 1e-10
             # a lazy cotangent (sum): ImplicitDifferentiation must not insist on the type it prepared the pullback with
-            @test vec(Zygote.gradient(x -> sum(calibrated_parameters(res, x)), x0)[1]) ≈ vec(sum(J; dims = 1)) rtol = 1e-10
+            @test vec(Zygote.gradient(x -> sum(calibrated_parameters(calibration, x)), x0)[1]) ≈ vec(sum(J; dims = 1)) rtol = 1e-10
             # Mooncake from outside (the rule of the extension), and Mooncake for the market inside the implicit function
             mc = AutoMooncake(; config = nothing)
-            @test vec(DI.gradient(x -> dot(w, calibrated_parameters(res, x)), mc, x0)) ≈ transpose(J) * w rtol = 1e-10
-            @test vec(DI.gradient(x -> dot(w, calibrated_parameters(res, x; implicit_backends = (x = mc, y = AutoForwardDiff()))), mc, x0)) ≈ transpose(J) * w rtol = 1e-10
+            @test vec(DI.gradient(x -> dot(w, calibrated_parameters(calibration, x)), mc, x0)) ≈ transpose(J) * w rtol = 1e-10
+            @test vec(DI.gradient(x -> dot(w, calibrated_parameters(calibration, x; implicit_backends = (x = mc, y = AutoForwardDiff()))), mc, x0)) ≈ transpose(J) * w rtol = 1e-10
             # Enzyme, through the rules of the extension, which apply ImplicitDifferentiation's Enzyme rules
             enzyme(mode) = AutoEnzyme(; mode = Enzyme.set_runtime_activity(mode), function_annotation = Enzyme.Const)
-            @test vec(DI.gradient(x -> dot(w, calibrated_parameters(res, x)), enzyme(Enzyme.Reverse), x0)) ≈ transpose(J) * w rtol = 1e-10
+            @test vec(DI.gradient(x -> dot(w, calibrated_parameters(calibration, x)), enzyme(Enzyme.Reverse), x0)) ≈ transpose(J) * w rtol = 1e-10
             if name == "BlackScholes"
-                @test vec(DI.gradient(x -> dot(w, calibrated_parameters(res, x)), enzyme(Enzyme.Forward), x0)) ≈ transpose(J) * w rtol = 1e-10
+                @test vec(DI.gradient(x -> dot(w, calibrated_parameters(calibration, x)), enzyme(Enzyme.Forward), x0)) ≈ transpose(J) * w rtol = 1e-10
                 # Enzyme forward for the conditions, under ForwardDiff's x and y, without runtime activity since
                 # FinancialToolbox 0.8.7 (rcalxrc08/FinancialToolbox.jl#108, #41 group 2): its gradient comes as Enzyme's
                 # TupleArray (JuliaDiff/DifferentiationInterface.jl#754), converted (#61)
                 enzyme_forward = AutoEnzyme(; mode = Enzyme.Forward, function_annotation = Enzyme.Const)
-                @test vec(Zygote.gradient(x -> dot(w, calibrated_parameters(res, x; conditions_backend = enzyme_forward)), x0)[1]) ≈ transpose(J) * w rtol = 1e-10
+                @test vec(Zygote.gradient(x -> dot(w, calibrated_parameters(calibration, x; conditions_backend = enzyme_forward)), x0)[1]) ≈ transpose(J) * w rtol = 1e-10
             end
-            # the solver of the implicit function (#48): the inputs with their solution are remembered in the result, so that the
+            # the solver of the implicit function (#48): the inputs with their solution are remembered in the calibration, so that the
             # chunks of ForwardDiff, and every gradient at the same inputs, solve once
-            memo = res.state.memo
+            memo = calibration.memo
             empty!(memo)
-            @test ForwardDiff.jacobian(x -> calibrated_parameters(res, x), x0) ≈ J rtol = 1e-12
+            @test ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), x0) ≈ J rtol = 1e-12
             @test only(memo)[1] == x0
             # the conditions are linear in the market (#49, #75): the byproduct of the solver
             z = only(memo)[3]
             @test z isa FC.LinearInputs
             # inferred for every way ImplicitDifferentiation calls them, and g₀ reused only where x is not differentiated
             forward = (x = AutoForwardDiff(), y = AutoForwardDiff())
-            implicit = FC.implicit_calibration(res, AutoForwardDiff(), forward)
+            implicit = FC.implicit_calibration(calibration, AutoForwardDiff(), forward)
             cond, ys = implicit.conditions, only(memo)[2]
             @test @inferred(implicit.solver(x0))[2] === z
             @test norm(@inferred(cond(x0, ys, z))) < 1e-8
@@ -188,38 +189,34 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             # with dual variables (ForwardDiff for y), a plain-array call at the solution is the derivative in the market
             @test FC.reuse_gradient(x0, ys, z, Val(true))
             # the gradient of the loss that g₀ stands for
-            @test FC.loss_gradient(res.state.cache.problem, FC.market_at(res.state, x0)..., AutoForwardDiff(), x0[1:n], ys) == z.g0
+            @test FC.loss_gradient(calibration.problem, FC.market_at(calibration, x0)..., AutoForwardDiff(), x0[1:n], ys) == z.g0
             # recalibrating agrees: a quote, the spot, the dividend and the rate of a maturity. The bumps of 1e-6 are far below
             # the tolerance of the first stage: the polish brings each solution to its own optimum.
-            recalibrate(i, h) = calibrated_parameters(res, x0 .+ h .* (eachindex(x0) .== i))
+            recalibrate(i, h) = calibrated_parameters(calibration, x0 .+ h .* (eachindex(x0) .== i))
             for i in (FC.quote_range(smkt, 2)[3], n + 1, n + 3, n + m + 3), h in (1e-4, 1e-6) .* (i == n + 1 ? und0.S0 : 1)
                 @test J[:, i] ≈ (recalibrate(i, h) - recalibrate(i, -h)) / 2h rtol = 1e-3 atol = 1e-9   # zeros for Black–Scholes, but for the quotes
             end
             # without ForwardDiff, finite differences give the market columns, to the truncation of the outer step (1e-5 here);
             # those of Black–Scholes are zeros, on which the noise of nested differences is 0.5e-9 to 1.7e-9
-            state = res.state
-            columns(backends...) = FC.market_columns(state.cache.problem, FC.market_at(state, x0)..., x0[1:n], ys, backends...)
+            columns(backends...) = FC.market_columns(calibration.problem, FC.market_at(calibration, x0)..., x0[1:n], ys, backends...)
             @test columns(FC.nested_backends(AutoFiniteDiff(), Float64)...) ≈ columns(AutoForwardDiff(), AutoForwardDiff()) rtol = 1e-4 atol = 1e-8
             # the blocks of the Jacobian by name
             blocks = split_market_inputs(smkt, J)
             @test reduce(hcat, blocks.vols) == J[:, 1:n] && blocks.spot == J[:, n+1]
             @test size(blocks.dividends) == size(blocks.rates) == (length(p), m) && blocks.rates == J[:, (end-m+1):end]
-            @test_throws DimensionMismatch calibrated_parameters(res, x0[1:n])
+            @test_throws DimensionMismatch calibrated_parameters(calibration, x0[1:n])
             @test_throws DimensionMismatch split_market_inputs(smkt, x0[1:n])
             # the implicit function theorem needs the optimum
-            unpolished = calibrate(start, und0, method, smkt; polish = false)
+            unpolished = init(CalibrationProblem(start, und0, method, smkt); polish = false)
+            solve!(unpolished)
             @test_throws ArgumentError calibrated_parameters(unpolished, x0)
-            # the forms of the quotes alone, deprecated: the same derivatives
-            v0 = flatview(smkt.Volatility)
-            f = @test_deprecated calibrated_parameters_function(start, und0, method, smkt)
-            @test f(v0) == f(smkt.Volatility) == p
-            @test ForwardDiff.jacobian(f, v0) ≈ J[:, 1:n] rtol = 1e-12
-            @test (@test_deprecated calibrated_parameters(start, und0, method, smkt)) == p
-            old(v) = dot(w, calibrated_parameters(start, und0, method, smkt, v))
-            for backend in (AutoForwardDiff(), AutoZygote(), mc, enzyme(Enzyme.Reverse))
-                @test vec(DI.gradient(old, backend, v0)) ≈ transpose(J[:, 1:n]) * w rtol = 1e-10
-            end
-            @test_throws DimensionMismatch f(v0[1:(end-1)])
+            # another solve!, from the solution: what the first one kept for its derivatives is of no use any more
+            calibrated_parameters(calibration, x0 .* 1.001)
+            again = solve!(calibration)
+            @test isempty(memo) && again.LossCalls < res.LossCalls
+            @test again.OptimalParam ≈ p rtol = 1e-8
+            @test calibrated_parameters(calibration, x0) == again.OptimalParam
+            @test ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), x0) ≈ J rtol = 1e-6
         end
 
         # init and solve! (#94 of FinancialMonteCarlo): calibrate in two steps, and the same calibration on the next market
@@ -229,8 +226,8 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             smkt = synthetic_market(VarianceGammaProcess(0.2, -0.1, 0.2), method)
             start = VarianceGammaProcess(0.25, -0.05, 0.3)
             problem = CalibrationProblem(start, und0, method, smkt)
-            cache = init(problem)
-            res = solve!(cache)
+            calibration = init(problem)
+            res = solve!(calibration)
             direct = calibrate(start, und0, method, smkt)
             @test res.OptimalParam == direct.OptimalParam && res.LossCalls == direct.LossCalls
             @test solve(problem).OptimalParam == direct.OptimalParam
@@ -241,15 +238,15 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             truth = VarianceGammaProcess(0.21, -0.11, 0.19)
             next = synthetic_market(truth, method; S0 = und1.S0)
             next = MarketData(next.TimeToMaturity[2:end], next.MaturityDates[2:end], next.ZeroRates[2:end], next.Strikes[2:end], next.Volatility[2:end])
-            res1 = solve!(with_market(cache, und1, next))
+            res1 = solve!(with_market(calibration, und1, next))
             scratch = calibrate(start, und1, method, next)
             @test res1.OptimalParam ≈ scratch.OptimalParam rtol = 1e-6
             @test res1.LossCalls < scratch.LossCalls
-            # the first result keeps its own market, and its derivatives
-            @test calibrated_parameters(res, market_inputs(und0, smkt)) == res.OptimalParam
-            @test solve!(with_market(cache, smkt)).OptimalParam ≈ res.OptimalParam rtol = 1e-8
-            @test !occursin("Volatility", sprint(show, res)) && occursin("OptimalParam", sprint(show, res))
-            @test occursin("VarianceGammaProcess", sprint(show, cache))
+            # the first calibration keeps its own market, and its derivatives
+            @test calibrated_parameters(calibration, market_inputs(und0, smkt)) == res.OptimalParam
+            @test solve!(with_market(calibration, smkt)).OptimalParam ≈ res.OptimalParam rtol = 1e-8
+            @test !occursin("Volatility", sprint(show, res)) && occursin("VarianceGammaProcess(σ = ", sprint(show, res))
+            @test occursin("VarianceGammaProcess", sprint(show, calibration))
         end
 
         @testset "Shifted LogNormalMixture / Analytic" begin
@@ -258,12 +255,13 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
             smkt = synthetic_market(true_model, AnalyticMethod())
             start = ShiftedProcess(LogNormalMixture((0.2, 0.25), (0.4,)), -0.05)
             loss0 = FC.loss(FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(start)), start, und0, AnalyticMethod(), smkt)
-            res = calibrate(start, und0, AnalyticMethod(), smkt)
+            calibration = init(CalibrationProblem(start, und0, AnalyticMethod(), smkt))
+            res = solve!(calibration)
             @test res.OptimalValue < loss0 / 10
             # by name: a tuple of parameters gives a tuple of sensitivities
-            s = sensitivities(res)
+            s = sensitivities(calibration)
             @test keys(s) == (:η, :λ, :α) && length(s.η) == 2 && length(s.λ) == 1
-            rows = split_market_inputs(smkt, ForwardDiff.jacobian(x -> calibrated_parameters(res, x), market_inputs(und0, smkt)))
+            rows = split_market_inputs(smkt, ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), market_inputs(und0, smkt)))
             @test [s.η[1].spot, s.η[2].spot, s.λ[1].spot, s.α.spot] == rows.spot
             @test s.η[2].vols[3] == rows.vols[3][2, :]
         end

@@ -19,6 +19,7 @@ using FinancialToolbox
 using ForwardDiff
 using Zygote
 using LinearAlgebra
+using Serialization: serialize, deserialize
 
 const FC = FinancialCalibrator
 progress("Packages loaded")

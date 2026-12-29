@@ -70,8 +70,14 @@ end
 CalibrationProblem(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData; parametrization::Parametrization = default_parametrization(model), min_vega::Real = 1e-3) = CalibrationProblem(model, und, pricing_method, mktData, parametrization, min_vega)
 
 # A calibration set up by init: the problem, what the loss needs that does not depend on the parameters (loss_cache, the
-# plan of the pricing method in it), the settings of the search, and the variables the next solve! starts from.
-struct CalibrationCache{problemType <: CalibrationProblem, lossType, optimizerType <: Optim.AbstractOptimizer, optionsType <: Optim.Options, autodiffType <: ADTypes.AbstractADType, polishType <: ADTypes.AbstractADType, variablesType <: AbstractVector{<:Real}}
+# plan of the pricing method in it), the settings of the search, and the last solution, which the next solve! starts from and stage 05
+# differentiates (#97: the result of solve! holds numbers only). A constant for every AD back-end.
+# variables: in the variables of the parametrization, the start of the search before the first solve!. value: the loss there, NaN before the first
+# solve! and Inf where the last one stopped at parameters that cannot be priced, both without a solution to differentiate.
+# inputs: the market inputs of the calibration (market_inputs). memo: the last inputs that were differentiated, with their solution and its byproduct (#48):
+# ForwardDiff differentiates the implicit function in chunks, one call per chunk, each with the same values. A vector of at most one entry, behind a
+# lock: a calibration may be differentiated by several threads.
+struct CalibrationCache{V <: AbstractVector, X <: AbstractVector{<:Real}, Q, T <: AbstractFloat, problemType <: CalibrationProblem, lossType, optimizerType <: Optim.AbstractOptimizer, optionsType <: Optim.Options, autodiffType <: ADTypes.AbstractADType, polishType <: ADTypes.AbstractADType}
     problem::problemType
     loss_cache::lossType
     opt_method::optimizerType
@@ -80,16 +86,20 @@ struct CalibrationCache{problemType <: CalibrationProblem, lossType, optimizerTy
     polish::Bool
     polish_backend::polishType
     verbose::Bool
-    start::variablesType
+    variables::X
+    value::Base.RefValue{T}
+    inputs::V
+    memo::Vector{Tuple{V, X, Q}}
+    lock::ReentrantLock
 end
 Base.show(io::IO, cache::CalibrationCache) = print(io, "CalibrationCache(", nameof(typeof(cache.problem.model)), ", ", nameof(typeof(cache.problem.method)), ", ", sum(length, cache.loss_cache.quoted), " quotes, ", length(cache.loss_cache.active), " maturities)")
 
 """
     init(problem::CalibrationProblem, opt_method = LBFGS(linesearch = MoreThuente()), opt_options = Optim.Options(g_tol = 1e-6); autodiff, polish = true, polish_backend, verbose = false)
 
-Set up a calibration: the quotes that enter the loss and the plan of the pricing method. [`solve!`](@ref) runs it, and
-[`with_market`](@ref) moves it to other quotes. `init` and `solve!` are the functions of CommonSolve.jl;
-`solve(problem, ...)` is `solve!(init(problem, ...))`.
+Set up a calibration: the quotes that enter the loss and the plan of the pricing method. [`solve!`](@ref) runs it,
+[`sensitivities`](@ref) and [`calibrated_parameters`](@ref) differentiate its solution, and [`with_market`](@ref) moves it to other
+quotes. `init` and `solve!` are the functions of CommonSolve.jl; `solve(problem, ...)` is `solve!(init(problem, ...))`.
 
 # Arguments
 - `problem`: the [`CalibrationProblem`](@ref).
@@ -102,50 +112,54 @@ The defaults and what each does are described in [`calibrate`](@ref), which is `
 
 # Examples
 ```julia
-cache = init(CalibrationProblem(model, und, method, mkt), LBFGS())
-res = solve!(cache)
-res_tomorrow = solve!(with_market(cache, mkt_tomorrow))   # starts from the parameters of res
+calibration = init(CalibrationProblem(model, und, method, mkt), LBFGS())
+res = solve!(calibration)
+res.model                                                      # the calibrated model
+s = sensitivities(calibration)                                 # its parameters differentiated in the market
+res_tomorrow = solve!(with_market(calibration, mkt_tomorrow))  # starts from the parameters of res
 ```
 """
 init(problem::CalibrationProblem, opt_method::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, opt_options::Optim.Options = DEFAULT_OPTIONS; kwargs...) = calibration_cache(problem, opt_method, opt_options, start_variables(problem); kwargs...)
 start_variables(problem) = problem.parametrization.from_params(FinancialMonteCarlo.get_parameters(problem.model))
 function calibration_cache(problem, opt_method, opt_options, start; autodiff::ADTypes.AbstractADType = default_backend(), polish::Bool = true, polish_backend::ADTypes.AbstractADType = default_backend(), verbose::Bool = false)
     # what does not depend on the parameters is built once, not at every evaluation of the loss
-    cache = loss_cache(problem.model, problem.underlying, problem.method, problem.market; min_vega = problem.min_vega)
-    return CalibrationCache(problem, cache, opt_method, opt_options, autodiff, polish, polish_backend, verbose, start)
+    loss_data = loss_cache(problem.model, problem.underlying, problem.method, problem.market; min_vega = problem.min_vega)
+    inputs = market_inputs(problem.underlying, problem.market)
+    return CalibrationCache(problem, loss_data, opt_method, opt_options, autodiff, polish, polish_backend, verbose, start, Ref(float(eltype(start))(NaN)), inputs, solution_memo(inputs, start, loss_data), ReentrantLock())
 end
 
 """
-    with_market(cache, [und,] mktData)
+    with_market(calibration, [und,] mktData)
 
-The calibration of `cache` (from [`init`](@ref)) on other quotes `mktData`, and on another underlying `und` if given: the same
+The `calibration` (from [`init`](@ref)) on other quotes `mktData`, and on another underlying `und` if given: the same
 model, pricing method, parametrization and settings. It starts from the parameters of the last [`solve!`](@ref) of
-`cache`, near the new solution when the market has moved a little; `cache` is not changed.
+`calibration`, near the new solution when the market has moved a little; `calibration` is not changed.
 
 # Arguments
-- `cache`: the calibration to move, from `init` or `with_market`.
-- `und`: the new `Underlying`; that of `cache` by default.
+- `calibration`: the calibration to move, from `init` or `with_market`.
+- `und`: the new `Underlying`; that of `calibration` by default.
 - `mktData`: the new quotes, with maturities and strikes of their own.
 """
-with_market(cache::CalibrationCache, mktData::MarketData) = with_market(cache, cache.problem.underlying, mktData)
-function with_market(cache::CalibrationCache, und::FinancialMonteCarlo.AbstractUnderlying, mktData::MarketData)
-    (; model, method, parametrization, min_vega) = cache.problem
+with_market(calibration::CalibrationCache, mktData::MarketData) = with_market(calibration, calibration.problem.underlying, mktData)
+function with_market(calibration::CalibrationCache, und::FinancialMonteCarlo.AbstractUnderlying, mktData::MarketData)
+    (; model, method, parametrization, min_vega) = calibration.problem
     problem = CalibrationProblem(model, und, method, mktData, parametrization, min_vega)
-    return calibration_cache(problem, cache.opt_method, cache.opt_options, copy(cache.start); autodiff = cache.autodiff, polish = cache.polish, polish_backend = cache.polish_backend, verbose = cache.verbose)
+    return calibration_cache(problem, calibration.opt_method, calibration.opt_options, copy(calibration.variables); autodiff = calibration.autodiff, polish = calibration.polish, polish_backend = calibration.polish_backend, verbose = calibration.verbose)
 end
 
 """
-    solve!(cache) -> CalibratedData
+    solve!(calibration) -> CalibratedData
 
-Run the calibration set up by [`init`](@ref): the result is that of [`calibrate`](@ref). The next `solve!` of `cache`, or of
-a [`with_market`](@ref) of it, starts from the parameters found.
+Run the calibration set up by [`init`](@ref): the result is that of [`calibrate`](@ref). `calibration` keeps the solution:
+[`sensitivities`](@ref) and [`calibrated_parameters`](@ref) differentiate it, and the next `solve!` of `calibration`, or of a
+[`with_market`](@ref) of it, starts from it.
 
 # Arguments
-- `cache`: the calibration, from `init` or `with_market`.
+- `calibration`: from `init` or `with_market`.
 """
-function solve!(cache::CalibrationCache)
-    (; model, market, parametrization) = cache.problem
-    x, e, result, iterations, loss_calls = optimal_variables_and_errors(cache, market, cache.loss_cache, cache.start, cache.polish)
+function solve!(calibration::CalibrationCache)
+    (; model, market, parametrization) = calibration.problem
+    x, e, result, iterations, loss_calls = optimal_variables_and_errors(calibration, market, calibration.loss_cache, calibration.variables, calibration.polish)
     warn_if_stopped_by_limit(result)
     # Everything in the float type P of the parameters, which may differ from that of the quotes (a Float64 model on
     # Float32 quotes): the value and the model volatilities are built in P, as the Matrix{P} of the surface before #25
@@ -153,17 +167,27 @@ function solve!(cache::CalibrationCache)
     P = eltype(OptimalParameters)
     OptimalParam = convert(Vector{P}, OptimalParameters)
     # shaped as the surface, on the host: a smile per maturity (#25), NaN at the quotes left out
-    ModelVolatility = VectorOfArrays(fill(P(NaN), length(flat_values(market.Volatility))), copy(market.Volatility.elem_ptr), copy(market.Volatility.kernel_size), ArraysOfArrays.no_consistency_checks)
-    state = CalibrationState(cache, copy(x))
-    e === nothing && return CalibratedData(OptimalParam, P(Inf), ModelVolatility, stage_converged(result, cache.opt_options), iterations, loss_calls, state)
-    # the next solve! starts here
-    cache.start .= x
+    ModelVolatility = vectors_between(fill(P(NaN), length(flat_values(market.Volatility))), copy(maturity_offsets(market.Volatility)))
     # the value and the model volatilities from the errors at the optimum, which the polish has already computed: the
     # surface is not priced again (#22). The errors are maturity by maturity, in the order of the positions of the
     # cache in the flat quotes.
-    positions = cache.loss_cache.flat.positions
-    flat_values(ModelVolatility)[positions] = Array(flat_values(market.Volatility)[positions]) .+ Array(e)
-    return CalibratedData(OptimalParam, P(sum(abs2, e) / 2), ModelVolatility, stage_converged(result, cache.opt_options), iterations, loss_calls, state)
+    if e !== nothing
+        positions = calibration.loss_cache.flat.positions
+        flat_values(ModelVolatility)[positions] = Array(flat_values(market.Volatility)[positions]) .+ Array(e)
+    end
+    OptimalValue = e === nothing ? P(Inf) : P(sum(abs2, e) / 2)
+    keep_solution!(calibration, x, OptimalValue)
+    return CalibratedData(FinancialMonteCarlo.with_parameters(model, OptimalParam), OptimalParam, OptimalValue, ModelVolatility, stage_converged(result, calibration.opt_options), iterations, loss_calls)
+end
+# The solution that stage 05 differentiates and the next solve! starts from, unless it cannot be priced. What was kept of the last one, at the
+# market inputs last differentiated, is of no use any more.
+function keep_solution!(calibration, x, value)
+    @lock calibration.lock begin
+        calibration.value[] = value
+        isfinite(value) && (calibration.variables .= x)
+        empty!(calibration.memo)
+    end
+    return nothing
 end
 
 """
@@ -190,11 +214,11 @@ gradient-based optimizer gets its gradients from `autodiff` (an ADTypes backend)
 refined by Levenberg–Marquardt on the volatility errors (their Jacobian by `polish_backend`, an ADTypes backend through
 DifferentiationInterface), so that the calibration ends where
 the gradient of the loss vanishes, not where the tolerances of `opt_method` stopped it: the calibrated parameters are then
-a smooth function of the market, which [`calibrated_parameters`](@ref) differentiates from the result. Nothing is printed
-unless `verbose = true`.
+a smooth function of the market. Nothing is printed unless `verbose = true`.
 
-To calibrate the same model again as the market moves, set the calibration up once with [`init`](@ref) and move it with
-[`with_market`](@ref).
+The result is numbers, the calibrated model among them ([`CalibratedData`](@ref)). To differentiate the calibration in the market
+([`sensitivities`](@ref), [`calibrated_parameters`](@ref)), or to calibrate again as the market moves ([`with_market`](@ref)), set it up with
+[`init`](@ref) and run it with [`solve!`](@ref): `calibrate(args...)` is `solve!(init(CalibrationProblem(args...)))`.
 """
 calibrate(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, opt_method::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, opt_options::Optim.Options = DEFAULT_OPTIONS; parametrization::Parametrization = default_parametrization(model), min_vega::Real = 1e-3, kwargs...) = solve!(init(CalibrationProblem(model, und, pricing_method, mktData; parametrization = parametrization, min_vega = min_vega), opt_method, opt_options; kwargs...))
 

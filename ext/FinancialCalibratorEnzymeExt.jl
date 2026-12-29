@@ -3,11 +3,11 @@
 # (the calibration, on the GPU device pointers) goes on Enzyme's tape, which fails (a tape type mismatch on
 # the host when the solver was not inferred, an LLVM assertion with GPU quotes, #21). The rules below build it as plain
 # Julia code and hand it, annotated `Const`, to the Enzyme rules of ImplicitDifferentiation, which return the variables
-# and a byproduct: only the variables are kept. The other arguments (the result of the calibration, backends, ...) get no
+# and a byproduct: only the variables are kept. The other arguments (the calibration, backends, ...) get no
 # derivative, as in the ChainRules rule.
 module FinancialCalibratorEnzymeExt
 
-using FinancialCalibrator: FinancialCalibrator, CalibrationSolver, calibrated_variables, CalibratedData, CalibrationCache, CalibrationState, implicit_calibration
+using FinancialCalibrator: FinancialCalibrator, CalibrationSolver, calibrated_variables, CalibrationCache, implicit_calibration
 using EnzymeCore: Active, Annotation, BatchDuplicated, BatchDuplicatedNoNeed, Const, Duplicated, DuplicatedNoNeed
 using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal
 
@@ -23,7 +23,7 @@ variables_return(::FwdConfig{false, false}, r) = nothing
 # variables: ImplicitDifferentiation ≥ 0.9.5 types its returns by eltype of the activity it is given
 # (ImplicitDifferentiation.jl#235), so it must be that of its own output, not of the variables alone.
 output_type(implicit) = output_type(implicit.solver)
-output_type(::CalibrationSolver{<:CalibrationState{<:Any, <:Any, X, Q}}) where {X, Q} = Tuple{X, Q}
+output_type(::CalibrationSolver{<:CalibrationCache{<:Any, X, Q}}) where {X, Q} = Tuple{X, Q}
 activity_of(::Type{<:Const}, T) = Const{T}
 activity_of(::Type{<:Duplicated}, T) = Duplicated{T}
 activity_of(::Type{<:DuplicatedNoNeed}, T) = DuplicatedNoNeed{T}
@@ -62,7 +62,7 @@ end
 for f in setdiff(FinancialCalibrator.CONSTANTS, FinancialCalibrator.NOT_ENZYME)
     @eval EnzymeRules.inactive(::$(typeof(f)), args...) = true
 end
-# the result of a calibration, captured by the functions that differentiate it, is a constant
-EnzymeRules.inactive_type(::Type{<:Union{CalibratedData, CalibrationCache, CalibrationState}}) = true
+# a calibration, captured by the functions that differentiate it, is a constant
+EnzymeRules.inactive_type(::Type{<:CalibrationCache}) = true
 
 end # module

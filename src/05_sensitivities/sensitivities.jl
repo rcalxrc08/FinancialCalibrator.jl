@@ -76,47 +76,45 @@ struct LinearInputs{V, X, M, P}
     positions::P
 end
 
-function CalibrationState(cache::CalibrationCache, y::X) where {X}
-    inputs = market_inputs(cache.problem.underlying, cache.problem.market)
-    quotes = flat_values(cache.problem.market.Volatility)
-    V, P = typeof(inputs), typeof(cache.loss_cache.flat.positions)
-    # B is an array like the quotes (#50: on the device too)
-    Q = LinearInputs{V, X, typeof(similar(quotes, eltype(X), 0, 0)), P}
-    return CalibrationState(cache, inputs, y, Tuple{V, X, Q}[], ReentrantLock())
+# the memo of a calibration (CalibrationCache), empty: market inputs of the type V, variables of the type X, their byproduct
+function solution_memo(inputs::V, variables::X, loss_data) where {V, X}
+    # B is an array like the quotes, as the inputs (#50: on the device too)
+    Q = LinearInputs{V, X, typeof(similar(inputs, eltype(X), 0, 0)), typeof(loss_data.flat.positions)}
+    return Tuple{V, X, Q}[]
 end
 
 # The market data and the loss cache at the market inputs x, plain numbers: those of the calibration at its own inputs. The
 # quotes in the loss are chosen on the market of the calibration: the same for every x.
-function market_at(state::CalibrationState, x)
-    (; market) = state.cache.problem
-    x == state.inputs && return market, state.cache.loss_cache
+function market_at(calibration::CalibrationCache, x)
+    (; market) = calibration.problem
+    x == calibration.inputs && return market, calibration.loss_cache
     n, m = check_market_inputs(length(x), market)
     numbers = Array(x[(n+1):end])
-    return with_volatilities(market, x[1:n]), with_market_numbers(state.cache.loss_cache, numbers[1], numbers[2:(m+1)], numbers[(m+2):end])
+    return with_volatilities(market, x[1:n]), with_market_numbers(calibration.loss_cache, numbers[1], numbers[2:(m+1)], numbers[(m+2):end])
 end
 ChainRulesCore.@non_differentiable market_at(::Any, ::Any)
 
-struct CalibrationSolver{stateType <: CalibrationState, backendType <: ADTypes.AbstractADType}
-    state::stateType
+struct CalibrationSolver{calibrationType <: CalibrationCache, backendType <: ADTypes.AbstractADType}
+    calibration::calibrationType
     conditions_backend::backendType
 end
 
-# The variables of the calibration at the market inputs x: the solution that calibrate found at its own inputs (no
+# The variables of the calibration at the market inputs x: the solution that solve! found at its own inputs (no
 # other calibration is run there), and elsewhere a calibration that starts from it.
-function (s::CalibrationSolver{<:CalibrationState{<:Any, V, X, Q}})(inputs::AbstractVector{<:Real}) where {V, X, Q}
-    state = s.state
-    return @lock state.lock begin
-        if !isempty(state.memo)
-            last = only(state.memo)
+function (s::CalibrationSolver{<:CalibrationCache{V, X, Q}})(inputs::AbstractVector{<:Real}) where {V, X, Q}
+    calibration = s.calibration
+    return @lock calibration.lock begin
+        if !isempty(calibration.memo)
+            last = only(calibration.memo)
             last[1] == inputs && return copy(last[2]), last[3]
         end
         x0 = convert(V, copy(inputs))
-        market, loss_data = market_at(state, x0)
+        market, loss_data = market_at(calibration, x0)
         # The polish brings the solution to where the conditions hold.
-        y = x0 == state.inputs ? copy(state.variables) : convert(X, optimal_variables(state.cache, market, loss_data, state.variables))
+        y = x0 == calibration.inputs ? copy(calibration.variables) : convert(X, optimal_variables(calibration, market, loss_data, calibration.variables))
         z = linear_inputs(Q, s, market, loss_data, x0, y)
-        empty!(state.memo)
-        push!(state.memo, (x0, copy(y), z))
+        empty!(calibration.memo)
+        push!(calibration.memo, (x0, copy(y), z))
         y, z
     end
 end
@@ -125,7 +123,7 @@ end
 # variables at the solution its columns in the quotes are -Jᵀ exactly; those of the spot, the dividends and the rates
 # come from market_columns.
 function linear_inputs(::Type{Q}, s, market, loss_data, x0, y) where {M, Q <: LinearInputs{<:Any, <:Any, M}}
-    (; problem, polish_backend) = s.state.cache
+    (; problem, polish_backend) = s.calibration
     v0 = flat_values(market.Volatility)
     errors(z) = quote_errors(problem.parametrization.to_params(z), problem.model, problem.method, market, loss_data, v0)
     J = DI.jacobian(errors, fixed_chunk_backend(polish_backend, problem.model, y), y)
@@ -181,8 +179,8 @@ function nested_backends(::ADTypes.AutoFiniteDiff, ::Type{T}) where {T}
     return ADTypes.AutoFiniteDiff(; fdjtype = Val(:central)), ADTypes.AutoFiniteDiff(; fdjtype = Val(:central), relstep = step, absstep = step)
 end
 
-struct CalibrationConditions{stateType <: CalibrationState, backendType <: ADTypes.AbstractADType, F}
-    state::stateType
+struct CalibrationConditions{calibrationType <: CalibrationCache, backendType <: ADTypes.AbstractADType, F}
+    calibration::calibrationType
     backend::backendType
     # whether ImplicitDifferentiation differentiates the variables with dual numbers (ForwardDiff): then a call with the
     # plain solution is never the derivative in y, whatever the inputs (see reuse_gradient)
@@ -227,8 +225,8 @@ gradient_type(::AbstractVector) = AbstractVector
 function (c::CalibrationConditions)(inputs::AbstractVector{<:Real}, y::AbstractVector{<:Real}, z::LinearInputs)
     term = inputs_term(z.B, inputs[z.positions] .- z.x0[z.positions])
     reuse_gradient(inputs, y, z, c.dual_variables) && return z.g0 .+ term
-    market, loss_data = market_at(c.state, z.x0)
-    return loss_gradient(c.state.cache.problem, market, loss_data, c.backend, flat_values(market.Volatility), y) .+ term
+    market, loss_data = market_at(c.calibration, z.x0)
+    return loss_gradient(c.calibration.problem, market, loss_data, c.backend, flat_values(market.Volatility), y) .+ term
 end
 # B (x - x₀): a matrix-vector product on the host; on the device one reduction per variable, each a number on the
 # host like the gradient part, as the loss on the device is (#50)
@@ -242,31 +240,32 @@ ChainRulesCore.@non_differentiable reuse_gradient(::Any, ::Any, ::Any, ::Any)
 implicit_variables(implicit::ImplicitFunction, x::AbstractVector{<:Real}) = first(implicit(x))
 
 """
-    calibrated_parameters(res::CalibratedData, x; conditions_backend, implicit_backends = (x = ..., y = ...))
+    calibrated_parameters(calibration, x; conditions_backend, implicit_backends = (x = ..., y = ...))
 
-The calibrated parameters of the calibration `res` as a function of the market inputs `x`, which every automatic
-differentiation package can differentiate. `x` is laid out as [`market_inputs`](@ref): the quoted implied volatilities,
-the spot, then a dividend yield and a zero rate per maturity.
+The calibrated parameters of a `calibration`, from [`init`](@ref) and run by [`solve!`](@ref), as a function of the market inputs `x`,
+which every automatic differentiation package can differentiate. `x` is laid out as [`market_inputs`](@ref): the quoted implied
+volatilities, the spot, then a dividend yield and a zero rate per maturity.
 
 ```julia
-res = calibrate(model, und, method, mkt)
+calibration = init(CalibrationProblem(model, und, method, mkt))
+res = solve!(calibration)
 x0 = market_inputs(und, mkt)
-calibrated_parameters(res, x0) == res.OptimalParam
-J = ForwardDiff.jacobian(x -> calibrated_parameters(res, x), x0)
+calibrated_parameters(calibration, x0) == res.OptimalParam
+J = ForwardDiff.jacobian(x -> calibrated_parameters(calibration, x), x0)
 split_market_inputs(mkt, J).spot   # the sensitivities to the spot, at fixed strikes and quotes
 ```
 
-At the inputs of `res` nothing is calibrated again: the solution is that of `res`. At other inputs the
+At the inputs of `calibration` nothing is calibrated again: the solution is that of its last `solve!`. At other inputs the
 model is calibrated to them, starting from it. The quotes that enter the loss, and which of them are calls, are those
-of `res` for every `x`. The derivatives come from the implicit function theorem at the solution, not from
-differentiating the optimizer: that needs the gradient of the loss to vanish there, so `res` must come from a calibration
-with `polish = true` (the default; an `ArgumentError` otherwise), and a smooth loss around it. First derivatives only.
+of `calibration` for every `x`. The derivatives come from the implicit function theorem at the solution, not from
+differentiating the optimizer: that needs the gradient of the loss to vanish there, so the calibration must have `polish = true` (the
+default; an `ArgumentError` otherwise), and a smooth loss around it. First derivatives only.
 
 ForwardDiff goes through its dual numbers, Zygote through the ChainRules rule of ImplicitDifferentiation, Enzyme through its
 Enzyme rules, and Mooncake through a rule of FinancialCalibrator (an extension, loaded with Mooncake).
 
 # Arguments
-- `res`: the result of [`calibrate`](@ref) or [`solve!`](@ref), a constant for the differentiation.
+- `calibration`: the calibration, from [`init`](@ref) or [`with_market`](@ref), after its [`solve!`](@ref): a constant for the differentiation.
 - `x`: the market inputs.
 - `conditions_backend`: the backend (ADTypes) of the gradient ``\\nabla_y L`` of the loss in the variables, the optimality
   conditions; ForwardDiff when it is loaded and finite differences otherwise by default.
@@ -277,15 +276,16 @@ The backends of the optimizer and of the polish are those of the calibration. Fo
 parameters. With a reverse mode outer backend and many quotes, `x` is the
 one to change: the pullback needs ``(\\partial_x \\nabla_y L)^\\top w``, which forward mode gets one direction per input.
 """
-function calibrated_parameters(res::CalibratedData, x::AbstractVector{<:Real}; conditions_backend::ADTypes.AbstractADType = default_backend(), implicit_backends::NamedTuple{(:x, :y)} = (x = default_backend(), y = default_backend()))
-    check_differentiable(res)
-    check_market_inputs(length(x), res.state.cache.problem.market)
+function calibrated_parameters(calibration::CalibrationCache, x::AbstractVector{<:Real}; conditions_backend::ADTypes.AbstractADType = default_backend(), implicit_backends::NamedTuple{(:x, :y)} = (x = default_backend(), y = default_backend()))
+    check_differentiable(calibration)
+    check_market_inputs(length(x), calibration.problem.market)
     # the variables at the solution, with the rules of ImplicitDifferentiation; the parameters follow by the chain rule
-    return res.state.cache.problem.parametrization.to_params(calibrated_variables(x, res, conditions_backend, implicit_backends))
+    return calibration.problem.parametrization.to_params(calibrated_variables(x, calibration, conditions_backend, implicit_backends))
 end
-function check_differentiable(res)
-    res.state.cache.polish || throw(ArgumentError("calibrated_parameters needs a calibration with polish = true: the implicit function theorem holds where the gradient of the loss vanishes"))
-    isfinite(res.OptimalValue) || throw(ArgumentError("the calibration stopped at parameters that cannot be priced: there is no solution to differentiate"))
+function check_differentiable(calibration)
+    calibration.polish || throw(ArgumentError("calibrated_parameters needs a calibration with polish = true: the implicit function theorem holds where the gradient of the loss vanishes"))
+    isnan(calibration.value[]) && throw(ArgumentError("the calibration has no solution to differentiate yet: run solve!(calibration) first"))
+    isfinite(calibration.value[]) || throw(ArgumentError("the calibration stopped at parameters that cannot be priced: there is no solution to differentiate"))
     return nothing
 end
 ChainRulesCore.@non_differentiable check_differentiable(::Any)
@@ -321,18 +321,18 @@ end
 
 # The implicit function of a calibration: what does not depend on the market inputs being differentiated, in a function
 # of its own with positional arguments, which has no derivative.
-function implicit_calibration(res::CalibratedData, conditions_backend, implicit_backends)
+function implicit_calibration(calibration::CalibrationCache, conditions_backend, implicit_backends)
     # the chunk of the Hessian of the loss fixed too: with one chosen from length(y) at run time its matrix, the linear solve and the
     # solution were not inferred (#103). The derivative in the inputs has the batch of the caller, no chunk to choose.
-    return implicit_function(res, conditions_backend, implicit_backends.x, fixed_chunk_backend(implicit_backends.y, res.state.cache.problem.model, res.state.variables))
+    return implicit_function(calibration, conditions_backend, implicit_backends.x, fixed_chunk_backend(implicit_backends.y, calibration.problem.model, calibration.variables))
 end
 # A function of its own, as gradient_as: the backend of the variables is one of two types, and here each has a method.
-function implicit_function(res, conditions_backend, backend_x, backend_y)
-    solver = CalibrationSolver(res.state, conditions_backend)
-    conditions = CalibrationConditions(res.state, conditions_backend, Val(backend_y isa ADTypes.AutoForwardDiff))
+function implicit_function(calibration, conditions_backend, backend_x, backend_y)
+    solver = CalibrationSolver(calibration, conditions_backend)
+    conditions = CalibrationConditions(calibration, conditions_backend, Val(backend_y isa ADTypes.AutoForwardDiff))
     # strict (ImplicitDifferentiation's default): the cotangent of sum, a FillPattern PatternVector from PatternVectors'
     # rule (loaded with FinancialFFT) or a Vector from ChainRules' rule (Zygote 0.7), passes the check of the prepared
     # pullback (checked 2026-12-12 with Zygote 0.7.22 and ImplicitDifferentiation 0.9.5)
-    return ImplicitFunction(solver, conditions; representation = MatrixRepresentation(), linear_solver = CheckedHessianSolver(nameof(typeof(res.state.cache.problem.method)), objectid(res.state.memo)), backends = (x = backend_x, y = backend_y))
+    return ImplicitFunction(solver, conditions; representation = MatrixRepresentation(), linear_solver = CheckedHessianSolver(nameof(typeof(calibration.problem.method)), hash(calibration.variables, objectid(calibration.memo))), backends = (x = backend_x, y = backend_y))
 end
 ChainRulesCore.@non_differentiable implicit_calibration(::Any...)

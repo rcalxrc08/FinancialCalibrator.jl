@@ -9,13 +9,13 @@ The public API:
 ```julia
 und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()), Float64)  # last argument: float type
 calibrate(model, und, pricing_method, mkt, opt_method = LBFGS(linesearch = MoreThuente()), opt_options = Optim.Options(g_tol = 1e-6); parametrization = Parametrization(), autodiff = AutoForwardDiff(), polish = true, polish_backend = AutoForwardDiff(), min_vega = 1e-3, verbose = false)  # NelderMead() by default if autodiff is AutoFiniteDiff()
-cache = init(CalibrationProblem(model, und, pricing_method, mkt; parametrization, min_vega), opt_method, opt_options; autodiff, polish, polish_backend, verbose)   # calibrate in two steps:
-res = solve!(cache)                                                                                                    # calibrate(...) is solve!(init(...))
-solve!(with_market(cache, [und2,] mkt2))                                                                               # the next market, from the last solution
-sensitivities(res)                                                                                                     # .κ.vols[i], .κ.spot, .κ.dividends, .κ.rates: every parameter by name, shaped as the market
-sensitivities((model, und, rate) -> number, res; autodiff)                                                             # (value, vols, spot, dividends, rates) of anything priced with the calibrated model
+calibration = init(CalibrationProblem(model, und, pricing_method, mkt; parametrization, min_vega), opt_method, opt_options; autodiff, polish, polish_backend, verbose)   # calibrate in two steps:
+res = solve!(calibration)                                                                                              # calibrate(...) is solve!(init(...)). Numbers (D-035): res.model, res.OptimalParam, res.OptimalValue, res.ModelVolatility, ...
+solve!(with_market(calibration, [und2,] mkt2))                                                                         # the next market, from the last solution
+sensitivities(calibration)                                                                                                     # .κ.vols[i], .κ.spot, .κ.dividends, .κ.rates: every parameter by name, shaped as the market
+sensitivities((model, und, rate) -> number, calibration; autodiff)                                                     # (value, vols, spot, dividends, rates) of anything priced with the calibrated model
 x = market_inputs(und, mkt)                                                                                            # [flat quotes; spot; dividend and zero rate of each maturity]
-calibrated_parameters(res, x; conditions_backend, implicit_backends = (x = ..., y = ...))                              # differentiable in x
+calibrated_parameters(calibration, x; conditions_backend, implicit_backends = (x = ..., y = ...))                      # differentiable in x
 split_market_inputs(mkt, x)                                                                                            # the blocks of x, or of the columns of a Jacobian, by name
 Parametrization(to_params, from_params)   # the variables of the search: x -> model parameters, and its inverse
 vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = flatview(mkt.Volatility))             # residuals of the loss
@@ -47,5 +47,5 @@ vol_errors(params, model, pricing_method, mkt, cache = loss_cache(...); vols = f
   `flatview(mkt.Volatility)`. The loss itself prices maturity by maturity.
 - Floating point type is generic (`Float32` works): `MarketData`, `CalibratedData` are parametric and the signatures take
   `Real` / `AbstractVector{<:Real}`. Do not reintroduce `::Float64` annotations or Float64 literals in the pricing path.
-- `calibrated_parameters(model, und, method, mkt, vols, ...)` and `calibrated_parameters_function(...)`, functions of the
-  quotes alone, are deprecated in 0.7.0 and warn: `src/05_sensitivities/deprecated.jl` (D-022).
+- The result holds nothing of the calibration, and the functions that differentiate take the calibration, not the result (D-035). It is written to a file
+  and read back by `Serialization` (tested).
