@@ -1,0 +1,136 @@
+# stages.jl, heston, 2026-12-29: laptop i7-8550U, Julia 1.13.4, idle. FinancialToolbox master (0.8.15).
+# BEFORE: FinancialCalibrator 0.7.5 + #97, FinancialFFT 0.11.12
+# 2026-12-29 06:51
+RES | heston | FD | 1 | implied volatilities | first 3.58 s | unprepared 342.0 μs | warm 342.1 μs | bytes 144.092 KiB | value 32.0 μs | ratio 10.7 | err 0e+00 | 
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | FD | 2 | exponent, one maturity | first 1.41 s | unprepared 28.2 μs | warm 28.9 μs | bytes 14.380 KiB | value 9.4 μs | ratio 3.1 | err 0e+00 | 
+RES | heston | FD | 3 | prices, one maturity | first 3.61 s | unprepared 58.2 μs | warm 57.2 μs | bytes 45.874 KiB | value 19.9 μs | ratio 2.9 | err 0e+00 | 
+RES | heston | FD | 4 | prices, every maturity | first 4.41 s | unprepared 412.4 μs | warm 413.1 μs | bytes 355.086 KiB | value 132.2 μs | ratio 3.1 | err 0e+00 | 
+RES | heston | FD | 5 | loss | first 7.08 s | unprepared 443.9 μs | warm 453.7 μs | bytes 372.169 KiB | value 170.8 μs | ratio 2.7 | err 0e+00 | 
+RES | heston | FD | 6 | calibration | first 29.21 s | unprepared - | warm 19.83 ms | bytes 12.163 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | FD | 7 | calibrated parameters | first 47.61 s | unprepared 40.58 ms | warm 44.36 ms | bytes 23.850 MiB | value 0.4 μs | ratio 102989.0 | err 0e+00 | 
+RES | heston | FD | 8 | exotic | first 2.07 s | unprepared 177.16 ms | warm 177.75 ms | bytes 124.100 MiB | value 11.91 ms | ratio 14.9 | err 0e+00 | 
+RES | heston | FD | 9 | chain, backend outside | first 3.46 s | unprepared 820.03 ms | warm 826.76 ms | bytes 614.874 MiB | value 11.97 ms | ratio 69.1 | err 0e+00 | 
+RES | heston | FD | 10 | sensitivities | first 4.16 s | unprepared - | warm 180.98 ms | bytes 131.332 MiB | value - | ratio - | err 2e-16 | 
+# 2026-12-29 07:03
+RES | heston | Mooncake | 1 | implied volatilities | first 17.72 s | unprepared 96.1 μs | warm 41.6 μs | bytes 4.625 KiB | value 30.8 μs | ratio 1.4 | err 0e+00 | 
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | Mooncake | 2 | exponent, one maturity | first 20.54 s | unprepared 213.7 μs | warm 54.2 μs | bytes 5.047 KiB | value 9.3 μs | ratio 5.8 | err 7e-16 | 
+RES | heston | Mooncake | 3 | prices, one maturity | first 42.08 s | unprepared 460.4 μs | warm 83.4 μs | bytes 16.297 KiB | value 23.6 μs | ratio 3.5 | err 9e-15 | 
+RES | heston | Mooncake | 4 | prices, every maturity | first 12.93 s | unprepared 2.50 ms | warm 748.7 μs | bytes 168.609 KiB | value 132.1 μs | ratio 5.7 | err 6e-15 | 
+RES | heston | Mooncake | 5 | loss | first 13.12 s | unprepared 1.61 ms | warm 795.5 μs | bytes 175.219 KiB | value 165.0 μs | ratio 4.8 | err 2e-15 | 
+RES | heston | Mooncake | 6 | calibration | first 27.11 s | unprepared - | warm 28.71 ms | bytes 7.748 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | Mooncake | 11 | calibration, polish too | first 13.34 s | unprepared - | warm 704.38 ms | bytes 132.227 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | Mooncake | 7 | calibrated parameters | first 44.63 s | unprepared 7.51 ms | warm 3.90 ms | bytes 2.927 MiB | value 0.4 μs | ratio 10132.5 | err 8e-16 | 
+RES | heston | Mooncake | 8 | exotic | first 41.46 s | unprepared 116.33 ms | warm 35.19 ms | bytes 43.083 MiB | value 11.85 ms | ratio 3.0 | err 2e-15 | 
+RES | heston | Mooncake | 9 | chain, backend outside | first 5.85 s | unprepared 116.46 ms | warm 38.14 ms | bytes 46.009 MiB | value 11.67 ms | ratio 3.3 | err 3e-15 | 
+RES | heston | Mooncake | 10 | sensitivities | first 9.39 s | unprepared - | warm 150.52 ms | bytes 117.251 MiB | value - | ratio - | err 3e-15 | 
+# 2026-12-29 07:22
+RES | heston | EnzymeR | 1 | implied volatilities | first 1.06 s | unprepared 39.1 μs | warm 39.0 μs | bytes 3.641 KiB | value 32.0 μs | ratio 1.2 | err 0e+00 | 
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | EnzymeR | 2 | exponent, one maturity | FAIL Enzyme.Compiler.EnzymeRuntimeActivityError{Cstring, Core.MethodInstance, UInt64} EnzymeRuntimeActivityError: Detected potential need for runtime activity.
+RES | heston | EnzymeR | 2 | exponent, one maturity | first 117.8 μs | unprepared 52.1 μs | warm 54.0 μs | bytes 4.422 KiB | value 9.5 μs | ratio 5.7 | err 7e-16 | runtime activity
+RES | heston | EnzymeR | 3 | prices, one maturity | first 326.7 μs | unprepared 82.2 μs | warm 82.2 μs | bytes 14.984 KiB | value 19.9 μs | ratio 4.1 | err 1e-15 | 
+RES | heston | EnzymeR | 4 | prices, every maturity | first 1.15 ms | unprepared 704.2 μs | warm 703.6 μs | bytes 163.828 KiB | value 131.8 μs | ratio 5.3 | err 1e-14 | 
+RES | heston | EnzymeR | 5 | loss | first 1.25 ms | unprepared 751.3 μs | warm 751.6 μs | bytes 173.391 KiB | value 170.3 μs | ratio 4.4 | err 6e-15 | 
+RES | heston | EnzymeR | 6 | calibration | first 50.84 s | unprepared - | warm 25.77 ms | bytes 7.068 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | EnzymeR | 11 | calibration, polish too | first 99.57 s | unprepared - | warm 219.76 ms | bytes 51.804 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | EnzymeR | 7 | calibrated parameters | first 25.04 s | unprepared 3.83 ms | warm 3.93 ms | bytes 2.936 MiB | value 0.4 μs | ratio 10817.3 | err 8e-16 | 
+RES | heston | EnzymeR | 8 | exotic | first 16.75 s | unprepared 32.15 ms | warm 34.92 ms | bytes 23.911 MiB | value 12.83 ms | ratio 2.7 | err 2e-15 | 
+RES | heston | EnzymeR | 9 | chain, backend outside | first 99.75 ms | unprepared 33.64 ms | warm 33.28 ms | bytes 26.849 MiB | value 11.97 ms | ratio 2.8 | err 3e-15 | 
+RES | heston | EnzymeR | 10 | sensitivities | first 3.03 s | unprepared - | warm 73.13 ms | bytes 47.778 MiB | value - | ratio - | err 3e-15 | 
+# 2026-12-29 07:45
+RES | heston | EnzymeF | 1 | implied volatilities | first 55.25 s | unprepared 709.6 μs | warm 683.1 μs | bytes 181.110 KiB | value 30.8 μs | ratio 22.2 | err 0e+00 | 
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | EnzymeF | 2 | exponent, one maturity | FAIL Enzyme.Compiler.EnzymeRuntimeActivityError{Cstring, Core.MethodInstance, UInt64} EnzymeRuntimeActivityError: Detected potential need for runtime activity.
+RES | heston | EnzymeF | 2 | exponent, one maturity | first 2.27 s | unprepared 36.3 μs | warm 31.1 μs | bytes 15.094 KiB | value 9.7 μs | ratio 3.2 | err 4e-16 | runtime activity
+RES | heston | EnzymeF | 3 | prices, one maturity | first 10.07 s | unprepared 68.8 μs | warm 59.8 μs | bytes 41.312 KiB | value 19.2 μs | ratio 3.1 | err 1e-14 | 
+RES | heston | EnzymeF | 4 | prices, every maturity | first 16.52 s | unprepared 414.8 μs | warm 409.9 μs | bytes 328.469 KiB | value 137.2 μs | ratio 3.0 | err 6e-15 | 
+RES | heston | EnzymeF | 5 | loss | first 29.53 s | unprepared 464.8 μs | warm 483.1 μs | bytes 350.757 KiB | value 165.1 μs | ratio 2.9 | err 2e-15 | 
+RES | heston | EnzymeF | 6 | calibration | first 45.62 s | unprepared - | warm 19.78 ms | bytes 11.666 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | EnzymeF | 11 | calibration, polish too | first 14.84 s | unprepared - | warm 20.07 ms | bytes 11.541 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | EnzymeF | 7 | calibrated parameters | first 131.88 s | unprepared 30.65 ms | warm 32.12 ms | bytes 18.172 MiB | value 0.4 μs | ratio 81435.1 | err 2e-17 | 
+RES | heston | EnzymeF | 8 | exotic | first 23.46 s | unprepared 343.04 ms | warm 338.80 ms | bytes 115.429 MiB | value 12.49 ms | ratio 27.1 | err 6e-16 | 
+RES | heston | EnzymeF | 9 | chain, backend outside | first 66.10 s | unprepared 1.88 s | warm 1.87 s | bytes 595.302 MiB | value 11.70 ms | ratio 160.2 | err 2e-16 | 
+RES | heston | EnzymeF | 10 | sensitivities | first 3.88 s | unprepared - | warm 358.87 ms | bytes 135.031 MiB | value - | ratio - | err 5e-16 | 
+# 2026-12-29 08:01
+RES | heston | Zygote | 1 | implied volatilities | first 221.51 ms | unprepared 63.3 μs | warm 63.3 μs | bytes 18.210 KiB | value 30.8 μs | ratio 2.1 | err 0e+00 | 
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | Zygote | 2 | exponent, one maturity | first 169.16 ms | unprepared 19.6 μs | warm 20.3 μs | bytes 18.132 KiB | value 9.3 μs | ratio 2.2 | err 6e-16 | 
+RES | heston | Zygote | 3 | prices, one maturity | first 1.78 s | unprepared 118.9 μs | warm 119.8 μs | bytes 84.771 KiB | value 20.0 μs | ratio 6.0 | err 4e-15 | 
+RES | heston | Zygote | 4 | prices, every maturity | first 1.66 s | unprepared 1.04 ms | warm 1.08 ms | bytes 784.862 KiB | value 131.8 μs | ratio 8.2 | err 2e-14 | 
+RES | heston | Zygote | 5 | loss | first 1.28 s | unprepared 1.31 ms | warm 1.63 ms | bytes 800.510 KiB | value 194.3 μs | ratio 8.4 | err 4e-15 | 
+RES | heston | Zygote | 6 | calibration | first 30.60 s | unprepared - | warm 64.17 ms | bytes 22.301 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | Zygote | 11 | calibration, polish too | first 6.19 s | unprepared - | warm 692.63 ms | bytes 294.089 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | Zygote | 7 | calibrated parameters | first 24.97 s | unprepared 3.66 ms | warm 3.81 ms | bytes 2.930 MiB | value 0.4 μs | ratio 9099.7 | err 8e-16 | 
+RES | heston | Zygote | 8 | exotic | FAIL ErrorException Mutating arrays is not supported -- called setindex!(Vector{Float64}, ...)
+RES | heston | Zygote | 9 | chain, backend outside | FAIL ErrorException Mutating arrays is not supported -- called setindex!(Vector{Float64}, ...)
+RES | heston | Zygote | 10 | sensitivities | FAIL ErrorException Mutating arrays is not supported -- called setindex!(Vector{Float64}, ...)
+
+# AFTER: FinancialCalibrator with #125 (0.8.0), FinancialFFT with #205 (0.11.13)
+# 2026-12-29 06:55
+RES | heston | FD | 1 | implied volatilities | first 3.64 s | unprepared 354.3 μs | warm 339.9 μs | bytes 144.139 KiB | value 30.8 μs | ratio 11.0 | err 0e+00 | 
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | FD | 2 | exponent, one maturity | first 780.17 ms | unprepared 18.2 μs | warm 16.8 μs | bytes 14.442 KiB | value 9.4 μs | ratio 1.8 | err 0e+00 | 
+RES | heston | FD | 3 | prices, one maturity | first 3.49 s | unprepared 43.6 μs | warm 42.5 μs | bytes 45.812 KiB | value 20.1 μs | ratio 2.1 | err 0e+00 | 
+RES | heston | FD | 4 | prices, every maturity | first 4.35 s | unprepared 320.0 μs | warm 321.3 μs | bytes 355.039 KiB | value 137.2 μs | ratio 2.3 | err 0e+00 | 
+RES | heston | FD | 5 | loss | first 6.72 s | unprepared 354.7 μs | warm 362.4 μs | bytes 371.919 KiB | value 171.1 μs | ratio 2.1 | err 0e+00 | 
+RES | heston | FD | 6 | calibration | first 28.78 s | unprepared - | warm 15.85 ms | bytes 11.699 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | FD | 7 | calibrated parameters | first 7.85 s | unprepared 1.24 ms | warm 1.13 ms | bytes 943.632 KiB | value 0.8 μs | ratio 1371.2 | err 0e+00 | 
+RES | heston | FD | 8 | exotic | first 2.00 s | unprepared 169.86 ms | warm 175.81 ms | bytes 124.100 MiB | value 11.53 ms | ratio 15.3 | err 0e+00 | 
+RES | heston | FD | 9 | chain, backend outside | first 3.11 s | unprepared 780.92 ms | warm 785.93 ms | bytes 591.946 MiB | value 12.53 ms | ratio 62.7 | err 0e+00 | 
+RES | heston | FD | 10 | sensitivities | first 2.71 s | unprepared - | warm 137.22 ms | bytes 107.488 MiB | value - | ratio - | err 3e-16 | 
+# 2026-12-29 07:10
+RES | heston | Mooncake | 1 | implied volatilities | first 17.83 s | unprepared 96.5 μs | warm 41.4 μs | bytes 4.625 KiB | value 30.8 μs | ratio 1.3 | err 0e+00 | 
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | Mooncake | 2 | exponent, one maturity | first 17.59 s | unprepared 93.2 μs | warm 24.4 μs | bytes 17.804 KiB | value 9.3 μs | ratio 2.6 | err 4e-16 | 
+RES | heston | Mooncake | 3 | prices, one maturity | first 44.67 s | unprepared 352.0 μs | warm 68.9 μs | bytes 29.101 KiB | value 19.2 μs | ratio 3.6 | err 6e-15 | 
+RES | heston | Mooncake | 4 | prices, every maturity | first 12.94 s | unprepared 2.15 ms | warm 572.0 μs | bytes 272.249 KiB | value 137.3 μs | ratio 4.2 | err 5e-15 | 
+RES | heston | Mooncake | 5 | loss | first 12.91 s | unprepared 1.14 ms | warm 561.3 μs | bytes 278.827 KiB | value 164.5 μs | ratio 3.4 | err 4e-15 | 
+RES | heston | Mooncake | 6 | calibration | first 26.75 s | unprepared - | warm 22.47 ms | bytes 9.814 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | Mooncake | 11 | calibration, polish too | first 12.65 s | unprepared - | warm 402.43 ms | bytes 180.522 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | Mooncake | 7 | calibrated parameters | first 10.81 s | unprepared 565.7 μs | warm 276.5 μs | bytes 877.726 KiB | value 0.7 μs | ratio 414.8 | err 8e-16 | 
+RES | heston | Mooncake | 8 | exotic | first 42.18 s | unprepared 73.11 ms | warm 35.67 ms | bytes 43.082 MiB | value 12.16 ms | ratio 2.9 | err 2e-15 | 
+RES | heston | Mooncake | 9 | chain, backend outside | first 5.70 s | unprepared 73.52 ms | warm 35.47 ms | bytes 43.938 MiB | value 11.56 ms | ratio 3.1 | err 2e-15 | 
+RES | heston | Mooncake | 10 | sensitivities | first 8.96 s | unprepared - | warm 87.33 ms | bytes 93.407 MiB | value - | ratio - | err 2e-15 | 
+# 2026-12-29 07:34
+RES | heston | EnzymeR | 1 | implied volatilities | first 1.13 s | unprepared 40.6 μs | warm 39.0 μs | bytes 3.641 KiB | value 30.8 μs | ratio 1.3 | err 0e+00 | 
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | EnzymeR | 2 | exponent, one maturity | FAIL Enzyme.Compiler.EnzymeRuntimeActivityError{Cstring, Core.MethodInstance, UInt64} EnzymeRuntimeActivityError: Detected potential need for runtime activity.
+RES | heston | EnzymeR | 2 | exponent, one maturity | first 70.7 μs | unprepared 23.8 μs | warm 23.8 μs | bytes 6.422 KiB | value 9.7 μs | ratio 2.4 | err 3e-16 | runtime activity
+RES | heston | EnzymeR | 3 | prices, one maturity | first 278.8 μs | unprepared 57.1 μs | warm 57.4 μs | bytes 16.984 KiB | value 19.9 μs | ratio 2.9 | err 3e-15 | 
+RES | heston | EnzymeR | 4 | prices, every maturity | first 874.9 μs | unprepared 488.6 μs | warm 488.4 μs | bytes 179.422 KiB | value 132.0 μs | ratio 3.7 | err 9e-15 | 
+RES | heston | EnzymeR | 5 | loss | first 980.9 μs | unprepared 534.2 μs | warm 534.9 μs | bytes 188.984 KiB | value 170.4 μs | ratio 3.1 | err 7e-15 | 
+RES | heston | EnzymeR | 6 | calibration | first 51.19 s | unprepared - | warm 21.20 ms | bytes 7.896 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | EnzymeR | 11 | calibration, polish too | first 95.98 s | unprepared - | warm 125.42 ms | bytes 68.765 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | EnzymeR | 7 | calibrated parameters | first 2.06 s | unprepared 273.7 μs | warm 283.9 μs | bytes 884.514 KiB | value 1.0 μs | ratio 288.0 | err 8e-16 | 
+RES | heston | EnzymeR | 8 | exotic | first 13.40 s | unprepared 30.17 ms | warm 30.27 ms | bytes 23.911 MiB | value 11.50 ms | ratio 2.6 | err 2e-15 | 
+RES | heston | EnzymeR | 9 | chain, backend outside | first 67.22 ms | unprepared 31.20 ms | warm 30.10 ms | bytes 24.776 MiB | value 12.03 ms | ratio 2.5 | err 2e-15 | 
+RES | heston | EnzymeR | 10 | sensitivities | first 1.66 s | unprepared - | warm 31.80 ms | bytes 23.935 MiB | value - | ratio - | err 2e-15 | 
+# 2026-12-29 07:56
+RES | heston | EnzymeF | 1 | implied volatilities | first 54.29 s | unprepared 711.7 μs | warm 685.1 μs | bytes 181.095 KiB | value 32.3 μs | ratio 21.2 | err 0e+00 | 
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | EnzymeF | 2 | exponent, one maturity | FAIL Enzyme.Compiler.EnzymeRuntimeActivityError{Cstring, Core.MethodInstance, UInt64} EnzymeRuntimeActivityError: Detected potential need for runtime activity.
+RES | heston | EnzymeF | 2 | exponent, one maturity | first 1.66 s | unprepared 30.0 μs | warm 24.9 μs | bytes 15.094 KiB | value 9.3 μs | ratio 2.7 | err 2e-16 | runtime activity
+RES | heston | EnzymeF | 3 | prices, one maturity | first 9.61 s | unprepared 60.4 μs | warm 51.5 μs | bytes 41.312 KiB | value 19.9 μs | ratio 2.6 | err 1e-14 | 
+RES | heston | EnzymeF | 4 | prices, every maturity | first 16.40 s | unprepared 398.2 μs | warm 387.4 μs | bytes 328.469 KiB | value 131.9 μs | ratio 2.9 | err 4e-15 | 
+RES | heston | EnzymeF | 5 | loss | first 31.31 s | unprepared 431.8 μs | warm 438.4 μs | bytes 350.788 KiB | value 171.1 μs | ratio 2.6 | err 2e-15 | 
+RES | heston | EnzymeF | 6 | calibration | first 44.21 s | unprepared - | warm 17.70 ms | bytes 11.203 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | EnzymeF | 11 | calibration, polish too | first 15.20 s | unprepared - | warm 18.01 ms | bytes 11.112 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | EnzymeF | 7 | calibrated parameters | first 124.16 s | unprepared 1.17 ms | warm 972.2 μs | bytes 1.531 MiB | value 0.7 μs | ratio 1388.9 | err 0e+00 | 
+RES | heston | EnzymeF | 8 | exotic | first 24.19 s | unprepared 406.53 ms | warm 374.86 ms | bytes 115.429 MiB | value 12.10 ms | ratio 31.0 | err 6e-16 | 
+RES | heston | EnzymeF | 9 | chain, backend outside | first 88.92 s | unprepared 2.02 s | warm 1.94 s | bytes 578.661 MiB | value 11.76 ms | ratio 165.3 | err 3e-16 | 
+RES | heston | EnzymeF | 10 | sensitivities | first 2.99 s | unprepared - | warm 309.56 ms | bytes 111.188 MiB | value - | ratio - | err 4e-16 | 
+# 2026-12-29 08:06
+RES | heston | Zygote | 1 | implied volatilities | first 226.61 ms | unprepared 64.0 μs | warm 64.0 μs | bytes 18.194 KiB | value 30.8 μs | ratio 2.1 | err 0e+00 | 
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | Zygote | 2 | exponent, one maturity | first 183.63 ms | unprepared 19.9 μs | warm 20.1 μs | bytes 18.132 KiB | value 9.7 μs | ratio 2.1 | err 4e-16 | 
+RES | heston | Zygote | 3 | prices, one maturity | first 1.79 s | unprepared 121.0 μs | warm 119.9 μs | bytes 84.786 KiB | value 19.2 μs | ratio 6.3 | err 2e-15 | 
+RES | heston | Zygote | 4 | prices, every maturity | first 1.69 s | unprepared 1.06 ms | warm 1.10 ms | bytes 784.909 KiB | value 137.1 μs | ratio 8.0 | err 2e-14 | 
+RES | heston | Zygote | 5 | loss | first 919.35 ms | unprepared 1.17 ms | warm 1.17 ms | bytes 800.588 KiB | value 164.4 μs | ratio 7.1 | err 7e-15 | 
+RES | heston | Zygote | 6 | calibration | first 22.93 s | unprepared - | warm 36.19 ms | bytes 22.301 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | Zygote | 11 | calibration, polish too | first 3.74 s | unprepared - | warm 585.38 ms | bytes 294.089 MiB | value - | ratio - | err 3e-09 | 
+RES | heston | Zygote | 7 | calibrated parameters | first 2.50 s | unprepared 280.5 μs | warm 286.2 μs | bytes 884.476 KiB | value 0.7 μs | ratio 418.8 | err 8e-16 | 
+RES | heston | Zygote | 8 | exotic | FAIL ErrorException Mutating arrays is not supported -- called setindex!(Vector{Float64}, ...)
+RES | heston | Zygote | 9 | chain, backend outside | FAIL ErrorException Mutating arrays is not supported -- called setindex!(Vector{Float64}, ...)
+RES | heston | Zygote | 10 | sensitivities | FAIL ErrorException Mutating arrays is not supported -- called setindex!(Vector{Float64}, ...)

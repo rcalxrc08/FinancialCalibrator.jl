@@ -126,6 +126,9 @@ It differentiates the price once, in the variables of the calibration, the spot 
 numbers here, and multiplies by the derivatives of the calibration. The gradient of the composition above carries one
 direction per market input, ``52 + 1 + 2 \times 4 = 61``, through the simulation.
 
+ForwardDiff differentiates the price by default. With more maturities a reverse backend is faster, four times on the DAX surface of nine
+([the times](backends.md#From-the-market-to-an-exotic)): `sensitivities(f, calibration; autodiff = AutoEnzyme(; mode = Enzyme.Reverse, function_annotation = Enzyme.Const))`.
+
 ## The chain rule
 
 Written out, it gives the same numbers: the sensitivities of the price to the parameters, at the calibrated point, times

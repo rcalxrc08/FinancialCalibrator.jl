@@ -15,7 +15,8 @@ change the others.</p>
 |:--|:--|:--|
 | [Pricing method](#Pricing-methods) | `CosMethod(1e-6)` | Variance Gamma: `CosMethod(1e-4)`. A lognormal mixture: `AnalyticMethod()`. A model without a characteristic function: `MonteCarloConfiguration` |
 | [Derivatives inside the calibration](#Inside-the-calibration) | the defaults, all ForwardDiff | nothing: no other backend is faster on every model |
-| [Derivatives of the calibrated parameters](#Of-the-calibrated-parameters) | Zygote for a gradient or a Jacobian | few inputs, or no compilation: ForwardDiff |
+| [Derivatives of the calibrated parameters](#Of-the-calibrated-parameters) | any reverse backend; Zygote compiles in the shortest time | few inputs, or no compilation: ForwardDiff |
+| [Derivatives of an exotic in the market](#From-the-market-to-an-exotic) | Enzyme in reverse mode, or Mooncake | few inputs, or no compilation: ForwardDiff |
 | [Arrays](#Arrays) | `Float64` on the CPU | a thousand quotes or more where four digits are enough: `Float32`. A fast GPU and very large smiles: `CuArray`s |
 
 ## Pricing methods
@@ -71,7 +72,8 @@ Main.DocumentationFigures.settings_table()  # hide
     `LewisMethod` has no range to truncate, but its frequencies must reach far where the characteristic function decays slowly: for Variance Gamma and NIG `LewisMethod(100, ·)` stops at 1e-4 to 1e-2 in volatility whatever its
     number of nodes. `LewisMethod(800, 16001)` (Variance Gamma) and `LewisMethod(400, 8001)` (NIG) reach 4e-6 and 1e-10. `LewisMethod(ε)` chooses both from a tolerance.
 
-    Carr–Madan stops near 1e-7 to 1e-5 whatever the size of its FFT, at several times the cost of a quadrature: use it only for very large smiles, where one FFT prices all the strikes.
+    Carr–Madan evaluates the FFT at the strikes themselves (a non-uniform FFT, from FinancialFFT 0.11.13 on): it has no interpolation error, and its cost grows slowly with the number of strikes. On a smile of ordinary size
+    `CosMethod` needs fewer terms.
 
 ## Automatic differentiation
 
@@ -113,6 +115,32 @@ DI.gradient(x -> w' * f(x), AutoMooncake(; config = nothing), x₀)
 ```
 
 ForwardDiff cannot seed a `CuArray`: on the device it gives one derivative at a time, and a reverse backend all of them.
+
+### From the market to an exotic
+
+The price of an exotic is a function of the market too: the quotes give the parameters, and the parameters give the price by simulation. This is the chain cut into its stages, on Heston with `CosMethod(1e-6)` (99 quotes in the
+loss) and an Asian option by Monte Carlo. Each row is one gradient, except the two that are a calibration; "value" is the same computation without derivatives:
+
+| Stage | Inputs | Value | ForwardDiff | Enzyme, reverse | Mooncake | Enzyme, forward | Zygote |
+|:--|--:|--:|--:|--:|--:|--:|--:|
+| Characteristic exponent, one maturity | 6 | 9 μs | 17 μs | 24 μs | 24 μs | 25 μs | 20 μs |
+| Prices, one maturity | 6 | 20 μs | 43 μs | 57 μs | 69 μs | 52 μs | 120 μs |
+| Prices, every maturity | 5 | 0.14 ms | 0.32 ms | 0.49 ms | 0.57 ms | 0.39 ms | 1.1 ms |
+| Implied volatilities | 99 | 31 μs | 340 μs | 39 μs | 41 μs | 685 μs | 64 μs |
+| The loss (prices and volatilities) | 5 | 0.17 ms | 0.36 ms | 0.53 ms | 0.56 ms | 0.44 ms | 1.2 ms |
+| Calibration, with the backend as `autodiff` | 5 | | 16 ms | 21 ms | 22 ms | 18 ms | 36 ms |
+| Calibration, as `polish_backend` too | 5 | | 16 ms | 125 ms | 402 ms | 18 ms | 585 ms |
+| Calibrated parameters, after the calibration | 127 | | 1.1 ms | 0.28 ms | 0.28 ms | 0.97 ms | 0.29 ms |
+| The exotic, in the parameters, the spot and the curves | 24 | 12 ms | 176 ms | 30 ms | 36 ms | 375 ms | no |
+| **The market to the exotic**, after the calibration | 127 | 12 ms | 786 ms | **30 ms** | **35 ms** | 1.9 s | no |
+| The same with [`sensitivities`](@ref) | 24 | 12 ms | 137 ms | 32 ms | 87 ms | 310 ms | no |
+
+- **Count the inputs of the stage.** The model has 5 parameters, so forward mode wins inside the calibration; the market has 127 inputs, so reverse mode wins outside, by 20 to 60 times. The two do not exclude each other: keep the
+  defaults inside and choose the backend outside.
+- **The simulation is most of the chain**, not the calibration or its derivative. A gradient in reverse mode costs about 2.5 to 3 prices of the exotic, whatever the number of quotes.
+- **Zygote does not differentiate the simulation**, which writes into its arrays. It does the other stages.
+
+[Sensitivities of exotics](exotics.md) has the code.
 
 ### Inside the calibration
 

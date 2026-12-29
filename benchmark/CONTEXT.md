@@ -10,8 +10,10 @@ The suite that AirspeedVelocity.jl compares on every pull request (D-026), and t
 | `Project.toml` | the environment of the suite, without CUDA nor Enzyme: every pull request installs it |
 | `home_page.jl` | writes `docs/src/assets/benchmarks.toml`: method settings, optimizers, pricing engines, scaling with the strikes on the host and the device (home page and `docs/src/backends.md`) |
 | `backends/bench.jl` | every AD backend: one case per process, with its scenario, arrays, part (A loss/Jacobian, B `calibrate`, C gradient of `calibrated_parameters`, J its Jacobian) and backends, from its header |
+| `backends/stages.jl` | the chain from the market data to an exotic cut into stages, one model and one backend per process: which stage costs what with each backend ("From the market to an exotic" in `docs/src/backends.md`) |
 | `backends/run_all.sh` | the list of cases of every table of `docs/src/backends.md`, each in a fresh process with a 3000 s timeout; skips cases whose log already has a result |
 | `backends/Project.toml` | the environment of `backends/bench.jl` and of `home_page.jl`, with CUDA and every backend |
+| `backends/results/2026-12-29-stages.txt` | `stages.jl` on Heston, before and after #125 and FinancialFFT#205 |
 | `backends/results/2026-11-20.txt` | the last full run (laptop i7-8550U, NVIDIA MX150, CUDA 6.5.1, Enzyme 0.13.221, FinancialMonteCarlo 0.9) |
 | `backends/results/2026-12-01.txt` | the A/B of #49 (0.4.5 against 0.4.6) on the C and J cases, and the arrays table (FinancialMonteCarlo 0.10, FinancialFFT 0.10.3); scenario `vg15` is the 15-quote table of the docs |
 | `backends/results/2026-12-02.txt` | `Float32` against `Float64` (host and device) with FinancialFFT 0.10.4 (no subnormals, FinancialFFT#96): every scenario, parts A, B, C, J; the source of the arrays table of `docs/src/backends.md`. The `first` time of a C or J case in `host64` excludes the compilation (the `Float64` reference compiles the same code first) |
