@@ -6,8 +6,8 @@ The calibrated parameters as a differentiable function of the market: the quotes
 
 | Load | Why |
 |:--|:--|
-| `sensitivities.jl` | `market_inputs` and `split_market_inputs` (the layout of `x`, #75), `CalibrationSolver` (memo of the last inputs, solution and byproduct, kept in the calibration, #48), `LinearInputs` (the byproduct, B = ∂ₓ∇ᵧL, #49) and `market_columns` (its columns for the spot, the dividends and the rates), `CalibrationConditions` (linear in the inputs, D-010, D-022; on the device `inputs_term` reduces B (x - x₀) to host numbers, #50), `implicit_calibration`, `calibrated_parameters` |
-| `by_name.jl` | `sensitivities(calibration)` and `sensitivities(f, calibration)` (#94, D-034, D-035): the same derivatives by name, for the parameters and for any `f(model, und, rate)` |
+| `sensitivities.jl` | `market_inputs` and `split_market_inputs` (the layout of `x`, #75), `CalibrationSolver` (memo of the last inputs, solution and byproduct, kept in the calibration, #48), `LinearInputs` (the byproduct, B = ∂ₓ∇ᵧL and H = ∇²ᵧL, #49, D-036) and `market_columns` (its columns for the spot, the dividends and the rates), `linear_conditions` (in the inputs and in the variables, D-010, D-022, D-036; on the device `inputs_term` reduces B (x - x₀) to host numbers, #50), `implicit_calibration`, `calibrated_parameters` |
+| `by_name.jl` | `sensitivities(calibration)` and `sensitivities(f, calibration)` (#94, D-034, D-035): the same derivatives by name, for the parameters and for any `f(model, und, rate)`, from H and B (`variables_jacobian`) without ImplicitDifferentiation |
 | `references/sensitivities.md` | backends verified, the methods whose derivatives are wrong (Cos on VG/NIG) |
 | `references/autodiff.md` | the outer and inner backends, the Enzyme rules of the extension |
 | `ext/CONTEXT.md` | when touching the Enzyme or Mooncake rules |

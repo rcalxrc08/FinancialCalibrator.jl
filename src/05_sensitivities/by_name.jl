@@ -44,8 +44,9 @@ left out of the loss has a zero sensitivity. First derivatives only.
 - `autodiff`: the backend (ADTypes) that differentiates `f`; ForwardDiff when it is loaded and finite differences otherwise by default.
 """
 function sensitivities(calibration::CalibrationCache)
-    (; model, market) = calibration.problem
-    J = market_jacobian(x -> calibrated_parameters(calibration, x), calibration.inputs)
+    check_differentiable(calibration)
+    (; model, market, parametrization) = calibration.problem
+    J = DI.jacobian(parametrization.to_params, default_backend(), calibration.variables) * variables_jacobian(calibration)
     return by_parameter(FinancialMonteCarlo.get_parameters(model), [split_market_inputs(market, row) for row in eachrow(J)])
 end
 function sensitivities(f, calibration::CalibrationCache; autodiff::ADTypes.AbstractADType = default_backend())
@@ -61,16 +62,22 @@ function sensitivities(f, calibration::CalibrationCache; autodiff::ADTypes.Abstr
     end
     numbers = Array(market_numbers(underlying, market))
     V, ∂V = DI.value_and_gradient(value, autodiff, [y; numbers])
-    J = market_jacobian(x -> calibrated_variables(x, calibration, default_backend(), (x = default_backend(), y = default_backend())), calibration.inputs)
+    J = variables_jacobian(calibration)
     # through the variables, and directly in the spot and the curves
     direct = [zeros(eltype(numbers), size(J, 2) - length(numbers)); ∂V[(k+1):end]]
     return (value = V, split_market_inputs(market, mul!(direct, transpose(J), ∂V[1:k], true, true))...)
 end
-# A column per market input, on the host. With the quotes on a device the inputs go there inside the differentiated function:
-# ForwardDiff writes the directions of a Jacobian one number at a time, which a device refuses.
-market_jacobian(g, inputs) = DI.jacobian(x -> g(inputs_as(inputs, x)), default_backend(), Array(inputs))
-inputs_as(::Array, x) = x
-inputs_as(inputs::AbstractArray, x) = copyto!(similar(inputs, eltype(x)), x)
+# ∂y*/∂x = -H⁻¹B, the implicit function theorem with what the solver keeps of the solution: a column per market input, zero for a
+# quote left out of the loss, on the host. After the first call it costs one linear system.
+function variables_jacobian(calibration)
+    backend = default_backend()
+    implicit = implicit_calibration(calibration, backend, (x = backend, y = backend))
+    _, (; H, B, positions) = implicit.solver(calibration.inputs)
+    warn_if_not_minimum(implicit.linear_solver, H)
+    J = zeros(eltype(H), size(H, 1), length(calibration.inputs))
+    J[:, positions] .= .-(H \ Array(B))
+    return J
+end
 # `rows` has an entry per number of parameter_vector(parameters); a tuple of numbers takes one for each
 function by_parameter(parameters::NamedTuple, rows)
     lengths = map(length, values(parameters))
