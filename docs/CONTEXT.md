@@ -24,6 +24,9 @@ Measured numbers say on which machine they were taken. The tables of `backends.m
   FinancialMonteCarlo's hero gradient, within 10/255). Both stop drawing new colours after about 900 distinct colours
   in one process; the figures the docs draw with GR stay well below.
 
+- The backends page is measured by hand and its code in `julia` blocks is not run by the build (Zygote, Mooncake, Enzyme and CUDA are not in `docs/Project.toml`): run it by hand after a change of the
+  API. The derivatives that the build runs are ForwardDiff's.
+- `migration.md` (From 0.8 to 0.9) has a line for every name of 0.8. The build runs the code in the last column of its tables (`run_tables` in `pages.jl`), in the module of the blocks of the page.
 - `modules` is this package alone: the API page documents what it defines. The names of other packages (`AnalyticMethod` of
   FinancialClosedForms) are links to their sites, never `@docs` blocks or `@ref`.
 
