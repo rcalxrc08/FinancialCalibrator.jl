@@ -353,7 +353,8 @@ end
 # run time)
 function normal_equations(errors::F, prep, backend, x, e) where {F}
     J = DI.jacobian(errors, prep, backend, x)
-    return J, Array(transpose(J) * J), Array(transpose(J) * e)
+    # convert, not Array, which copies the products of the CPU too
+    return J, convert(Array, transpose(J) * J), convert(Array, transpose(J) * e)
 end
 # The same, or nothing where the Jacobian cannot be computed although the residuals can: at a point where the
 # parametrization saturates the dual numbers leave the domain of the model. ForwardDiff 1 compares duals with their
@@ -465,7 +466,8 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
     for _ = 1:iterations
         # a Jacobian that is not finite (an overflow in the derivatives of the pricer) gives no direction: stop here
         all(isfinite, A) && all(isfinite, g) || break
-        D = Diagonal(max.(diag(A), eps(T) * maximum(diag(A))))
+        d = diag(A)
+        D = Diagonal(max.(d, eps(T) * maximum(d)))
         # the rounding floor of the loss, against which promised is compared: the decrease that the quadratic model promises
         floor_of_loss = sqrt(eps(T)) * sum(abs2, e) / 2
         # Next to the solution the damping only delays the steps below, by one to three Jacobians on DAX: no damping where the
@@ -495,7 +497,7 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
         end
         valid = e_new !== nothing && all(isfinite, e_new)
         # the gradient at the trial point with the Jacobian at x
-        g_frozen = valid ? Array(transpose(J) * e_new) : g
+        g_frozen = valid ? convert(Array, transpose(J) * e_new) : g
         accepted, phase = valid ? step_accepted(e, e_new, g, g_frozen + S * δ, phase) : (false, phase)
         if accepted
             x, x_trial, e, μ = x_trial, x, e_new, max(μ / 3, undamped)
