@@ -203,7 +203,7 @@ gradient_type(::AbstractVector) = AbstractVector
 # the caller, in the inputs (one pushforward through the pricing each for Bw and Bᵀz, 1.5 s of a 2.9 s VJP in #34) or in the variables. Second
 # derivatives in the inputs are not those of the calibration: H and B are constants.
 function linear_conditions(inputs::AbstractVector{<:Real}, y::AbstractVector{<:Real}, z::LinearInputs)
-    return z.g0 .+ z.H * (y .- z.y0) .+ inputs_term(z.B, inputs[z.positions] .- z.x0[z.positions])
+    return z.g0 .+ z.H * (y .- z.y0) .+ inputs_term(z.B, view(inputs, z.positions) .- view(z.x0, z.positions))
 end
 # B (x - x₀): a matrix-vector product on the host; on the device one reduction per variable, each a number on the
 # host like the gradient part, as the loss on the device is (#50)
