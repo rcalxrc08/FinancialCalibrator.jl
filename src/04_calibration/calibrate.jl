@@ -409,7 +409,8 @@ end
 # the decrease that the next step promises has not halved: a few steps, down to the noise of the gradient.
 function step_accepted(e, e_new, g, g_new, phase)
     S = sum(abs2, e)
-    change = sum((e_new .- e) .* (e_new .+ e))
+    # lazy: no vector on the CPU, one reduction on the device, and still a pairwise sum
+    change = sum(Broadcast.instantiate(Broadcast.broadcasted((a, b) -> (b - a) * (b + a), e, e_new)))
     phase === nothing && change < 0 && return true, phase
     start = phase === nothing ? S : phase
     accepted = S + change <= (1 + sqrt(eps(typeof(S)))) * start && norm(g_new) < norm(g) / 2
