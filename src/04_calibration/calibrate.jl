@@ -387,11 +387,11 @@ end
 # constant factor, 0.18 for Variance Gamma and 0.37 for Heston on DAX, 7 and 13 Jacobians; with it 4 and 6 (D-024).
 # Forgotten where it exceeds JᵀJ along the step: Gauss-Newton would diverge there, so y is the noise of a finite difference Jacobian.
 function residual_curvature(S, A, y, δ)
-    abs(dot(y, δ)) < dot(δ, A * δ) || return zero(S)
+    abs(dot(y, δ)) < dot(δ, A, δ) || return zero(S)
     w = y - S * δ
     curvature = dot(w, δ)
     abs(curvature) > sqrt(eps(eltype(S))) * norm(w) * norm(δ) || return S
-    return S + w * transpose(w) / curvature
+    return S .+ w .* transpose(w) ./ curvature
 end
 
 # Whether a step from the residuals e to e_new is accepted, with g = Jᵀe the gradient at the current point and g_new that
