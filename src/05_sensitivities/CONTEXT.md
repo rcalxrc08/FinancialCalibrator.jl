@@ -14,6 +14,8 @@ The calibrated parameters as a differentiable function of the market: the quotes
 
 ## Process
 
+- `calibrate` is differentiated through one function, `solution_variables(vols, numbers, calibration, ...)` (D-038): dual numbers in its body, a ChainRules rule next to it, the rules of Enzyme and Mooncake in `ext/`. More than one level of
+  dual numbers: `newton_variables`.
 - The optimizer is never differentiated: ImplicitDifferentiation applies ∂x*/∂v = −(∂ₓ∇ₓL)⁻¹ ∂ᵥ∇ₓL at the solution.
 - The inputs `x` are one flat vector, `market_inputs(und, mkt)`: the quotes `flatview(mkt.Volatility)` (every quote,
   maturity by maturity; #25, D-015), the spot, then a dividend and a zero rate per maturity. The solver, the conditions and

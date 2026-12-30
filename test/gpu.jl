@@ -180,4 +180,39 @@ const FC = FinancialCalibrator
         # another market, on the device
         @test calibrated_parameters(gpu, gx .* 1.001) ≈ calibrated_parameters(cpu, x .* 1.001) rtol = 1e-8
     end
+
+    # calibrate with the options and the quotes on the device (#129): the same solution, diagnostics on the host, and the derivatives of every reverse mode
+    # package in the quotes, an array of the device like them, and in the numbers of the market
+    @testset "calibrate with the surface on the GPU" begin
+        progress("calibrate with the surface on the GPU")
+        raw = retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy())
+        (; und, rate, surface, vols) = FC.adapted_quotes(raw; min_vega = 0)
+        gsurface, gvols = adapt(CuArray, surface), CuArray(vols)
+        @test gsurface isa FinancialMonteCarlo.EuropeanOptionSurface && flatview(gsurface.K) isa CuVector{Float64}
+        kept, kept_vols = reliable_quotes(und, rate, surface, vols)
+        gkept, gkept_vols = reliable_quotes(und, rate, gsurface, gvols)
+        @test gkept_vols isa CuVector{Float64} && Array(gkept_vols) == kept_vols
+        @test Array(flatview(gkept.K)) == flatview(kept.K) && Array(flatview(gkept.isCall)) == flatview(kept.isCall) && gkept.T == kept.T
+        # quotes given as prices
+        prices = pricer(BlackScholesProcess(0.2), und, rate, AnalyticMethod(), gkept)
+        @test Array(implied_vols(und, rate, gkept, prices)) ≈ fill(0.2, length(kept)) rtol = 1e-8
+        method = CosMethod(1024)
+        solve_for(surface, vols, spot = und.S0, dividend = 0.01, r = 0.01) = calibrate(BlackScholesProcess(0.2), Underlying(spot, dividend), ZeroRate(r), method, surface, vols)
+        cpu, gpu = solve_for(kept, kept_vols), solve_for(gkept, gkept_vols)
+        @test gpu.model.σ ≈ cpu.model.σ rtol = 1e-10
+        @test gpu.diagnostics.volatilities isa Vector{Float64}
+        @test gpu.diagnostics.volatilities ≈ cpu.diagnostics.volatilities rtol = 1e-8
+        in_quotes(v) = solve_for(v isa CuArray ? gkept : kept, v).model.σ
+        in_numbers(z) = solve_for(gkept, gkept_vols, z[1], z[2], z[3]).model.σ
+        z0 = [und.S0, 0.01, 0.01]
+        host_quotes, host_numbers = ForwardDiff.gradient(in_quotes, kept_vols), ForwardDiff.gradient(z -> solve_for(kept, kept_vols, z[1], z[2], z[3]).model.σ, z0)
+        @test ForwardDiff.gradient(in_numbers, z0) ≈ host_numbers rtol = 1e-8
+        @testset "$(nameof(typeof(backend)))" for backend in (AutoZygote(), AutoMooncake(; config = nothing), AutoEnzyme(; mode = Enzyme.Reverse, function_annotation = Enzyme.Const))
+            progress("calibrate with the surface on the GPU, $(nameof(typeof(backend)))")
+            g = DI.gradient(in_quotes, backend, gkept_vols)
+            @test g isa CuVector{Float64}
+            @test Array(g) ≈ host_quotes rtol = 1e-8
+            @test DI.gradient(in_numbers, backend, z0) ≈ host_numbers rtol = 1e-8
+        end
+    end
 end

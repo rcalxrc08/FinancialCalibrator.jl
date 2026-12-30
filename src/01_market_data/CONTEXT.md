@@ -12,6 +12,7 @@ Quotes in, `(underlying, mkt::MarketData)` out.
 | `adapter_calibration.jl` | JSON → surface (the moneyness points of each maturity, no common grid, #25), `interpolate_linear`, the `ImpliedCurve` of the dividends |
 | `option_surface.jl` | FinancialMonteCarlo's `EuropeanOptionSurface` from `MarketData` and back, `ZeroRate(mkt)`, `out_of_the_money_calls` (#56, D-018) |
 | `quoted_market.jl` | `QuotedMarket`, internal: the market of a calibration as plain numbers read once (spot, a dividend and a rate per maturity, the `EuropeanOptionSurface` with its call flags, the quotes flat); `quoted_volatilities`, `quote_range`, `with_volatilities` (#129) |
+| `quotes.jl` | `reliable_quotes` (the quotes with enough vega, a maturity without any dropped), `implied_vols` (quotes given as prices, `blsimpv`), `adapted_quotes`, what `adapter` will return (#129) |
 | `references/market_data.md` | formats, filters, parity, the sample data, the snapshots folder |
 | `references/public_api.md` | where spot and dividends live |
 

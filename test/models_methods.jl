@@ -363,4 +363,59 @@ heston_errors(x) = FC.vol_errors(x, HESTON_ERRORS.model, CosMethod(1024), HESTON
         @test DI.jacobian(errors32, enzyme_reverse, q32) ≈ ForwardDiff.jacobian(errors32, q32) rtol = 1e-4
         @test DI.gradient(sloss32, enzyme_reverse, q32) ≈ ForwardDiff.gradient(sloss32, q32) rtol = 1e-4
     end
+
+    @testset "Derivatives through calibrate, the other backends (#129)" begin
+        progress("Derivatives through calibrate, the other backends")
+        (; und, rate, surface, vols) = FC.adapted_quotes(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+        nodes = Tuple(surface.T)
+        # from tuples: the number of nodes is in the type of a curve, and Enzyme asks for runtime activity where a call is not inferred
+        curve(z, offset) = FinancialMonteCarlo.ImpliedCurve(ntuple(i -> z[offset+i], Val(9)), nodes)
+        weighted(model) = sum(abs2, FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model)))
+        reverse = (AutoZygote(), AutoMooncake(; config = nothing), AutoEnzyme(; mode = Enzyme.Reverse, function_annotation = Enzyme.Const))
+        enzyme_forward = AutoEnzyme(; mode = Enzyme.Forward, function_annotation = Enzyme.Const)
+        close(a, b) = maximum(abs, a - b) <= 1e-8 * maximum(abs, b)
+        @testset "$(nameof(typeof(model)))" for (model, method) in ((BlackScholesProcess(0.2), AnalyticMethod()), (HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), CosMethod(512)))
+            start = calibrate(model, und, rate, method, surface, vols).model
+            in_quotes(v) = weighted(calibrate(start, und, rate, method, surface, v).model)
+            in_numbers(z) = weighted(calibrate(start, Underlying(z[1], z[2]), ZeroRate(z[3]), method, surface, vols).model)
+            in_curves(z) = weighted(calibrate(start, Underlying(und.S0, curve(z, 0)), ZeroRate(curve(z, 9)), method, surface, vols).model)
+            z0, c0 = [und.S0, 0.03, 0.01], [collect(values(und.d)); collect(values(rate.r))]
+            @testset "$name" for (name, f, x) in (("quotes", in_quotes, vols), ("spot, dividend, rate", in_numbers, z0), ("curves", in_curves, c0))
+                reference = ForwardDiff.gradient(f, x)
+                @testset "$(nameof(typeof(backend)))" for backend in reverse
+                    @test close(DI.gradient(f, backend, x), reference)
+                end
+                dx = cos.(eachindex(x)) .* x
+                @test isapprox(only(DI.pushforward(f, enzyme_forward, x, (dx,))), dot(reference, dx); rtol = 1e-8)
+            end
+        end
+    end
+
+    @testset "Derivatives through calibrate, quotes constant at run time (#129, #127)" begin
+        progress("Derivatives through calibrate, quotes constant at run time")
+        (; und, rate, surface, vols) = FC.adapted_quotes(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+        start = calibrate(BlackScholesProcess(0.2), und, rate, AnalyticMethod(), surface, vols).model
+        sigma(v) = calibrate(start, und, rate, AnalyticMethod(), surface, v).model.σ
+        quotes = copy(vols)
+        price(q, v, constant) = q[1] * sigma(one_of(constant, v, q[1] .* v))
+        in_scale = dot(ForwardDiff.gradient(sigma, vols), vols)
+        @testset "constant: $constant, $mode" for constant in (true, false), mode in (Enzyme.Reverse, Enzyme.Forward)
+            exact = start.σ + (constant ? 0.0 : in_scale)
+            @test only(first(Enzyme.gradient(Enzyme.set_runtime_activity(mode), Enzyme.Const(price), [1.0], Enzyme.Const(quotes), Enzyme.Const(constant)))) ≈ exact rtol = 1e-8
+            @test quotes == vols
+        end
+    end
+
+    # the price of an Asian option by Monte Carlo with the calibrated model: one function of the quotes for Enzyme and Mooncake
+    @testset "An exotic through calibrate (#129)" begin
+        progress("An exotic through calibrate")
+        (; und, rate, surface, vols) = FC.adapted_quotes(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+        method, mc, asian = CosMethod(512), MonteCarloConfiguration(2_000, 20), AsianFixedStrikeOption(1.0, und.S0)
+        start = calibrate(HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), und, rate, method, surface, vols).model
+        price(v) = pricer(calibrate(start, und, rate, method, surface, v).model, und, rate, mc, asian)
+        reference = ForwardDiff.gradient(price, vols)
+        @testset "$(nameof(typeof(backend)))" for backend in (AutoMooncake(; config = nothing), AutoEnzyme(; mode = Enzyme.Reverse, function_annotation = Enzyme.Const))
+            @test maximum(abs, DI.gradient(price, backend, vols) - reference) <= 1e-8 * maximum(abs, reference)
+        end
+    end
 end

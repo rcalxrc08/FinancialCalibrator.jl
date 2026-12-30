@@ -43,6 +43,23 @@ function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.implicit_variables
     return CoDual(y, ȳ), implicit_variables_pullback
 end
 
+# What calibrate differentiates (#129): the pullback of the ChainRules rule, with the tangents of the two arguments
+@is_primitive DefaultCtx ReverseMode Tuple{typeof(FinancialCalibrator.solution_variables), AbstractVector{<:Base.IEEEFloat}, AbstractVector{<:Base.IEEEFloat}, CalibrationCache, Any, Any}
+
+function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.solution_variables)}, vols::CoDual{<:AbstractVector{<:Base.IEEEFloat}}, numbers::CoDual{<:AbstractVector{<:Base.IEEEFloat}}, calibration::CoDual{<:CalibrationCache}, conditions_backend::CoDual, implicit_backends::CoDual)
+    setup = (calibration, conditions_backend, implicit_backends)
+    y, market_pullback = FinancialCalibrator.solution_and_pullback(map(primal, setup)...)
+    # an array: Mooncake accumulates into it before calling the pullback
+    ȳ = zero(y)
+    function solution_variables_pullback(::NoRData)
+        dvols, dnumbers = market_pullback(ȳ)
+        tangent(vols) .+= dvols
+        tangent(numbers) .+= dnumbers
+        return (NoRData(), NoRData(), NoRData(), map(a -> zero_rdata(primal(a)), setup)...)
+    end
+    return CoDual(y, ȳ), solution_variables_pullback
+end
+
 # The loss: Mooncake rejects the try/catch of loss in reverse mode (#40), so this rule runs the try itself around the
 # rule Mooncake derives for the loss without it. Where the forward pass throws a numerical failure the loss is Inf with
 # a zero gradient, as with ForwardDiff and Enzyme, and as the ChainRules rrule gives Zygote (which Mooncake.@from_rrule

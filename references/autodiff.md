@@ -185,3 +185,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   artifact, the package calls its functions unqualified). Indexing a `Vector` (`x[i]`) costs a dense zero array per access in the pullback
   (~20 μs for 8 accesses): pass scalars, tuples or structs to differentiated kernels. Check with
   `Base.return_types(Zygote.pullback, Tuple{typeof(f), ...})`: no `Any` inside. Scripts were in the session scratchpad.
+- **Through `calibrate`** (#129, D-038, 2026-12-30; Julia 1.13.4, Zygote 0.7.25, Mooncake 0.5.83, Enzyme 0.13.243). Every package meets two functions: `calibrate_values`, a constant, and `solution_variables`, which has a
+  rule for each. The calibration that the first returns is an argument of the second, a constant too (`inactive_type`, `NoTangent`). The rules of Enzyme join the quotes and the other numbers inside, on plain arrays, and apply
+  those of ImplicitDifferentiation to the joined vector with shadows of their own; a constant argument, or one that is constant at run time (`constant_market`), gets none. The Zygote and the Mooncake rule share
+  `solution_and_pullback`. `curve_numbers` is a comprehension that converts each entry: Zygote rejects the mutation of a typed one.

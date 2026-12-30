@@ -7,9 +7,9 @@
 # derivative, as in the ChainRules rule.
 module FinancialCalibratorEnzymeExt
 
-using FinancialCalibrator: FinancialCalibrator, CalibrationSolver, calibrated_variables, CalibrationCache, implicit_calibration
+using FinancialCalibrator: FinancialCalibrator, CalibrationSolver, calibrated_variables, check_differentiable, joined_inputs, solution_variables, CalibrationCache, implicit_calibration
 using EnzymeCore: Active, Annotation, BatchDuplicated, BatchDuplicatedNoNeed, Const, Duplicated, DuplicatedNoNeed
-using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal
+using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal, width
 
 # the variables of (y, z) and of its shadows, for each return configuration of a forward rule
 variables_return(::FwdConfig{true, true, 1}, r) = Duplicated(first(r.val), first(r.dval))
@@ -61,6 +61,49 @@ function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(calibrated_variab
     constant_market(inputs) || EnzymeRules.reverse(config, Const(implicit), implicit_activity(RT, implicit), implicit_tape, inputs)
     # no derivative for the setup; an active number (that of a setting) needs a zero
     return (nothing, map(a -> a isa Active ? zero(a.val) : nothing, setup)...)
+end
+
+# The rules of solution_variables, what calibrate differentiates (#129): as above, on the quotes and the other numbers of the market joined in one vector, the inputs of the
+# calibration, which are never written to.
+tangent_of(x::Annotation, i) = constant_market(x) ? zero(x.val) : x.dval isa Tuple ? x.dval[i] : x.dval
+function with_shadows(shadow::F, config, x, vols, numbers) where {F}
+    constant_market(vols) && constant_market(numbers) && return Const(x)
+    W = width(config)
+    return W == 1 ? Duplicated(x, shadow(1)) : BatchDuplicated(x, ntuple(shadow, Val(W)))
+end
+function solution_implicit(calibration, conditions_backend, implicit_backends)
+    check_differentiable(calibration)
+    return implicit_calibration(calibration, conditions_backend, implicit_backends)
+end
+
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(solution_variables)}, RT::Type{<:Annotation}, vols::Annotation{<:AbstractVector}, numbers::Annotation{<:AbstractVector}, calibration::Annotation{<:CalibrationCache}, setup::Vararg{Annotation, 2})
+    x = calibration.val.inputs
+    inputs = with_shadows(i -> joined_inputs(eltype(x), tangent_of(vols, i), tangent_of(numbers, i)), config, x, vols, numbers)
+    implicit = solution_implicit(calibration.val, map(a -> a.val, setup)...)
+    return variables_return(config, EnzymeRules.forward(config, Const(implicit), implicit_activity(RT, implicit), inputs))
+end
+
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(solution_variables)}, RT::Type{<:Annotation}, vols::Annotation{<:AbstractVector}, numbers::Annotation{<:AbstractVector}, calibration::Annotation{<:CalibrationCache}, setup::Vararg{Annotation, 2})
+    x = calibration.val.inputs
+    inputs = with_shadows(_ -> zero(x), config, x, vols, numbers)
+    implicit = solution_implicit(calibration.val, map(a -> a.val, setup)...)
+    r = EnzymeRules.augmented_primal(config, Const(implicit), implicit_activity(RT, implicit), inputs)
+    primal = needs_primal(config) ? first(r.primal) : nothing
+    return AugmentedReturn(primal, variables_shadow(config, r.shadow), (implicit, r.tape, inputs))
+end
+
+function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(solution_variables)}, RT::Type{<:Annotation}, tape, vols::Annotation{<:AbstractVector}, numbers::Annotation{<:AbstractVector}, calibration::Annotation{<:CalibrationCache}, setup::Vararg{Annotation, 2})
+    implicit, implicit_tape, inputs = tape
+    if !(inputs isa Const)
+        EnzymeRules.reverse(config, Const(implicit), implicit_activity(RT, implicit), implicit_tape, inputs)
+        n = length(vols.val)
+        for i in 1:width(config)
+            dx = tangent_of(inputs, i)
+            constant_market(vols) || (tangent_of(vols, i) .+= @view(dx[1:n]))
+            constant_market(numbers) || (tangent_of(numbers, i) .+= Array(dx[(n+1):end]))
+        end
+    end
+    return (nothing, nothing, nothing, nothing, nothing)
 end
 
 # The constants for differentiation of the package. The list, and what is left out of it here, is in src/03_loss/constants.jl. Until Enzyme 0.13.222 an

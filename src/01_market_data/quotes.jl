@@ -22,10 +22,11 @@ surface, vols = reliable_quotes(und, rate, surface, vols)
 function reliable_quotes(und::FinancialMonteCarlo.AbstractUnderlying, rate::FinancialMonteCarlo.AbstractZeroRateCurve, surface::FinancialMonteCarlo.EuropeanOptionSurface, vols::AbstractVector; min_vega::Real = 1e-3)
     market = QuotedMarket(und, rate, surface, vols)
     quoted = quotes_with_vega(market, min_vega)
-    all(isempty, quoted) && throw(ArgumentError("no quote of the surface has a vega of at least $min_vega times the spot"))
+    all(isempty, quoted) && throw_no_quotes(min_vega)
     kept, positions, _ = select_quotes(market, quoted)
     return kept, shaped_as(vols, market.vols[positions], maturity_offsets(kept.K))
 end
+@noinline throw_no_quotes(min_vega) = throw(ArgumentError("no quote of the surface has a vega of at least $min_vega times the spot"))
 
 """
     implied_vols(und, rate, surface, prices)

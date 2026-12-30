@@ -569,3 +569,16 @@ were set at the same time.
 - **Consequences:** the flat rate and dividend of each maturity come from the curves of the plan at each loss, once per maturity. `with_market_numbers` gives the plan curves through the numbers of every maturity, so the derivatives in
   the market pass through `with_market`. The sizes from a tolerance are widened on the whole surface (`widen!(plan, surface)`).
 - **Status:** active, replaces D-033
+
+## D-038 (2026-12-30, #129) `calibrate` is one differentiable function of the quotes, the underlying and the rate
+
+- **Decision:** `calibrate(model, und, rate, method, surface, vols, settings)` runs the calibration on the values of its arguments (`calibrate_values`, in the list of constants), and one function carries the
+  derivatives, `solution_variables(vols, numbers, calibration, conditions_backend, implicit_backends)`: the quotes, then the spot and the dividend and rate of each maturity (`curve_numbers`). It has a method for dual
+  numbers, a ChainRules rule (Zygote), Enzyme rules in both modes and a Mooncake rule; all apply the implicit function of D-010 and D-036. The model alone carries derivatives, the diagnostics are plain numbers.
+- **Why:** a user differentiates a price through the calibration as through any other function, with no flat vector, no object to keep and no second function (`calibrated_parameters`, `sensitivities`).
+- **Two arguments** for the quotes and the other numbers, not one vector: either can be a constant, and Enzyme asks for runtime activity where a constant and a differentiated array are joined in one.
+- **Second order** (dual numbers of dual numbers): the linear conditions have first derivatives only, so `newton_variables` runs Newton's iteration on the gradient of the loss from the solution, with the Hessian kept: one
+  iteration for each level. ForwardDiff alone.
+- **Errors:** a dual strike or maturity, and a solution that cannot be priced, are an `ArgumentError`, not a zero derivative.
+- **Status:** active, replaces D-021, D-022 and D-034, and the part of D-035 on the calibration kept by the user
+
