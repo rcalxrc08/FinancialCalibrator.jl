@@ -63,7 +63,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   are named functions marked `ChainRulesCore.@non_differentiable` and called directly (`check_shift`, `α < 1` of the
   shifted mixture; `check_prices`; `check_surface_size`, the `size(vols)` checks), with the throw out of line (#43): an
   `@ignore_derivatives` block is a closure whose captures Zygote traces, ~11 μs each (FinancialMonteCarlo#80, #85).
-  The flat quotes and strikes of `MarketData` reach the loss through `quoted_volatilities` and `quoted_strike_values`,
+  The flat quotes of the market reach the loss through `quoted_volatilities`,
   also `@non_differentiable` (a derivative with respect to the quotes passes them as `vols`): otherwise Zygote projects
   a cotangent onto the `VectorOfVectors`, which on the device is an ArraysOfArrays kernel with a type argument that
   CUDA refuses (`test/gpu.jl`, Zygote gradient of the closed form, 2026-12-09).

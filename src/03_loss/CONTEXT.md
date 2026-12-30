@@ -17,14 +17,15 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
 
 ## Process
 
-- `loss_cache` builds once what does not depend on the parameters, and must not mutate arrays (Zygote traces it). It is inferred when it gets the curve of the rates (`zero_rate`): the one it builds from `MarketData` has its number
+- `loss_cache` builds once what does not depend on the parameters, and must not mutate arrays (Zygote traces it). It is inferred when it gets the curve of the rates (`zero_rate`): the one it builds from the rates of the `QuotedMarket` has its number
   of nodes in its type, known only at run time. With a cache the loss is always inferred.
+  The call flags are those of the market's surface, never chosen here (#129).
   `cache.surface` is priced on `cache.plan`, on the curves of the market, moved to the parameters once per loss (`with_model`): the exponent of a Lévy model is evaluated once (D-020). A method that sizes itself
   from a tolerance is sized there once, and `widen_plan!` (called by the solver, never differentiated) widens it where it no
   longer meets its tolerance (D-011, D-028).
 - The quotes are flat (`flatview(mkt.Volatility)`, maturity by maturity, #25): `cache.flat.positions` index them, from
   the offsets of the maturities (`quote_range`). `vols` may also be shaped as the surface (`VectorOfVectors`), flattened
-  by `flat_quotes` after `check_surface_size`.
+  once by `quote_errors` after `check_surface_size`.
 - `vol_errors` is generic in the number type of the parameters and of `vols` (a keyword); it throws on invalid
   parameters. The package's own calls go through `quote_errors` (the same, `vols` positional): no keyword on the
   differentiated path (Zygote, D-016). Every backend takes the broadcast form of the loss (D-017, #61: the scalar loop

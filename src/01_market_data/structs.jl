@@ -102,14 +102,6 @@ function MarketData(TimeToMaturity::AbstractVector{<:Real}, MaturityDates::Abstr
     return MarketData(TimeToMaturity, MaturityDates, ZeroRates, [Strikes for _ in axes(Volatility, 1)], [Volatility[i, :] for i in axes(Volatility, 1)])
 end
 
-# The positions of the quotes of maturity i in the flat vector of the quotes, flatview(mktData.Volatility).
-quote_range(mktData::MarketData, i::Integer) = maturity_offsets(mktData.Volatility)[i]:(maturity_offsets(mktData.Volatility)[i+1]-1)
-# The quotes, or strikes, in the layout of the surface of mktData (the offsets of its maturities, on the host) from
-# their flat vector.
-with_surface_layout(mktData::MarketData, flat::AbstractVector) = vectors_between(flat, maturity_offsets(mktData.Volatility))
-# The same market data with the quotes `vols`, flat, converted to the array type of its quotes.
-with_volatilities(mktData::MarketData, vols::AbstractVector{<:Real}) = MarketData(mktData.TimeToMaturity, mktData.MaturityDates, mktData.ZeroRates, mktData.Strikes, with_surface_layout(mktData, convert(typeof(flat_values(mktData.Volatility)), vols)))
-
 Base.eltype(::Type{<:MarketData{T}}) where {T} = T
 Base.eltype(::MarketData{T}) where {T} = T
 

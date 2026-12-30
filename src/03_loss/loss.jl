@@ -7,20 +7,18 @@
 # quoted volatility, is below `min_vega * S0` are left out: their prices are so small that the error of a numerical
 # method is a large error in volatility, and it moves erratically with the parameters (on the DAX surface one such quote,
 # priced 1e-10, keeps the loss from being smooth at the 1e-6 level).
-# `zero_rate` is the curve of the rates of `mktData`: given, the cache is inferred; built here, its number of nodes, in its type, is known only at run time.
-function loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData; min_vega::Real = 1e-3, zero_rate = ZeroRate(mktData))
-    S0 = und.S0
-    maturities, rates = mktData.TimeToMaturity, mktData.ZeroRates
-    # the strikes of all the maturities, flat; those of maturity i at quote_range(mktData, i) (#25)
-    strikes = quoted_strike_values(mktData)
-    dividends = [implied_dividend(und, t) for t in maturities]
-    # the indices of the quotes kept within their maturity, on the host; the strikes and the call flags live where the
-    # strikes live
-    quoted = [findall(Array(blsvega.(S0, mktData.Strikes[i], rates[i], maturities[i], mktData.Volatility[i], dividends[i]) .>= min_vega * S0)) for i in eachindex(maturities)]
-    # the position of each quote kept in the flat quotes, flatview(mktData.Volatility), maturity by maturity
-    quote_positions = [quote_range(mktData, i)[quoted[i]] for i in eachindex(maturities)]
-    quoted_strikes = [strikes[p] for p in quote_positions]
-    is_call = [out_of_the_money_calls(k, S0, r, d, t) for (k, t, r, d) in zip(quoted_strikes, maturities, rates, dividends)]
+# `zero_rate` is the curve of the rates of the market: given, the cache is inferred; built here, its number of nodes, in its type, is known only at run time.
+loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData; kwargs...) = loss_cache(model, und, method, QuotedMarket(und, mktData); kwargs...)
+function loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, market::QuotedMarket; min_vega::Real = 1e-3, zero_rate = ZeroRate(FinancialMonteCarlo.ImpliedCurve(market.rates, maturities_of(market))))
+    (; spot, dividends, rates, surface, vols) = market
+    maturities = maturities_of(market)
+    # the strikes and the call flags of all the maturities, flat, where the quotes live; those of maturity i at quote_range(market, i) (#25)
+    strikes, is_call = flat_values(surface.K), flat_values(surface.isCall)
+    smiles = with_surface_layout(market, vols)
+    # the indices of the quotes kept within their maturity, on the host
+    quoted = [findall(Array(blsvega.(spot, surface.K[i], rates[i], maturities[i], smiles[i], dividends[i]) .>= min_vega * spot)) for i in eachindex(maturities)]
+    # the position of each quote kept in the flat quotes, maturity by maturity
+    quote_positions = [quote_range(market, i)[quoted[i]] for i in eachindex(maturities)]
     # the maturities that have quotes, and the quotes of all of them in one array each (strikes, rates, maturities, dividends,
     # call flags, and the position of each quote in the flat quotes), so that the implied volatilities of all the
     # maturities are one broadcast and their errors one subtraction, without concatenating them
@@ -28,14 +26,15 @@ function loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteC
     # implicit_calibration) and rejects any copyto!/fill!, even of constants. The positions stay on the host: indexing
     # the quotes with them moves them to the device, without a bounds check there (see maturity_errors).
     active = [i for i in eachindex(quoted) if !isempty(quoted[i])]
-    repeated(values) = reduce(vcat, [zero(quoted_strikes[i]) .+ values[i] for i in active])
+    quoted_strikes = [strikes[quote_positions[i]] for i in active]
+    repeated(values) = reduce(vcat, [zero(k) .+ values[i] for (k, i) in zip(quoted_strikes, active)])
     positions = reduce(vcat, quote_positions[active])
-    flat = (strikes = reduce(vcat, quoted_strikes[active]), rates = repeated(rates), maturities = repeated(maturities), dividends = repeated(dividends), is_call = reduce(vcat, is_call[active]), positions = positions)
+    flat = (strikes = reduce(vcat, quoted_strikes), rates = repeated(rates), maturities = repeated(maturities), dividends = repeated(dividends), is_call = is_call[positions], positions = positions)
     # The options of the quotes, priced in one call on the plan, whose market is the underlying and the curve of the rates (#129, D-037)
     offsets = cumsum([1; length.(quoted[active])])
-    surface = FinancialMonteCarlo.EuropeanOptionSurface(maturities[active], vectors_between(flat.strikes, offsets), vectors_between(flat.is_call, offsets))
-    plan = calibration_plan(calibration_method(method, strikes), model, und, zero_rate, surface)
-    return (S0 = S0, maturities = maturities, rates = rates, dividends = dividends, quoted = quoted, active = active, flat = flat, surface = surface, plan = plan)
+    kept = FinancialMonteCarlo.EuropeanOptionSurface(maturities[active], vectors_between(flat.strikes, offsets), vectors_between(flat.is_call, offsets))
+    plan = calibration_plan(calibration_method(method, strikes), model, und, zero_rate, kept)
+    return (S0 = spot, maturities = maturities, rates = rates, dividends = dividends, quoted = quoted, active = active, flat = flat, surface = kept, plan = plan)
 end
 
 # The same cache on another spot, dividends and zero rates (one of each per maturity), of any number type: the quotes in
@@ -140,14 +139,12 @@ ChainRulesCore.@non_differentiable loss_quotes(::Any)
 # The checks on the differentiated path are validations (their branches are not traced, #39): named functions marked
 # @non_differentiable and called directly, not ChainRulesCore.@ignore_derivatives blocks, whose closures Zygote traces
 # (~11 μs each, FinancialMonteCarlo#80, #85; #43). The throws are out of line (Enzyme, EnzymeAD/Enzyme.jl#4053).
-@noinline throw_dimension_mismatch(vols, mktData) = throw(DimensionMismatch("vols has $(length(vols)) quotes, the surface of mktData $(length(flat_values(mktData.Volatility)))"))
-@noinline throw_layout_mismatch(vols, mktData) = throw(DimensionMismatch("vols has $(quote_counts(vols)) quotes per maturity, the surface of mktData $(quote_counts(mktData.Volatility))"))
+@noinline throw_dimension_mismatch(vols, mktData) = throw(DimensionMismatch("vols has $(length(vols)) quotes, the surface $(length(quoted_volatilities(mktData)))"))
+@noinline throw_layout_mismatch(vols, mktData) = throw(DimensionMismatch("vols has $(quote_counts(vols)) quotes per maturity, the surface $(diff(maturity_offsets(mktData)))"))
 @noinline throw_domain_error(value, msg) = throw(DomainError(value, msg))
 # The quotes: flat (every quote of the surface, maturity by maturity), or shaped as the surface, a smile per maturity.
-check_surface_size(vols::AbstractVector, mktData) = length(vols) == length(flat_values(mktData.Volatility)) ? nothing : throw_dimension_mismatch(vols, mktData)
-check_surface_size(vols::VectorOfVectors, mktData) = same_layout(vols, mktData.Volatility) ? nothing : throw_layout_mismatch(vols, mktData)
-flat_quotes(vols::AbstractVector) = vols
-flat_quotes(vols::VectorOfVectors) = flatview(vols)
+check_surface_size(vols::AbstractVector, mktData) = length(vols) == length(quoted_volatilities(mktData)) ? nothing : throw_dimension_mismatch(vols, mktData)
+check_surface_size(vols::VectorOfVectors, mktData) = maturity_offsets(vols) == maturity_offsets(mktData) ? nothing : throw_layout_mismatch(vols, mktData)
 function check_prices(prices)
     lowest = minimum(prices)
     return lowest > 0 ? nothing : throw_domain_error(lowest, "a model price is not positive")
@@ -159,15 +156,6 @@ ChainRulesCore.@non_differentiable check_surface_size(::Any, ::Any)
 check_prices(prices, S0, flat) = check_prices(prices)
 ChainRulesCore.@non_differentiable check_prices(::Any)
 ChainRulesCore.@non_differentiable check_prices(::Any, ::Any, ::Any)
-# The quotes and the strikes of the surface as flat vectors, as data: the loss and vol_errors are functions of the
-# parameters, and a derivative with respect to the quotes passes them explicitly (`vols`, the conditions of
-# calibrated_parameters); the strikes are never differentiated. No derivative, so that Zygote does not project a cotangent
-# onto the VectorOfVectors: on the device that projection is an ArraysOfArrays kernel taking a type argument, which CUDA
-# refuses (the GPU test of the Zygote gradient, #25; loss builds its cache inside the differentiated function).
-quoted_volatilities(mktData) = flat_values(mktData.Volatility)
-quoted_strike_values(mktData) = flat_values(mktData.Strikes)
-ChainRulesCore.@non_differentiable quoted_volatilities(::Any)
-ChainRulesCore.@non_differentiable quoted_strike_values(::Any)
 ChainRulesCore.@non_differentiable widen_plan!(::Any, ::Any, ::Any, ::Any)
 ChainRulesCore.@non_differentiable loss_cache(::Any, ::Any, ::Any, ::Any)
 
@@ -185,7 +173,7 @@ FinancialMonteCarlo#79), Zygote through a ChainRules `rrule` and Mooncake throug
 run the `try` themselves around the reverse pass of the loss without it (#40: neither differentiates a `catch`).
 """
 loss(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData, cache = loss_cache(model, und, method, mktData)) = loss(params, model, method, mktData, cache)
-loss(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData{T}, cache) where {T} = loss(promote_type(eltype(params), T), params, model, method, mktData, cache)
+loss(params::AbstractVector{<:Number}, model::FinancialMonteCarlo.BaseProcess, method::FinancialMonteCarlo.AbstractMethod, mktData, cache) = loss(promote_type(eltype(params), eltype(quoted_volatilities(mktData))), params, model, method, mktData, cache)
 
 # the type of the result as a parameter, so that the loss and the Inf of a failure have the same type. No return type
 # assertion: vol_errors is inferred (Float64 and dual numbers, host and device), so the conversion is too.

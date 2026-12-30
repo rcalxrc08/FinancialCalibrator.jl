@@ -69,7 +69,7 @@ struct CalibrationProblem{modelType <: FinancialMonteCarlo.BaseProcess, undType 
 end
 CalibrationProblem(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, pricing_method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData; parametrization::Parametrization = default_parametrization(model), min_vega::Real = 1e-3) = CalibrationProblem(model, und, pricing_method, mktData, parametrization, min_vega)
 
-# A calibration set up by init: the problem, what the loss needs that does not depend on the parameters (loss_cache, the
+# A calibration set up by init: the problem, its market as plain numbers (QuotedMarket), what the loss needs that does not depend on the parameters (loss_cache, the
 # plan of the pricing method in it), the settings of the search, and the last solution, which the next solve! starts from and stage 05
 # differentiates (#97: the result of solve! holds numbers only). A constant for every AD back-end.
 # variables: in the variables of the parametrization, the start of the search before the first solve!. value: the loss there, NaN before the first
@@ -77,8 +77,9 @@ CalibrationProblem(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCa
 # inputs: the market inputs of the calibration (market_inputs). memo: the last inputs that were differentiated, with their solution and its byproduct (#48):
 # ForwardDiff differentiates the implicit function in chunks, one call per chunk, each with the same values. A vector of at most one entry, behind a
 # lock: a calibration may be differentiated by several threads.
-struct CalibrationCache{V <: AbstractVector, X <: AbstractVector{<:Real}, Q, T <: AbstractFloat, problemType <: CalibrationProblem, lossType, optimizerType <: Optim.AbstractOptimizer, optionsType <: Optim.Options, autodiffType <: ADTypes.AbstractADType, polishType <: ADTypes.AbstractADType}
+struct CalibrationCache{V <: AbstractVector, X <: AbstractVector{<:Real}, Q, T <: AbstractFloat, problemType <: CalibrationProblem, marketType <: QuotedMarket, lossType, optimizerType <: Optim.AbstractOptimizer, optionsType <: Optim.Options, autodiffType <: ADTypes.AbstractADType, polishType <: ADTypes.AbstractADType}
     problem::problemType
+    market::marketType
     loss_cache::lossType
     opt_method::optimizerType
     opt_options::optionsType
@@ -123,9 +124,10 @@ init(problem::CalibrationProblem, opt_method::Optim.AbstractOptimizer = DEFAULT_
 start_variables(problem) = problem.parametrization.from_params(FinancialMonteCarlo.get_parameters(problem.model))
 function calibration_cache(problem, opt_method, opt_options, start; autodiff::ADTypes.AbstractADType = default_backend(), polish::Bool = true, polish_backend::ADTypes.AbstractADType = default_backend(), verbose::Bool = false)
     # what does not depend on the parameters is built once, not at every evaluation of the loss
-    loss_data = loss_cache(problem.model, problem.underlying, problem.method, problem.market; min_vega = problem.min_vega)
-    inputs = market_inputs(problem.underlying, problem.market)
-    return CalibrationCache(problem, loss_data, opt_method, opt_options, autodiff, polish, polish_backend, verbose, start, Ref(float(eltype(start))(NaN)), inputs, solution_memo(inputs, start, loss_data), ReentrantLock())
+    market = QuotedMarket(problem.underlying, problem.market)
+    loss_data = loss_cache(problem.model, problem.underlying, problem.method, market; min_vega = problem.min_vega)
+    inputs = market_inputs(market)
+    return CalibrationCache(problem, market, loss_data, opt_method, opt_options, autodiff, polish, polish_backend, verbose, start, Ref(float(eltype(start))(NaN)), inputs, solution_memo(inputs, start, loss_data), ReentrantLock())
 end
 
 """
@@ -158,7 +160,8 @@ Run the calibration set up by [`init`](@ref): the result is that of [`calibrate`
 - `calibration`: from `init` or `with_market`.
 """
 function solve!(calibration::CalibrationCache)
-    (; model, market, parametrization) = calibration.problem
+    (; model, parametrization) = calibration.problem
+    market = calibration.market
     x, e, result, iterations, loss_calls = optimal_variables_and_errors(calibration, market, calibration.loss_cache, calibration.variables, calibration.polish)
     warn_if_stopped_by_limit(result)
     # Everything in the float type P of the parameters, which may differ from that of the quotes (a Float64 model on
@@ -167,13 +170,13 @@ function solve!(calibration::CalibrationCache)
     P = eltype(OptimalParameters)
     OptimalParam = convert(Vector{P}, OptimalParameters)
     # shaped as the surface, on the host: a smile per maturity (#25), NaN at the quotes left out
-    ModelVolatility = vectors_between(fill(P(NaN), length(flat_values(market.Volatility))), copy(maturity_offsets(market.Volatility)))
+    ModelVolatility = vectors_between(fill(P(NaN), length(market.vols)), copy(maturity_offsets(market)))
     # the value and the model volatilities from the errors at the optimum, which the polish has already computed: the
     # surface is not priced again (#22). The errors are maturity by maturity, in the order of the positions of the
     # cache in the flat quotes.
     if e !== nothing
         positions = calibration.loss_cache.flat.positions
-        flat_values(ModelVolatility)[positions] = Array(flat_values(market.Volatility)[positions]) .+ Array(e)
+        flat_values(ModelVolatility)[positions] = Array(market.vols[positions]) .+ Array(e)
     end
     OptimalValue = e === nothing ? P(Inf) : P(sum(abs2, e) / 2)
     keep_solution!(calibration, x, OptimalValue)
@@ -245,13 +248,13 @@ optimal_variables(cache, market, loss_data, start) = first(optimal_variables_and
 # The minimizer, the volatility errors there (`nothing` if they cannot be priced), so that solve! needs no other
 # pricing of the surface, the result of the last run of the optimizer, and the iterations and losses of all its runs.
 # With the default options and no polish, Optim runs with its own tolerances (FULL_OPTIONS).
-function optimal_variables_and_errors(cache::CalibrationCache, market::MarketData, loss_data, start, polish::Bool)
+function optimal_variables_and_errors(cache::CalibrationCache, market, loss_data, start, polish::Bool)
     (; opt_method, opt_options, autodiff, polish_backend, verbose) = cache
     (; model, method) = cache.problem
     to_params = cache.problem.parametrization.to_params
     optimizer = first_stage(opt_method, autodiff, eltype(start))
     loss_at(x, data) = loss(to_params(x), model, method, market, data)
-    errors(x) = quote_errors(to_params(x), model, method, market, loss_data, flat_values(market.Volatility))
+    errors(x) = quote_errors(to_params(x), model, method, market, loss_data, quoted_volatilities(market))
     options = first_stage_options(opt_options, polish, eltype(start))
     # The first stage, then the polish from the errors where it stopped, or nothing if they cannot be priced there (#38):
     # then the polish is skipped, as without it, and solve! returns the Inf result in both cases.

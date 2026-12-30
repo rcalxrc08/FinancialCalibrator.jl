@@ -6,7 +6,7 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
 
 | Load | Why |
 |:--|:--|
-| `calibrate.jl` | `CalibrationProblem`, `init`, `with_market`, `solve!` on a `CalibrationCache` (which keeps the last solution for the next `solve!` and for stage 05, `keep_solution!`, D-035), `calibrate` (`solve!(init(...))`, D-021), `warn_if_stopped_by_limit`, `optimal_variables_and_errors`, `search_objective`, `errors_and_change` (D-028), `levenberg_marquardt`, `polish_step`, `residual_curvature` (D-024), `step_accepted`, `normal_equations_or_nothing` (#33) |
+| `calibrate.jl` | `CalibrationProblem`, `init`, `with_market`, `solve!` on a `CalibrationCache` (whose `market` is a `QuotedMarket`; it keeps the last solution for the next `solve!` and for stage 05, `keep_solution!`, D-035), `calibrate` (`solve!(init(...))`, D-021), `warn_if_stopped_by_limit`, `optimal_variables_and_errors`, `search_objective`, `errors_and_change` (D-028), `levenberg_marquardt`, `polish_step`, `residual_curvature` (D-024), `step_accepted`, `normal_equations_or_nothing` (#33) |
 | `calibrated_data.jl` | `CalibratedData`, the result: numbers and the calibrated model, nothing of the calibration (D-035) |
 | `references/optimization.md` | the defaults, the acceptance rules of the polish, the time split |
 | `references/loss.md` | what the polish minimizes |

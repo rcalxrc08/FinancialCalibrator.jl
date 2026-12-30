@@ -6,11 +6,12 @@ Quotes in, `(underlying, mkt::MarketData)` out.
 
 | Load | Why |
 |:--|:--|
-| `structs.jl` | `CalibrationID` (checked date and currency; positional, keyword or `Date`, #6), input strategies, `RawMarketData`, `MarketData{T}` (maturities, rates, and a smile per maturity: strikes and vols as ArraysOfArrays `VectorOfVectors`, #25, D-015), `quote_range`, `with_volatilities`, `implied_dividend` |
+| `structs.jl` | `CalibrationID` (checked date and currency; positional, keyword or `Date`, #6), input strategies, `RawMarketData`, `MarketData{T}` (maturities, rates, and a smile per maturity: strikes and vols as ArraysOfArrays `VectorOfVectors`, #25, D-015), `implied_dividend` |
 | `retriever_calibration.jl` | reads `data/json/`; `REF_DATE_FORMAT` and `parse_ref_date` |
 | `cboe.jl` | CBOE chains: `CboeInputStrategy`, `CboeWebInputStrategy`, `cboe_snapshot`; ACT/365 times (`CBOE_BASIS`, #28); the listed strikes of each expiry within a moneyness range (`moneyness_range`, #25) |
 | `adapter_calibration.jl` | JSON → surface (the moneyness points of each maturity, no common grid, #25), `interpolate_linear`, the `ImpliedCurve` of the dividends |
-| `option_surface.jl` | FinancialMonteCarlo's `EuropeanOptionSurface` from `MarketData` and back, `ZeroRate(mkt)`, `out_of_the_money_calls` (the call flags of the loss too; #56, D-018) |
+| `option_surface.jl` | FinancialMonteCarlo's `EuropeanOptionSurface` from `MarketData` and back, `ZeroRate(mkt)`, `out_of_the_money_calls` (#56, D-018) |
+| `quoted_market.jl` | `QuotedMarket`, internal: the market of a calibration as plain numbers read once (spot, a dividend and a rate per maturity, the `EuropeanOptionSurface` with its call flags, the quotes flat); `quoted_volatilities`, `quote_range`, `with_volatilities` (#129) |
 | `references/market_data.md` | formats, filters, parity, the sample data, the snapshots folder |
 | `references/public_api.md` | where spot and dividends live |
 

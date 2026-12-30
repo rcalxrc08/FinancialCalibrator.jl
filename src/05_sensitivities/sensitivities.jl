@@ -24,13 +24,11 @@ differentiates with respect to. With `n` quotes and `m` maturities its `n + 1 + 
 - `und`: the `Underlying`, whose dividend is a number or a curve.
 - `mktData`: the quotes, a [`MarketData`](@ref); `x` lives where its quotes live.
 """
-market_inputs(und::FinancialMonteCarlo.AbstractUnderlying, mktData::MarketData) = vcat(flat_values(mktData.Volatility), market_numbers(und, mktData))
+market_inputs(und::FinancialMonteCarlo.AbstractUnderlying, mktData::MarketData) = market_inputs(QuotedMarket(und, mktData))
+market_inputs(market::QuotedMarket) = vcat(market.vols, market_numbers(market))
 # the entries after the quotes, in the array type of the quotes
-function market_numbers(und, mktData::MarketData)
-    numbers = eltype(mktData)[und.S0; [implied_dividend(und, t) for t in mktData.TimeToMaturity]; mktData.ZeroRates]
-    return convert(typeof(flat_values(mktData.Volatility)), numbers)
-end
-ChainRulesCore.@non_differentiable market_numbers(::Any, ::Any)
+market_numbers(market::QuotedMarket) = convert(typeof(market.vols), eltype(market.vols)[market.spot; market.dividends; market.rates])
+ChainRulesCore.@non_differentiable market_numbers(::Any)
 
 """
     split_market_inputs(mktData, x::AbstractVector)
@@ -45,18 +43,18 @@ as the Jacobian of [`calibrated_parameters`](@ref), the same blocks of columns: 
 - `mktData`: the [`MarketData`](@ref) that gives the maturities and the number of quotes of each.
 - `x`, `J`: the vector of the inputs, or the matrix with a column for each.
 """
-function split_market_inputs(mktData::MarketData, x::AbstractVector)
+function split_market_inputs(mktData::Union{MarketData, QuotedMarket}, x::AbstractVector)
     n, m = check_market_inputs(length(x), mktData)
     numbers = Array(x[(n+1):end])
     return (vols = with_surface_layout(mktData, x[1:n]), spot = numbers[1], dividends = numbers[2:(m+1)], rates = numbers[(m+2):end])
 end
-function split_market_inputs(mktData::MarketData, J::AbstractMatrix)
+function split_market_inputs(mktData::Union{MarketData, QuotedMarket}, J::AbstractMatrix)
     n, m = check_market_inputs(size(J, 2), mktData)
     return (vols = [J[:, quote_range(mktData, i)] for i = 1:m], spot = J[:, n+1], dividends = J[:, (n+2):(n+1+m)], rates = J[:, (n+2+m):end])
 end
 # the numbers of quotes and of maturities, where the length is that of the market inputs
-function check_market_inputs(len, mktData)
-    n, m = length(flat_values(mktData.Volatility)), length(mktData.TimeToMaturity)
+function check_market_inputs(len, market)
+    n, m = length(quoted_volatilities(market)), length(maturities_of(market))
     len == n + 1 + 2 * m || throw_inputs_mismatch(len, n, m)
     return n, m
 end
@@ -84,10 +82,10 @@ function solution_memo(inputs::V, variables::X, loss_data) where {V, X}
     return Tuple{V, X, Q, Any}[]
 end
 
-# The market data and the loss cache at the market inputs x, plain numbers: those of the calibration at its own inputs. The
+# The market and the loss cache at the market inputs x, plain numbers: those of the calibration at its own inputs. The
 # quotes in the loss are chosen on the market of the calibration: the same for every x.
 function market_at(calibration::CalibrationCache, x)
-    (; market) = calibration.problem
+    (; market) = calibration
     x == calibration.inputs && return market, calibration.loss_cache
     n, m = check_market_inputs(length(x), market)
     numbers = Array(x[(n+1):end])
@@ -126,7 +124,7 @@ end
 # ImplicitDifferentiation it was computed again for each chunk of ForwardDiff and by each gradient.
 function linear_inputs(::Type{Q}, s, market, loss_data, x0, y) where {M, Q <: LinearInputs{<:Any, <:Any, M}}
     (; problem, polish_backend) = s.calibration
-    v0 = flat_values(market.Volatility)
+    v0 = market.vols
     errors(z) = quote_errors(problem.parametrization.to_params(z), problem.model, problem.method, market, loss_data, v0)
     J = DI.jacobian(errors, fixed_chunk_backend(polish_backend, problem.model, y), y)
     B = hcat(convert(M, .-permutedims(J)), convert(M, market_columns(problem, market, loss_data, v0, y, nested_backends(default_backend(), eltype(y))...)))
@@ -253,7 +251,7 @@ one to change: the pullback needs ``(\\partial_x \\nabla_y L)^\\top w``, which f
 """
 function calibrated_parameters(calibration::CalibrationCache, x::AbstractVector{<:Real}; conditions_backend::ADTypes.AbstractADType = default_backend(), implicit_backends::NamedTuple{(:x, :y)} = (x = default_backend(), y = default_backend()))
     check_differentiable(calibration)
-    check_market_inputs(length(x), calibration.problem.market)
+    check_market_inputs(length(x), calibration.market)
     # the variables at the solution, with the rules of ImplicitDifferentiation; the parameters follow by the chain rule
     return calibration.problem.parametrization.to_params(calibrated_variables(x, calibration, conditions_backend, implicit_backends))
 end

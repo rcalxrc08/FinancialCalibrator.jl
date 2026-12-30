@@ -45,14 +45,15 @@ left out of the loss has a zero sensitivity. First derivatives only.
 """
 function sensitivities(calibration::CalibrationCache)
     check_differentiable(calibration)
-    (; model, market, parametrization) = calibration.problem
+    (; model, parametrization) = calibration.problem
     J = DI.jacobian(parametrization.to_params, default_backend(), calibration.variables) * variables_jacobian(calibration)
-    return by_parameter(FinancialMonteCarlo.get_parameters(model), [split_market_inputs(market, row) for row in eachrow(J)])
+    return by_parameter(FinancialMonteCarlo.get_parameters(model), [split_market_inputs(calibration.market, row) for row in eachrow(J)])
 end
 function sensitivities(f, calibration::CalibrationCache; autodiff::ADTypes.AbstractADType = default_backend())
     check_differentiable(calibration)
-    (; model, underlying, market, parametrization) = calibration.problem
-    T, y = market.TimeToMaturity, calibration.variables
+    (; model, parametrization) = calibration.problem
+    market = calibration.market
+    T, y = maturities_of(market), calibration.variables
     k, m = length(y), length(T)
     # in the variables and not in the parameters: those that the parametrization fixes are not differentiated
     function value(u)
@@ -60,7 +61,7 @@ function sensitivities(f, calibration::CalibrationCache; autodiff::ADTypes.Abstr
         und = Underlying(spot, FinancialMonteCarlo.ImpliedCurve(dividends, T))
         return f(FinancialMonteCarlo.with_parameters(model, params), und, ZeroRate(FinancialMonteCarlo.ImpliedCurve(rates, T)))
     end
-    numbers = Array(market_numbers(underlying, market))
+    numbers = Array(market_numbers(market))
     V, ∂V = DI.value_and_gradient(value, autodiff, [y; numbers])
     J = variables_jacobian(calibration)
     # through the variables, and directly in the spot and the curves
