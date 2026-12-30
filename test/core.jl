@@ -683,13 +683,14 @@
 
         ragged = [vols[FC.maturity_offsets(surface.K)[i]:(FC.maturity_offsets(surface.K)[i+1]-1)] for i in eachindex(surface.T)]
         @test_throws DimensionMismatch calibrate(BlackScholesProcess(0.2), und, rate, AnalyticMethod(), surface, ragged[2:end])
-        @testset "$(nameof(typeof(model)))" for (model, method) in ((BlackScholesProcess(0.2), AnalyticMethod()), (HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), CosMethod(1e-6)))
+        @testset "$(nameof(typeof(model)))" for (model, method, tol) in ((BlackScholesProcess(0.2), AnalyticMethod(), 1e-9), (HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), CosMethod(1e-6), 1e-7))
             res = calibrate(model, und, rate, method, surface, vols)
             @test res.diagnostics.converged && res.diagnostics.iterations > 0
-            # the volatilities of the calibrated model by the prices of the surface, and the loss from them
+            # the volatilities of the calibrated model by the prices of the surface, and the loss from them. CosMethod(1e-6) chooses its terms at the start in calibrate and
+            # at the solution in pricer: the two agree within its tolerance only
             by_prices = implied_vols(und, rate, surface, pricer(res.model, und, rate, method, surface))
-            @test maximum(abs, res.diagnostics.volatilities - by_prices) <= 1e-9
-            @test res.diagnostics.loss ≈ sum(abs2, by_prices - vols) / 2 rtol = 1e-9
+            @test maximum(abs, res.diagnostics.volatilities - by_prices) <= tol
+            @test res.diagnostics.loss ≈ sum(abs2, by_prices - vols) / 2 rtol = tol
             # quotes by maturity: the same calibration, the volatilities in that shape
             by_maturity = calibrate(model, und, rate, method, surface, ragged)
             @test by_maturity.model == res.model
@@ -711,6 +712,56 @@
         small = FC.adapted_quotes(raw, Float32)
         res32 = calibrate(BlackScholesProcess(0.2f0), small.und, small.rate, AnalyticMethod(), small.surface, small.vols)
         @test res32.model isa BlackScholesProcess{Float32} && res32.diagnostics.volatilities isa Vector{Float32} && res32.diagnostics.loss isa Float32
+    end
+
+    @testset "Derivatives through calibrate, ForwardDiff (#129)" begin
+        progress("Derivatives through calibrate, ForwardDiff")
+        (; und, rate, surface) = FC.adapted_quotes(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+        n, T = length(surface), surface.T
+        curve(values) = FinancialMonteCarlo.ImpliedCurve(values, T)
+        parameters(res) = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(res.model))
+        @testset "$(nameof(typeof(model)))" for (model, method) in ((BlackScholesProcess(0.2), AnalyticMethod()), (ShiftedProcess(LogNormalMixture((0.15, 0.3), (0.6,)), -0.2), AnalyticMethod()), (HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), CosMethod(1e-6)))
+            # quotes near those of the model, which none of its family fits exactly
+            vols = implied_vols(und, rate, surface, pricer(model, und, rate, method, surface)) .* (1 .+ 0.01 .* sin.(1:n))
+            x0 = [vols; und.S0; collect(values(und.d)); collect(values(rate.r))]
+            # a calibration starts from the solution: the derivatives are of the market, not of the start
+            start = calibrate(model, und, rate, method, surface, vols).model
+            calibrated(x) = parameters(calibrate(start, Underlying(x[n+1], curve(x[(n+2):(n+10)])), ZeroRate(curve(x[(n+11):end])), method, surface, x[1:n]))
+            J = ForwardDiff.jacobian(calibrated, x0)
+            @test size(J) == (length(parameters((; model))), n + 19) && all(isfinite, J)
+            # central differences of whole calibrations: a quote, the spot, a dividend, a rate
+            for (i, h) in ((5, 1e-5), (n + 1, 1e-5 * und.S0), (n + 4, 1e-5), (n + 13, 1e-5))
+                bump = [j == i ? h : 0.0 for j in eachindex(x0)]
+                difference = (calibrated(x0 + bump) - calibrated(x0 - bump)) / 2h
+                @test maximum(abs, J[:, i] - difference) <= max(1e-3 * maximum(abs, difference), 1e-9)   # zeros for Black–Scholes, but for the quotes
+            end
+            # an argument alone, the others plain numbers: a flat rate and dividend too
+            flat(d, r) = parameters(calibrate(start, Underlying(und.S0, d), ZeroRate(r), method, surface, vols))
+            G = ForwardDiff.jacobian(z -> flat(z[1], z[2]), [0.03, 0.01])
+            in_dividend = (flat(0.03 + 1e-5, 0.01) - flat(0.03 - 1e-5, 0.01)) / 2e-5
+            in_rate = (flat(0.03, 0.01 + 1e-5) - flat(0.03, 0.01 - 1e-5)) / 2e-5
+            @test maximum(abs, G - [in_dividend in_rate]) <= max(1e-3 * maximum(abs, G), 1e-9)
+            # second order, along a shift and a slope of the quotes and in the spot, against differences of the first
+            slope = range(-1, 1; length = n)
+            along(z) = calibrated([vols .+ z[1] .+ z[2] .* slope; und.S0 * (1 + z[3]); x0[(n+2):end]])
+            first_order(z) = ForwardDiff.jacobian(along, z)
+            second = ForwardDiff.jacobian(z -> vec(first_order(z)), zeros(3))
+            h = 1e-4
+            differences = reduce(hcat, [vec(first_order(h * e) - first_order(-h * e)) / 2h for e in ([1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0])])
+            @test maximum(abs, second - differences) <= max(1e-3 * maximum(abs, differences), 1e-9)
+        end
+        # the strikes and the maturities are not differentiated: an error, not a zero
+        bs = BlackScholesProcess(0.2)
+        in_strikes(h) = only(parameters(calibrate(bs, und, rate, AnalyticMethod(), FinancialMonteCarlo.EuropeanOptionSurface(T, [k .* (1 + h) for k in surface.K], [collect(c) for c in surface.isCall]), fill(0.25, n))))
+        @test_throws ArgumentError ForwardDiff.derivative(in_strikes, 0.0)
+        in_maturities(h) = only(parameters(calibrate(bs, und, rate, AnalyticMethod(), FinancialMonteCarlo.EuropeanOptionSurface(T .* (1 + h), [collect(k) for k in surface.K], [collect(c) for c in surface.isCall]), fill(0.25, n))))
+        @test_throws ArgumentError ForwardDiff.derivative(in_maturities, 0.0)
+        # quotes given as prices: the derivatives go through their implied volatilities
+        prices = pricer(BlackScholesProcess(0.25), und, rate, AnalyticMethod(), surface)
+        from_prices(p) = only(parameters(calibrate(bs, und, rate, AnalyticMethod(), surface, implied_vols(und, rate, surface, p))))
+        g = ForwardDiff.gradient(from_prices, prices)
+        vega = blsvega.(und.S0, flatview(surface.K), FC.spread_over_quotes([FC.zero_rate_to(rate, t) for t in T], surface.K), FC.spread_over_quotes(T, surface.K), 0.25, FC.spread_over_quotes([FC.implied_dividend(und, t) for t in T], surface.K))
+        @test maximum(abs, g .* vega .- 1 / n) <= 1e-6 / n
     end
 
     @testset "AnalyticMethod on a model without closed form" begin

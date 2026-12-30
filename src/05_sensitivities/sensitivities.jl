@@ -308,3 +308,69 @@ function implicit_function(calibration, conditions_backend, backend_x, backend_y
     return ImplicitFunction(solver, linear_conditions; representation = MatrixRepresentation(), linear_solver = CheckedHessianSolver(nameof(typeof(calibration.problem.method)), hash(calibration.variables, objectid(calibration.memo))), backends = (x = backend_x, y = backend_y))
 end
 ChainRulesCore.@non_differentiable implicit_calibration(::Any...)
+
+# What calibrate differentiates (#129): the variables of the solution, as a function of the quotes and of the other numbers of the market (curve_numbers), two arguments
+# so that either can be a constant. For plain numbers the solution that calibrate has just found. Dual numbers go through the implicit function here, the reverse
+# packages and Enzyme through a rule for this function: the ChainRules one below, those of Enzyme and Mooncake in the extensions.
+function solution_variables(vols::AbstractVector, numbers::AbstractVector, calibration::CalibrationCache, conditions_backend, implicit_backends)
+    T = promote_type(eltype(vols), eltype(numbers))
+    levels = derivative_levels(T)
+    levels == 0 && return copy(calibration.variables)
+    check_differentiable(calibration)
+    x = joined_inputs(T, vols, numbers)
+    levels == 1 && return calibrated_variables(x, calibration, conditions_backend, implicit_backends)
+    return newton_variables(x, calibration, conditions_backend, implicit_backends, levels)
+end
+# The spot, then the dividend and the rate of each maturity: the entries of market_inputs after the quotes, on the host. A comprehension with the conversion inside: Zygote
+# rejects the mutation of a typed one.
+function curve_numbers(und, rate, T)
+    m = length(T)
+    S = promote_type(typeof(und.S0), typeof(implied_dividend(und, T[1])), typeof(zero_rate_to(rate, T[1])))
+    return [convert(S, i == 1 ? und.S0 : i <= m + 1 ? implied_dividend(und, T[i-1]) : zero_rate_to(rate, T[i-m-1])) for i = 1:(2*m+1)]
+end
+# the inputs in one vector, where the quotes live, in the number type T
+joined_inputs(::Type{T}, vols, numbers) where {T} = vcat(convert.(T, vols), copyto!(similar(vols, T, length(numbers)), convert.(T, numbers)))
+
+function ChainRulesCore.rrule(::typeof(solution_variables), vols::AbstractVector, numbers::AbstractVector, calibration::CalibrationCache, conditions_backend, implicit_backends)
+    y, market_pullback = solution_and_pullback(calibration, conditions_backend, implicit_backends)
+    function solution_variables_pullback(ȳ)
+        dvols, dnumbers = market_pullback(unthunk(ȳ))
+        return (NoTangent(), dvols, dnumbers, NoTangent(), NoTangent(), NoTangent())
+    end
+    return y, solution_variables_pullback
+end
+# The solution, and the function from its cotangent to those of the quotes and of the other numbers: the ChainRules rule of ImplicitDifferentiation, which never uses the config
+# since the backends are given.
+struct NoModesConfig <: ChainRulesCore.RuleConfig{Union{ChainRulesCore.NoForwardsMode, ChainRulesCore.NoReverseMode}} end
+function solution_and_pullback(calibration, conditions_backend, implicit_backends)
+    check_differentiable(calibration)
+    implicit = implicit_calibration(calibration, conditions_backend, implicit_backends)
+    (y, _), pullback = ChainRulesCore.rrule(NoModesConfig(), implicit, calibration.inputs)
+    n = length(calibration.market.vols)
+    function market_pullback(ȳ)
+        dx = unthunk(pullback((ȳ, NoTangent()))[2])
+        return dx[1:n], Array(dx[(n+1):end])
+    end
+    return y, market_pullback
+end
+
+# How many levels of derivatives a number type has, dual numbers of dual numbers two
+derivative_levels(::Type{<:PlainNumber}) = 0
+derivative_levels(::Type{T}) where {T} = 1 + derivative_levels(typeof(primal_value(zero(T))))
+# The variables of the solution at inputs x with more than one level. The conditions of the implicit function are linear, their H and B constants, so it has first derivatives only.
+# Here Newton's iteration on ∇ᵧL(y, x) = 0 from the solution, with the Hessian of the solution kept: the gradient there vanishes in the values, and each
+# iteration makes one more order of the derivatives right.
+function newton_variables(x::AbstractVector{T}, calibration, conditions_backend, implicit_backends, levels) where {T}
+    (; problem, market, loss_cache) = calibration
+    n, m = check_market_inputs(length(x), market)
+    numbers = Array(x[(n+1):end])
+    at_x = with_market_numbers(loss_cache, numbers[1], numbers[2:(m+1)], numbers[(m+2):end])
+    gradient(y, data, vols) = loss_gradient(problem, market, data, conditions_backend, vols, y)
+    y0 = calibration.variables
+    H = lu(DI.jacobian(y -> gradient(y, loss_cache, market.vols), fixed_chunk_backend(implicit_backends.y, problem.model, y0), y0))
+    y = convert(Vector{T}, y0)
+    for _ = 1:levels
+        y = y .- H \ gradient(y, at_x, x[1:n])
+    end
+    return y
+end

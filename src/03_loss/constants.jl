@@ -21,6 +21,9 @@ const CONSTANTS = (
     priceable,
     check_differentiable,
     check_market_inputs,
+    # the calibration itself: its derivatives are those of its solution (solution_variables)
+    default_settings,
+    calibrate_values,
     # the result of a calibration, the market it holds and the implicit function built from it
     market_numbers,
     implicit_calibration

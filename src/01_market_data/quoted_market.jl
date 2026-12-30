@@ -44,6 +44,24 @@ check_storage(surface) = exact_storage(surface.K) && exact_storage(surface.isCal
 @noinline throw_quotes_mismatch(quotes, options) = throw(DimensionMismatch("one quote per option of the surface: $quotes for $options options"))
 @noinline throw_storage(what) = throw(ArgumentError("the $what must store their values only (a VectorOfVectors built from vectors of vectors)"))
 
+# The number types without derivatives, those that are their own value for FinancialToolbox.PrimalValues
+const PlainNumber = Union{AbstractFloat, Integer, Rational, AbstractIrrational}
+# The arguments of calibrate without their derivatives, any nesting of dual numbers: the optimizer runs on plain numbers. Arguments without any stay as they are; a curve with
+# derivatives becomes the curve through its values at the maturities, all that the loss reads of it.
+plain_vector(x::AbstractArray{<:PlainNumber}) = x
+plain_vector(x::AbstractArray) = innermost_value.(x)
+plain_market(market::QuotedMarket) = QuotedMarket(innermost_value(market.spot), plain_vector(market.dividends), plain_vector(market.rates), market.surface, plain_vector(market.vols))
+plain_curves(und, rate, ::QuotedMarket{<:PlainNumber, <:AbstractVector{<:PlainNumber}, <:AbstractVector{<:PlainNumber}}) = und, rate
+function plain_curves(und, rate, market::QuotedMarket)
+    (; spot, dividends, rates) = plain_market(market)
+    curve(values) = FinancialMonteCarlo.ImpliedCurve(values, maturities_of(market))
+    return FinancialMonteCarlo.Underlying(spot, curve(dividends)), ZeroRate(curve(rates))
+end
+function plain_model(model)
+    p = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
+    return eltype(p) <: PlainNumber ? model : FinancialMonteCarlo.with_parameters(model, innermost_value.(p))
+end
+
 # What the later stages read of a market, the same for MarketData and QuotedMarket: the maturities, the offsets of their quotes (on the host), the quotes.
 maturities_of(market::MarketData) = market.TimeToMaturity
 maturities_of(market::QuotedMarket) = market.surface.T

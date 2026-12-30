@@ -4,12 +4,13 @@ using Dates, LinearAlgebra, Downloads
 using Statistics: median
 using ADTypes, Adapt, ChainRulesCore, FinancialMonteCarlo, FinancialToolbox, JSON, Optim
 # the value of a number without its derivatives, any nesting of dual numbers (FinancialToolbox#81, 0.8.9)
-using FinancialToolbox.PrimalValues: innermost_value
+using FinancialToolbox.PrimalValues: innermost_value, primal_value
 # ADTypes and DifferentiationInterface are interfaces, and dependencies of Optim (through NLSolversBase) anyway, and
 # ImplicitDifferentiation builds the rules of calibrated_parameters on them: the packages that differentiate are weak
 # dependencies, see backends.jl and ext/.
 import DifferentiationInterface as DI
 using ImplicitDifferentiation: ImplicitDifferentiation, ImplicitFunction, MatrixRepresentation, DirectLinearSolver, AbstractSolver
+using ChainRulesCore: NoTangent, unthunk
 import FinancialMonteCarlo: pricer
 # the verbs of the pricing plans and of a calibration (FinancialMonteCarlo.jl#94): init, solve and solve! are CommonSolve's, the
 # functions of the SciML packages; solve(problem, ...) is CommonSolve's solve!(init(problem, ...))
