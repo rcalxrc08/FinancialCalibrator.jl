@@ -21,7 +21,7 @@ the package builds on.</p>
   and Modular Implicit Differentiation*, Advances in Neural Information Processing Systems 35, 2022. Derivatives of the
   solution of an optimization problem from its optimality conditions.
 - G. Dalle and M. Mohamed, [ImplicitDifferentiation.jl](https://github.com/JuliaDecisionFocusedLearning/ImplicitDifferentiation.jl),
-  which builds the rules of [`calibrated_parameters`](@ref).
+  which builds the rules of [`calibrate`](@ref).
 
 ## Models and pricing
 
