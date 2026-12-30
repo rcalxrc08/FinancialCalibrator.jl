@@ -1,611 +1,611 @@
 cpu = "Intel(R) Core(TM) i7-8550U CPU @ 1.80GHz"
 julia = "1.13.4"
-measured = "2026-12-27"
+measured = "2026-12-30"
 surface = "DAX, 22 August 2016: 9 maturities × 12 strikes, 99 quotes in the loss"
 threads = 1
 
 [[engines]]
-calibration_seconds = 0.1734723
+calibration_seconds = 0.0989118
 engine = "CosMethod(512)"
-loss_ms = 0.9141500000000001
-rmse_bp = 68.921086136071
+loss_ms = 0.9097000000000001
+rmse_bp = 68.9210861360221
 [[engines]]
-calibration_seconds = 0.3279886
+calibration_seconds = 0.3187022
 engine = "LewisMethod(200, 4001)"
-loss_ms = 2.6436
-rmse_bp = 68.9210788679684
+loss_ms = 2.4454999999999996
+rmse_bp = 68.92107886797027
 [[engines]]
-calibration_seconds = 3.440462
+calibration_seconds = 6.0876907
 engine = "CarrMadanLewisMethod(400, 14)"
-loss_ms = 21.621399999999998
-rmse_bp = 68.92109722286023
+loss_ms = 28.963099999999997
+rmse_bp = 68.92108613612837
 
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Black–Scholes"
 optimizer = "NelderMead"
-parameters = [0.2010124243409996]
-rmse_bp = 315.19687814453687
-seconds = 0.0029702
+parameters = [0.20101242432627958]
+rmse_bp = 315.1968780854096
+seconds = 0.0019604
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Black–Scholes"
 optimizer = "LBFGS"
-parameters = [0.2010124243435636]
-rmse_bp = 315.19687815582347
-seconds = 0.0024985
+parameters = [0.20101242432625963]
+rmse_bp = 315.196878085354
+seconds = 0.0009687
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Black–Scholes"
 optimizer = "BFGS"
-parameters = [0.2010124243435636]
-rmse_bp = 315.19687815582347
-seconds = 0.002529
+parameters = [0.20101242432625963]
+rmse_bp = 315.196878085354
+seconds = 0.0014921
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Merton"
 optimizer = "NelderMead"
-parameters = [0.12239575360993418, 0.7490558809289662, -0.17980779733340596, 0.12016513292918408]
-rmse_bp = 90.61786127992386
-seconds = 0.0515499
+parameters = [0.1223957536148691, 0.749055877791254, -0.17980779820612316, 0.12016513242018667]
+rmse_bp = 90.61786121240388
+seconds = 0.0254542
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Merton"
 optimizer = "LBFGS"
-parameters = [0.1223957511867092, 0.7490560036150149, -0.17980777533974518, 0.12016513469526124]
-rmse_bp = 90.61786177930342
-seconds = 0.0159322
+parameters = [0.12239575456909492, 0.7490558517745632, -0.17980780367921573, 0.1201651294145504]
+rmse_bp = 90.61786121040036
+seconds = 0.011368
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Merton"
 optimizer = "BFGS"
-parameters = [0.12239575167657071, 0.7490559543693137, -0.1798077850533501, 0.12016513355269863]
-rmse_bp = 90.6178613427141
-seconds = 0.0163484
+parameters = [0.12239575456912019, 0.7490558517739535, -0.1798078036793195, 0.12016512941451978]
+rmse_bp = 90.6178612103717
+seconds = 0.01268
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Kou"
 optimizer = "NelderMead"
-parameters = [0.11748284517444059, 1.5715294144324385, 6.983593024882526e-12, 1.00000017894328, 9.12360706695602]
-rmse_bp = 86.01557816613943
-seconds = 0.4107323
+parameters = [0.11748284121571421, 1.5715296029341828, 6.823914971350847e-12, 1.0000001748517475, 9.123607548907694]
+rmse_bp = 86.01557821890653
+seconds = 0.1218508
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Kou"
 optimizer = "LBFGS"
-parameters = [0.11748284342116494, 1.5715295063099775, 6.822596569670836e-12, 1.000000174817961, 9.123607312478946]
-rmse_bp = 86.0155782149007
-seconds = 0.173955
+parameters = [0.11748283441247206, 1.5715300317593386, 6.82480884650566e-12, 1.00000017487465, 9.123608740248002]
+rmse_bp = 86.01557822018765
+seconds = 0.1305872
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Kou"
 optimizer = "BFGS"
-parameters = [0.11748284516131478, 1.5715294150752346, 6.823297275229091e-12, 1.0000001748359606, 9.123607068658181]
-rmse_bp = 86.01557816565952
-seconds = 0.2235345
+parameters = [0.1174828451612585, 1.5715294150772996, 6.8232971745364386e-12, 1.000000174835958, 9.123607068661208]
+rmse_bp = 86.01557816566883
+seconds = 0.2037944
 [[optimizers]]
 method = "CosMethod(0.0001)"
 model = "Variance Gamma"
 optimizer = "NelderMead"
-parameters = [0.16106710487507825, -0.2970747065009305, 0.2699231289729418]
-rmse_bp = 94.85936765447116
-seconds = 0.518265
+parameters = [0.1610671064656328, -0.29707486060475796, 0.26992272998635103]
+rmse_bp = 94.8593804483625
+seconds = 0.1481443
 [[optimizers]]
 method = "CosMethod(0.0001)"
 model = "Variance Gamma"
 optimizer = "LBFGS"
-parameters = [0.16106706036442667, -0.29707494543871515, 0.2699227774216303]
-rmse_bp = 94.85937854324331
-seconds = 0.1979021
+parameters = [0.16106712770935952, -0.29707471209275127, 0.2699229688796763]
+rmse_bp = 94.8593787487125
+seconds = 0.1075391
 [[optimizers]]
 method = "CosMethod(0.0001)"
 model = "Variance Gamma"
 optimizer = "BFGS"
-parameters = [0.1610670559142692, -0.2970749555152836, 0.26992277848704865]
-rmse_bp = 94.85937905278206
-seconds = 0.1183604
+parameters = [0.1610671277091403, -0.2970747120935835, 0.2699229688789859]
+rmse_bp = 94.85937874872344
+seconds = 0.0896193
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "NIG"
 optimizer = "NelderMead"
-parameters = [0.15957176763490868, -0.31586993281139497, 0.26538026648594787]
-rmse_bp = 86.79081839259993
-seconds = 0.3501349
+parameters = [0.15957176798893732, -0.31586993083536763, 0.2653802687368563]
+rmse_bp = 86.79081836830912
+seconds = 0.0208769
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "NIG"
 optimizer = "LBFGS"
-parameters = [0.1595717683292008, -0.3158699300946455, 0.26538026799957715]
-rmse_bp = 86.79081831110236
-seconds = 0.0253218
+parameters = [0.1595717668244616, -0.31586993754286774, 0.265380259940171]
+rmse_bp = 86.79081839977042
+seconds = 0.0203903
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "NIG"
 optimizer = "BFGS"
-parameters = [0.15957176832220768, -0.31586992955069126, 0.2653802692954403]
-rmse_bp = 86.79081828673074
-seconds = 0.0192158
+parameters = [0.15957176682460775, -0.31586993754211035, 0.2653802599410538]
+rmse_bp = 86.79081839981438
+seconds = 0.0171195
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Heston"
 optimizer = "NelderMead"
-parameters = [1.142755889260509, 0.2078264054755799, 0.0, 6.101512605937213, -0.6918612786620348, 0.05224397387181752]
-rmse_bp = 68.9210855706367
-seconds = 0.3242889
+parameters = [1.142755755989811, 0.20782640477845968, 0.0, 6.101511730729176, -0.6918612801233142, 0.05224397416163253]
+rmse_bp = 68.92108609917753
+seconds = 0.182306
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Heston"
 optimizer = "LBFGS"
-parameters = [1.1427555001261882, 0.20782640264418625, 0.0, 6.101509259748585, -0.6918612722250785, 0.05224397605363275]
-rmse_bp = 68.92108604179538
-seconds = 0.0688671
+parameters = [1.14275559914022, 0.20782640340660036, 0.0, 6.101510246588678, -0.691861281857789, 0.05224397539572833]
+rmse_bp = 68.92108591024055
+seconds = 0.0422956
 [[optimizers]]
 method = "CosMethod(1.0e-6)"
 model = "Heston"
 optimizer = "BFGS"
-parameters = [1.1427555738914688, 0.207826403203266, 0.0, 6.101509843675084, -0.6918612733698458, 0.05224397573324892]
-rmse_bp = 68.9210858874379
-seconds = 0.1274493
+parameters = [1.1427555855767206, 0.2078264033048151, 0.0, 6.101510132855068, -0.6918612798759027, 0.05224397543953177]
+rmse_bp = 68.92108593982273
+seconds = 0.1020707
 
 [scaling]
 device = "NVIDIA GeForce MX150"
-device_float32_ms = [0.79985, 0.8183000000000001, 0.8035, 1.1541, 1.7323999999999997, 2.8873500000000005, 6.3139]
-device_float64_ms = [1.4722, 2.5967, 6.073099999999999, 3.00405, 5.4315500000000005, 9.3501, 21.421300000000002]
-host_float64_ms = [0.16175, 0.1915, 0.2473, 0.38039999999999996, 0.60675, 1.0348499999999998, 2.3960500000000002]
+device_float32_ms = [0.6207999999999999, 0.5761499999999999, 0.72165, 1.0664500000000001, 1.6018999999999999, 2.69945, 6.4214]
+device_float64_ms = [0.79335, 1.1871, 2.5707999999999998, 5.7715000000000005, 5.693250000000001, 9.532499999999999, 21.46345]
+host_float64_ms = [0.17450000000000002, 0.21265, 0.259, 0.37515, 0.61185, 1.0336, 2.42055]
 strikes = [12, 50, 200, 500, 1000, 2000, 5000]
 
 [[settings]]
-loss_ms = 0.11295000000000001
-max_vol_error_optimum = 1.2739809207573671e-14
+loss_ms = 0.0977
+max_vol_error_optimum = 3.338995746560158e-14
 max_vol_error_start = 1.6292522886374172e-14
 method = "CosMethod(128)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 0.1544
-max_vol_error_optimum = 1.2739809207573671e-14
+loss_ms = 0.14045
+max_vol_error_optimum = 3.338995746560158e-14
 max_vol_error_start = 1.6292522886374172e-14
 method = "CosMethod(256)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 0.4181
-max_vol_error_optimum = 1.2739809207573671e-14
+loss_ms = 0.3699
+max_vol_error_optimum = 3.338995746560158e-14
 max_vol_error_start = 1.6292522886374172e-14
 method = "CosMethod(512)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 0.80375
-max_vol_error_optimum = 1.2739809207573671e-14
+loss_ms = 0.5105999999999999
+max_vol_error_optimum = 3.338995746560158e-14
 max_vol_error_start = 1.6292522886374172e-14
 method = "CosMethod(1024)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 1.37755
-max_vol_error_optimum = 1.2739809207573671e-14
+loss_ms = 1.22145
+max_vol_error_optimum = 3.338995746560158e-14
 max_vol_error_start = 1.6292522886374172e-14
 method = "CosMethod(2048)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 0.3973
-max_vol_error_optimum = 7.312592898117698e-5
+loss_ms = 0.38659999999999994
+max_vol_error_optimum = 7.312592899674786e-5
 max_vol_error_start = 7.590476666780033e-5
 method = "LewisMethod(100, 1001)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 0.873
+loss_ms = 0.83495
 max_vol_error_optimum = 1.102828939281153e-11
 max_vol_error_start = 1.1446593672914673e-11
 method = "LewisMethod(100, 2001)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 1.7021499999999998
-max_vol_error_optimum = 7.735478924075778e-14
+loss_ms = 1.1167500000000001
+max_vol_error_optimum = 3.519406988061746e-14
 max_vol_error_start = 1.1685097334179773e-14
 method = "LewisMethod(100, 4001)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 1.55485
+loss_ms = 0.84525
 max_vol_error_optimum = 1.102828939281153e-11
 max_vol_error_start = 1.1446593672914673e-11
 method = "LewisMethod(200, 4001)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 2.2419500000000006
+loss_ms = 2.0858
 max_vol_error_optimum = 1.102828939281153e-11
 max_vol_error_start = 1.1446593672914673e-11
 method = "LewisMethod(400, 8001)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 2.6343499999999995
+loss_ms = 2.49425
 max_vol_error_optimum = 1.102828939281153e-11
 max_vol_error_start = 1.1446593672914673e-11
 method = "LewisMethod(800, 16001)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 0.057050000000000003
-max_vol_error_optimum = 1.2947644811855952e-7
+loss_ms = 0.0552
+max_vol_error_optimum = 1.294764052361952e-7
 max_vol_error_start = 1.3435545750950517e-7
 method = "CosMethod(0.0001)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 0.058050000000000004
-max_vol_error_optimum = 1.1215765816086076e-9
+loss_ms = 0.0567
+max_vol_error_optimum = 1.1215178785661806e-9
 max_vol_error_start = 1.1624924356468114e-9
 method = "CosMethod(1.0e-6)"
 model = "Black–Scholes"
 recommended = true
 [[settings]]
-loss_ms = 0.1307
-max_vol_error_optimum = 1.709234665747683e-7
+loss_ms = 0.12755
+max_vol_error_optimum = 1.7092341095259478e-7
 max_vol_error_start = 1.4866260808488185e-7
 method = "LewisMethod(0.0001)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 0.1663
+loss_ms = 0.16135
 max_vol_error_optimum = 1.1596839488703381e-8
 max_vol_error_start = 1.1311229564103797e-8
 method = "LewisMethod(1.0e-6)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 6.88375
-max_vol_error_optimum = 9.285237106970712e-9
-max_vol_error_start = 1.0001880740295732e-8
+loss_ms = 12.43665
+max_vol_error_optimum = 1.7416623698807143e-13
+max_vol_error_start = 1.920963388357677e-13
 method = "CarrMadanLewisMethod(400, 14)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 7.06975
-max_vol_error_optimum = 1.5241012257805053e-8
-max_vol_error_start = 1.6201371327850822e-8
+loss_ms = 13.468649999999998
+max_vol_error_optimum = 5.892508703198018e-14
+max_vol_error_start = 5.101474798152594e-14
 method = "CarrMadanMethod(400, 14)"
 model = "Black–Scholes"
 recommended = false
 [[settings]]
-loss_ms = 0.15410000000000001
-max_vol_error_optimum = 1.3341009352796362e-8
+loss_ms = 0.1589
+max_vol_error_optimum = 1.3341049959203488e-8
 max_vol_error_start = 3.3442693059271278e-12
 method = "CosMethod(128)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.24239999999999998
-max_vol_error_optimum = 2.230993167984252e-13
+loss_ms = 0.24855
+max_vol_error_optimum = 5.690170556960084e-13
 max_vol_error_start = 9.131584377541913e-15
 method = "CosMethod(256)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.37509999999999993
-max_vol_error_optimum = 2.230993167984252e-13
+loss_ms = 0.3883
+max_vol_error_optimum = 5.690170556960084e-13
 max_vol_error_start = 9.131584377541913e-15
 method = "CosMethod(512)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.60125
-max_vol_error_optimum = 2.230993167984252e-13
+loss_ms = 0.6112
+max_vol_error_optimum = 5.690170556960084e-13
 max_vol_error_start = 9.131584377541913e-15
 method = "CosMethod(1024)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 1.01655
-max_vol_error_optimum = 2.230993167984252e-13
+loss_ms = 1.0448499999999998
+max_vol_error_optimum = 5.690170556960084e-13
 max_vol_error_start = 9.131584377541913e-15
 method = "CosMethod(2048)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.2684
-max_vol_error_optimum = 0.0004242023762859315
+loss_ms = 0.26665
+max_vol_error_optimum = 0.00042420279377888837
 max_vol_error_start = 1.2621735546225477e-5
 method = "LewisMethod(100, 1001)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.49339999999999995
-max_vol_error_optimum = 6.376467423518939e-8
+loss_ms = 0.48574999999999996
+max_vol_error_optimum = 6.376477551528481e-8
 max_vol_error_start = 1.9033663534173684e-12
 method = "LewisMethod(100, 2001)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.944
-max_vol_error_optimum = 6.478570410695106e-8
+loss_ms = 0.9491999999999999
+max_vol_error_optimum = 6.478580608093587e-8
 max_vol_error_start = 9.936496070395151e-15
 method = "LewisMethod(100, 4001)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.8612
-max_vol_error_optimum = 6.233902283270254e-11
+loss_ms = 0.8643
+max_vol_error_optimum = 6.270423069665298e-11
 max_vol_error_start = 1.9033663534173684e-12
 method = "LewisMethod(200, 4001)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 1.4475999999999998
-max_vol_error_optimum = 6.233902283270254e-11
+loss_ms = 1.4472999999999998
+max_vol_error_optimum = 6.270423069665298e-11
 max_vol_error_start = 1.9033663534173684e-12
 method = "LewisMethod(400, 8001)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 2.65215
-max_vol_error_optimum = 6.233902283270254e-11
+loss_ms = 2.6273
+max_vol_error_optimum = 6.270423069665298e-11
 max_vol_error_start = 1.9033663534173684e-12
 method = "LewisMethod(800, 16001)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.07239999999999999
-max_vol_error_optimum = 5.698751951999093e-7
+loss_ms = 0.0692
+max_vol_error_optimum = 5.698788017871603e-7
 max_vol_error_start = 1.5263329350423405e-8
 method = "CosMethod(0.0001)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.0799
-max_vol_error_optimum = 1.6385882400937746e-8
+loss_ms = 0.0758
+max_vol_error_optimum = 1.6386177803529023e-8
 max_vol_error_start = 2.857847292148108e-10
 method = "CosMethod(1.0e-6)"
 model = "Merton"
 recommended = true
 [[settings]]
-loss_ms = 0.1725
-max_vol_error_optimum = 2.2756251317201937e-6
+loss_ms = 0.1747
+max_vol_error_optimum = 2.2756260571743514e-6
 max_vol_error_start = 9.364976896741872e-8
 method = "LewisMethod(0.0001)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.2267
-max_vol_error_optimum = 5.475922135178557e-8
+loss_ms = 0.2251
+max_vol_error_optimum = 5.475911771246622e-8
 max_vol_error_start = 1.180721465043888e-9
 method = "LewisMethod(1.0e-6)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 6.22845
-max_vol_error_optimum = 9.761560598731123e-8
-max_vol_error_start = 2.0901037012244217e-9
+loss_ms = 12.93305
+max_vol_error_optimum = 1.4030443473700416e-12
+max_vol_error_start = 3.2307490016592055e-14
 method = "CarrMadanLewisMethod(400, 14)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 7.4792499999999995
-max_vol_error_optimum = 8.161753198288046e-8
-max_vol_error_start = 2.440975699347092e-9
+loss_ms = 14.3018
+max_vol_error_optimum = 6.876998970284376e-13
+max_vol_error_start = 1.4377388168895777e-14
 method = "CarrMadanMethod(400, 14)"
 model = "Merton"
 recommended = false
 [[settings]]
-loss_ms = 0.18430000000000002
+loss_ms = 0.19770000000000001
 max_vol_error_optimum = +inf
 max_vol_error_start = 9.04046087990551e-10
 method = "CosMethod(128)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 0.29485000000000006
+loss_ms = 0.32249999999999995
 max_vol_error_optimum = +inf
 max_vol_error_start = 7.091549569793187e-14
 method = "CosMethod(256)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 0.5051000000000001
-max_vol_error_optimum = 0.002113592597768471
+loss_ms = 0.51915
+max_vol_error_optimum = 0.0021135925961020263
 max_vol_error_start = 7.091549569793187e-14
 method = "CosMethod(512)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 0.91115
-max_vol_error_optimum = 5.574589905105176e-6
+loss_ms = 0.9408
+max_vol_error_optimum = 5.574586249668112e-6
 max_vol_error_start = 7.091549569793187e-14
 method = "CosMethod(1024)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 1.6839
-max_vol_error_optimum = 8.97393270804514e-13
+loss_ms = 1.7649
+max_vol_error_optimum = 2.774475094113882e-12
 max_vol_error_start = 7.091549569793187e-14
 method = "CosMethod(2048)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 0.2919
-max_vol_error_optimum = 0.00027454390797629347
+loss_ms = 0.28585
+max_vol_error_optimum = 0.000274543908404673
 max_vol_error_start = 2.9200384379091116e-5
 method = "LewisMethod(100, 1001)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 0.5572999999999999
-max_vol_error_optimum = 5.489243221357132e-7
+loss_ms = 0.52
+max_vol_error_optimum = 5.489244165601814e-7
 max_vol_error_start = 4.350714233325448e-12
 method = "LewisMethod(100, 2001)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 1.32125
-max_vol_error_optimum = 5.538665694970746e-7
+loss_ms = 1.0560999999999998
+max_vol_error_optimum = 5.538667584570334e-7
 max_vol_error_start = 8.604228440844963e-14
 method = "LewisMethod(100, 4001)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 0.9599000000000001
-max_vol_error_optimum = 4.070843662162815e-11
+loss_ms = 0.91225
+max_vol_error_optimum = 4.128611341691624e-11
 max_vol_error_start = 4.350714233325448e-12
 method = "LewisMethod(200, 4001)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 1.65365
-max_vol_error_optimum = 4.070843662162815e-11
+loss_ms = 1.5961
+max_vol_error_optimum = 4.128611341691624e-11
 max_vol_error_start = 4.350714233325448e-12
 method = "LewisMethod(400, 8001)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 3.07525
-max_vol_error_optimum = 4.070843662162815e-11
+loss_ms = 3.0277999999999996
+max_vol_error_optimum = 4.128611341691624e-11
 max_vol_error_start = 4.350714233325448e-12
 method = "LewisMethod(800, 16001)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 0.07665
-max_vol_error_optimum = 8.76210714317871e-7
+loss_ms = 0.0771
+max_vol_error_optimum = 8.762099260040124e-7
 max_vol_error_start = 1.721924966502364e-8
 method = "CosMethod(0.0001)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 0.08455
-max_vol_error_optimum = 9.841769815777113e-9
+loss_ms = 0.0851
+max_vol_error_optimum = 9.841606862792673e-9
 max_vol_error_start = 4.4637454843510227e-10
 method = "CosMethod(1.0e-6)"
 model = "Kou"
 recommended = true
 [[settings]]
-loss_ms = 0.21585000000000001
-max_vol_error_optimum = 3.9413356141826394e-6
+loss_ms = 0.20785
+max_vol_error_optimum = 3.941335612822616e-6
 max_vol_error_start = 8.87987193498585e-8
 method = "LewisMethod(0.0001)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 0.28054999999999997
-max_vol_error_optimum = 3.5873250814333346e-8
+loss_ms = 0.27595
+max_vol_error_optimum = 3.587382846337306e-8
 max_vol_error_start = 4.1470278877575595e-9
 method = "LewisMethod(1.0e-6)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 9.70685
-max_vol_error_optimum = 1.7666950777317503e-7
-max_vol_error_start = 3.4267746418237266e-9
+loss_ms = 15.732349999999999
+max_vol_error_optimum = 5.17058618143551e-13
+max_vol_error_start = 1.1352030426792226e-13
 method = "CarrMadanLewisMethod(400, 14)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 9.66355
+loss_ms = 15.19625
 max_vol_error_optimum = +inf
-max_vol_error_start = 5.7060093316962934e-9
+max_vol_error_start = 5.770384170489251e-14
 method = "CarrMadanMethod(400, 14)"
 model = "Kou"
 recommended = false
 [[settings]]
-loss_ms = 0.19010000000000002
-max_vol_error_optimum = 0.011240788402820834
+loss_ms = 0.19915
+max_vol_error_optimum = 0.011240681260620361
 max_vol_error_start = 0.00018332869987300326
 method = "CosMethod(128)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 0.31070000000000003
-max_vol_error_optimum = 0.0007771220062179618
-max_vol_error_start = 2.0816572405157885e-5
+loss_ms = 0.32185
+max_vol_error_optimum = 0.0007770944898642107
+max_vol_error_start = 2.081657240379786e-5
 method = "CosMethod(256)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 0.5360499999999999
-max_vol_error_optimum = 7.48576686784852e-5
-max_vol_error_start = 2.2324764284153975e-6
+loss_ms = 0.5624
+max_vol_error_optimum = 7.485376604710048e-5
+max_vol_error_start = 2.2324764270553743e-6
 method = "CosMethod(512)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 1.0238
-max_vol_error_optimum = 1.2059032631683841e-5
-max_vol_error_start = 1.8133912238482708e-7
+loss_ms = 1.0399999999999998
+max_vol_error_optimum = 1.2058860494795764e-5
+max_vol_error_start = 1.8133912102480387e-7
 method = "CosMethod(1024)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 1.91435
-max_vol_error_optimum = 1.7433137901035067e-6
+loss_ms = 1.9053
+max_vol_error_optimum = 1.7433144122447342e-6
 max_vol_error_start = 2.576059698888855e-9
 method = "CosMethod(2048)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 0.30895
-max_vol_error_optimum = 0.007382272966896364
-max_vol_error_start = 0.00016460490997052823
+loss_ms = 0.28514999999999996
+max_vol_error_optimum = 0.007382253779079778
+max_vol_error_start = 0.00016460490997127764
 method = "LewisMethod(100, 1001)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 0.5207499999999999
-max_vol_error_optimum = 0.007244678689209305
-max_vol_error_start = 0.00016671199141182758
+loss_ms = 0.51685
+max_vol_error_optimum = 0.007244660515472401
+max_vol_error_start = 0.0001667119914124937
 method = "LewisMethod(100, 2001)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 1.04685
-max_vol_error_optimum = 0.0072361305987660995
-max_vol_error_start = 0.00016683968085687284
+loss_ms = 1.41165
+max_vol_error_optimum = 0.007236112588884902
+max_vol_error_start = 0.0001668396808569006
 method = "LewisMethod(100, 4001)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 0.99255
-max_vol_error_optimum = 0.0005540145533866614
-max_vol_error_start = 1.947024571127831e-5
+loss_ms = 1.0272000000000001
+max_vol_error_optimum = 0.0005540086014260981
+max_vol_error_start = 1.9470245709918288e-5
 method = "LewisMethod(200, 4001)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 1.9804499999999998
-max_vol_error_optimum = 8.159285635161995e-5
-max_vol_error_start = 2.090802264737013e-6
+loss_ms = 2.10315
+max_vol_error_optimum = 8.159262252466215e-5
+max_vol_error_start = 2.0908022654031466e-6
 method = "LewisMethod(400, 8001)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 4.073449999999999
-max_vol_error_optimum = 3.6489104879022793e-6
-max_vol_error_start = 1.6587796280997935e-7
+loss_ms = 4.1727
+max_vol_error_optimum = 3.6486839896654466e-6
+max_vol_error_start = 1.658779628654905e-7
 method = "LewisMethod(800, 16001)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 0.27965
-max_vol_error_optimum = 3.779879781395934e-8
-max_vol_error_start = 1.4954778304598904e-8
+loss_ms = 0.2758
+max_vol_error_optimum = 3.779904456102656e-8
+max_vol_error_start = 1.495477383595123e-8
 method = "CosMethod(0.0001)"
 model = "Variance Gamma"
 recommended = true
 [[settings]]
-loss_ms = 1.0695000000000001
-max_vol_error_optimum = 3.653225399968818e-8
-max_vol_error_start = 2.587391967345809e-9
+loss_ms = 1.0317
+max_vol_error_optimum = 3.6543584436277143e-8
+max_vol_error_start = 2.587391689790053e-9
 method = "CosMethod(1.0e-6)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 1.9409500000000002
-max_vol_error_optimum = 1.591083530094739e-6
-max_vol_error_start = 1.1552147166637994e-7
+loss_ms = 1.85615
+max_vol_error_optimum = 1.5910788865314274e-6
+max_vol_error_start = 1.1552145989801588e-7
 method = "LewisMethod(0.0001)"
 model = "Variance Gamma"
 recommended = false
@@ -617,254 +617,254 @@ method = "LewisMethod(1.0e-6)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 9.4468
-max_vol_error_optimum = 4.5324903777205217e-5
-max_vol_error_start = 2.0918886870224807e-6
+loss_ms = 15.754400000000002
+max_vol_error_optimum = 8.165075773355901e-5
+max_vol_error_start = 2.0918886856624574e-6
 method = "CarrMadanLewisMethod(400, 14)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 10.733800000000002
-max_vol_error_optimum = 3.7876181148505106e-5
-max_vol_error_start = 2.084545202868382e-6
+loss_ms = 16.4949
+max_vol_error_optimum = 6.878271565130545e-5
+max_vol_error_start = 2.0845452013973365e-6
 method = "CarrMadanMethod(400, 14)"
 model = "Variance Gamma"
 recommended = false
 [[settings]]
-loss_ms = 0.14880000000000002
+loss_ms = 0.1483
 max_vol_error_optimum = +inf
 max_vol_error_start = 3.662336628001972e-5
 method = "CosMethod(128)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 0.229
-max_vol_error_optimum = 0.0005969804273441848
+loss_ms = 0.2294
+max_vol_error_optimum = 0.0005969806177302805
 max_vol_error_start = 2.5894007160687238e-8
 method = "CosMethod(256)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 0.3722
-max_vol_error_optimum = 5.1207744877768135e-8
-max_vol_error_start = 1.7041923427996153e-14
+loss_ms = 0.37885
+max_vol_error_optimum = 5.1208287610293723e-8
+max_vol_error_start = 2.2093438190040615e-14
 method = "CosMethod(512)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 0.6761999999999999
-max_vol_error_optimum = 1.103006574965093e-12
-max_vol_error_start = 1.7041923427996153e-14
+loss_ms = 0.6801999999999999
+max_vol_error_optimum = 1.1317058401516533e-12
+max_vol_error_start = 1.9040324872321435e-14
 method = "CosMethod(1024)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 1.2348
-max_vol_error_optimum = 1.9856338795420925e-13
-max_vol_error_start = 1.7041923427996153e-14
+loss_ms = 1.22705
+max_vol_error_optimum = 2.2729040871638517e-13
+max_vol_error_start = 1.9040324872321435e-14
 method = "CosMethod(2048)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 0.254
-max_vol_error_optimum = 0.0007703668381987272
-max_vol_error_start = 1.8308427790603155e-5
+loss_ms = 0.263
+max_vol_error_optimum = 0.0007703668631864613
+max_vol_error_start = 1.8308427778668257e-5
 method = "LewisMethod(100, 1001)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 0.47505
-max_vol_error_optimum = 0.0006574954230742225
+loss_ms = 0.46104999999999996
+max_vol_error_optimum = 0.0006574954356285967
 max_vol_error_start = 3.3527260955568128e-6
 method = "LewisMethod(100, 2001)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 1.23325
-max_vol_error_optimum = 0.000657275625808168
+loss_ms = 1.3052
+max_vol_error_optimum = 0.0006572756380322786
 max_vol_error_start = 3.367594201719726e-6
 method = "LewisMethod(100, 4001)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 1.2587000000000002
-max_vol_error_optimum = 1.0704977060072007e-6
+loss_ms = 0.9068999999999999
+max_vol_error_optimum = 1.0704979572229156e-6
 max_vol_error_start = 2.2069060467977408e-10
 method = "LewisMethod(200, 4001)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 1.7913500000000002
-max_vol_error_optimum = 5.509123712776898e-11
-max_vol_error_start = 2.7476909636448e-12
+loss_ms = 1.7615
+max_vol_error_optimum = 5.540967684680709e-11
+max_vol_error_start = 2.7417512704630553e-12
 method = "LewisMethod(400, 8001)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 3.2442
-max_vol_error_optimum = 5.509123712776898e-11
-max_vol_error_start = 2.7476909636448e-12
+loss_ms = 3.2304999999999997
+max_vol_error_optimum = 5.540967684680709e-11
+max_vol_error_start = 2.7417512704630553e-12
 method = "LewisMethod(800, 16001)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 0.07850000000000001
-max_vol_error_optimum = 2.7643983574465736e-7
-max_vol_error_start = 1.7613376090963584e-8
+loss_ms = 0.07585
+max_vol_error_optimum = 2.7643973787849774e-7
+max_vol_error_start = 1.7613382030656766e-8
 method = "CosMethod(0.0001)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 0.09205
-max_vol_error_optimum = 2.6955916387905177e-9
-max_vol_error_start = 2.908175089633147e-10
+loss_ms = 0.0888
+max_vol_error_optimum = 2.6955632170810873e-9
+max_vol_error_start = 2.9081154151455735e-10
 method = "CosMethod(1.0e-6)"
 model = "NIG"
 recommended = true
 [[settings]]
-loss_ms = 0.2791
-max_vol_error_optimum = 1.0079238037807858e-6
+loss_ms = 0.26725000000000004
+max_vol_error_optimum = 1.0079236807680747e-6
 max_vol_error_start = 1.532256759806394e-7
 method = "LewisMethod(0.0001)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 0.40045000000000003
-max_vol_error_optimum = 3.8857473211306726e-8
+loss_ms = 0.389
+max_vol_error_optimum = 3.8857615208831575e-8
 max_vol_error_start = 1.4259369796043586e-9
 method = "LewisMethod(1.0e-6)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 8.0715
-max_vol_error_optimum = 1.2965503093376185e-7
-max_vol_error_start = 1.6774198086100256e-8
+loss_ms = 14.382099999999998
+max_vol_error_optimum = 5.9931781759559044e-12
+max_vol_error_start = 4.984901380566953e-14
 method = "CarrMadanLewisMethod(400, 14)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 10.552
-max_vol_error_optimum = 1.4322468708249936e-7
-max_vol_error_start = 1.9101827897216594e-8
+loss_ms = 15.2691
+max_vol_error_optimum = 4.4022008260924395e-12
+max_vol_error_start = 1.301736496372996e-14
 method = "CarrMadanMethod(400, 14)"
 model = "NIG"
 recommended = false
 [[settings]]
-loss_ms = 0.32795
-max_vol_error_optimum = 0.00033095460064858084
+loss_ms = 0.3131
+max_vol_error_optimum = 0.00033095575218480833
 max_vol_error_start = 2.290688549677622e-7
 method = "CosMethod(128)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 0.549
-max_vol_error_optimum = 4.716921335468083e-7
+loss_ms = 0.5263
+max_vol_error_optimum = 4.716915976421543e-7
 max_vol_error_start = 1.8002266344296913e-13
 method = "CosMethod(256)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 0.9519500000000001
-max_vol_error_optimum = 6.916411887658569e-13
+loss_ms = 0.9127000000000001
+max_vol_error_optimum = 3.240741008880832e-13
 max_vol_error_start = 5.229150445984487e-14
 method = "CosMethod(512)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 1.7008
-max_vol_error_optimum = 3.505806756010088e-13
+loss_ms = 1.73635
+max_vol_error_optimum = 3.240741008880832e-13
 max_vol_error_start = 5.229150445984487e-14
 method = "CosMethod(1024)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 3.20215
-max_vol_error_optimum = 3.505806756010088e-13
+loss_ms = 3.8015000000000003
+max_vol_error_optimum = 3.240741008880832e-13
 max_vol_error_start = 5.229150445984487e-14
 method = "CosMethod(2048)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 0.7022499999999999
-max_vol_error_optimum = 0.000280052761272076
+loss_ms = 0.8593
+max_vol_error_optimum = 0.0002800527922269258
 max_vol_error_start = 0.0001328082110660933
 method = "LewisMethod(100, 1001)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 1.3678499999999998
-max_vol_error_optimum = 4.938024176698308e-5
+loss_ms = 1.82715
+max_vol_error_optimum = 4.938023800504787e-5
 max_vol_error_start = 1.007833100585831e-7
 method = "LewisMethod(100, 2001)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 2.7228
-max_vol_error_optimum = 4.9102602467820944e-5
+loss_ms = 2.7303500000000005
+max_vol_error_optimum = 4.910259846482856e-5
 max_vol_error_start = 1.010649885446746e-7
 method = "LewisMethod(100, 4001)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 2.4345499999999998
-max_vol_error_optimum = 2.2913085290232615e-8
+loss_ms = 2.4878
+max_vol_error_optimum = 2.2913075686803452e-8
 max_vol_error_start = 1.9921730931571346e-11
 method = "LewisMethod(200, 4001)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 4.2306
-max_vol_error_optimum = 3.3965996681928345e-11
+loss_ms = 4.3126
+max_vol_error_optimum = 3.4278913041418946e-11
 max_vol_error_start = 1.9921730931571346e-11
 method = "LewisMethod(400, 8001)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 7.64085
-max_vol_error_optimum = 3.3965996681928345e-11
+loss_ms = 7.2064
+max_vol_error_optimum = 3.4278913041418946e-11
 max_vol_error_start = 1.9921730931571346e-11
 method = "LewisMethod(800, 16001)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 0.17885
-max_vol_error_optimum = 2.757883288684315e-7
+loss_ms = 0.16965
+max_vol_error_optimum = 2.7578969669095343e-7
 max_vol_error_start = 4.2516220147281736e-7
 method = "CosMethod(0.0001)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 0.21905000000000002
-max_vol_error_optimum = 4.3674442395946755e-9
+loss_ms = 0.22115
+max_vol_error_optimum = 4.367596229126747e-9
 max_vol_error_start = 1.0772288616678338e-9
 method = "CosMethod(1.0e-6)"
 model = "Heston"
 recommended = true
 [[settings]]
-loss_ms = 0.7181500000000001
-max_vol_error_optimum = 1.079420776178841e-6
+loss_ms = 0.70055
+max_vol_error_optimum = 1.0794212497999833e-6
 max_vol_error_start = 1.0861138995676978e-6
 method = "LewisMethod(0.0001)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 1.1151
-max_vol_error_optimum = 2.1231997798798474e-8
+loss_ms = 1.0829
+max_vol_error_optimum = 2.1232114788549694e-8
 max_vol_error_start = 1.6965399474155873e-8
 method = "LewisMethod(1.0e-6)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 19.82705
-max_vol_error_optimum = 8.28746769265809e-8
-max_vol_error_start = 1.720460585108441e-8
+loss_ms = 25.656200000000002
+max_vol_error_optimum = 7.677469771039114e-13
+max_vol_error_start = 3.165800954718634e-13
 method = "CarrMadanLewisMethod(400, 14)"
 model = "Heston"
 recommended = false
 [[settings]]
-loss_ms = 22.53725
-max_vol_error_optimum = 8.546636165451815e-8
-max_vol_error_start = 1.2433031826297736e-8
+loss_ms = 25.6576
+max_vol_error_optimum = 2.9226621123257246e-13
+max_vol_error_start = 1.291189377639057e-13
 method = "CarrMadanMethod(400, 14)"
 model = "Heston"
 recommended = false

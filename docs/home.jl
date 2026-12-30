@@ -252,8 +252,8 @@ function scaling_figure(theme)
     return p
 end
 
-# The table of docs/src/backends.md (VG/Lewis, 15 quotes, a fresh process per case, benchmark/backends/bench.jl vg15, 2026-12-24): a calibration and the gradient of wᵀp*(x)
-const AD_TABLE = [("ForwardDiff", 1.06, 65), ("Zygote", 15.1, 54), ("Mooncake", 45.3, 61), ("Enzyme, reverse", 168.6, 63), ("Enzyme, forward", 230.7, 91)]
+# The table of docs/src/backends.md (VG/Lewis, 15 quotes, a fresh process per case, benchmark/backends/bench.jl vg15, 2026-12-30): a calibration and the gradient of wᵀp*(x)
+const AD_TABLE = [("ForwardDiff", 0.907, 57), ("Zygote", 13.2, 59), ("Mooncake", 99.2, 60), ("Enzyme, reverse", 145, 62), ("Enzyme, forward", 135, 59)]
 function ad_figure(theme)
     v = viz(theme)
     names = first.(AD_TABLE)

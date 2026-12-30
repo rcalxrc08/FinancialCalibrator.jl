@@ -177,7 +177,7 @@ call, and each arrow is differentiable.</p>
 ## Benchmarks
 
 ```@raw html
-<p class="fc-section-lede">Measured on a laptop CPU and GPU with version 0.7.3 or earlier, medians after compilation: which choice to make, not a
+<p class="fc-section-lede">Measured on a laptop CPU and GPU with version 0.8.0, medians after compilation: which choice to make, not a
 headline number. Scaling, AD backends and pricing engines in detail: <a href="backends/">Methods, backends and
 arrays</a>.</p>
 ```

@@ -97,13 +97,13 @@ The time of a calibration followed by the derivatives, in every market input of 
 
 | Backend | Gradient: mixture | VG | Heston | Jacobian: mixture | VG | Heston |
 |:--|--:|--:|--:|--:|--:|--:|
-| Zygote | 5.9 ms | 0.17 s | 0.25 s | 6.5 ms | 0.16 s | 0.27 s |
-| Enzyme, reverse | 5.7 ms | 0.19 s | 0.28 s | 6.6 ms | 0.23 s | 0.30 s |
-| Mooncake | 6.3 ms | 0.20 s | 0.30 s | 7.4 ms | 0.21 s | 0.51 s |
-| ForwardDiff | 9.2 ms | 0.33 s | 0.64 s | 8.1 ms | 0.32 s | 0.61 s |
-| Enzyme, forward | 8.1 ms | 0.33 s | 0.64 s | 7.8 ms | 0.41 s | 0.62 s |
+| Zygote | 4.8 ms | 0.15 s | 0.21 s | 5.0 ms | 0.16 s | 0.22 s |
+| Enzyme, reverse | 4.8 ms | 0.20 s | 0.24 s | 5.9 ms | 0.18 s | 0.25 s |
+| Mooncake | 5.2 ms | 0.15 s | 0.21 s | 5.8 ms | 0.15 s | 0.22 s |
+| ForwardDiff | 6.0 ms | 0.16 s | 0.22 s | 5.2 ms | 0.15 s | 0.22 s |
+| Enzyme, forward | 5.0 ms | 0.21 s | 0.26 s | 5.4 ms | 0.20 s | 0.25 s |
 
-The calibration is most of it with a reverse backend. The parameters are few and the inputs are many, which is what reverse mode is for, and the quotes enter the optimality conditions linearly: the derivatives in the quotes
+The calibration is most of it with every backend, ForwardDiff included, because the second derivatives of the loss are computed once for each solution. The parameters are few and the inputs are many, which is what reverse mode is for, and the quotes enter the optimality conditions linearly: the derivatives in the quotes
 are one product with the Jacobian that the solver has already. The first call compiles: about half a minute with Zygote, up to a minute with Mooncake, 1.5 to 4 minutes with Enzyme, 10 ms with ForwardDiff.
 
 For Mooncake and Enzyme, through [DifferentiationInterface.jl](https://github.com/JuliaDiff/DifferentiationInterface.jl):
@@ -157,14 +157,12 @@ What `autodiff` changes, on a whole calibration with `LBFGS()`:
 
 | `autodiff` | Mixture | VG | Heston |
 |:--|--:|--:|--:|
-| ForwardDiff | 4.3 ms | 0.12 s | 0.25 s |
-| Enzyme, forward | 4.5 ms | 0.14 s | 0.23 s |
-| Enzyme, reverse | 5.7 ms | 0.13 s | 0.31 s |
-| Mooncake | 6.4 ms | 0.21 s | 0.39 s |
-| Zygote | 58 ms | 0.35 s | 0.32 s |
-| none, with `NelderMead()` | 6.7 ms | 0.18 s | 0.42 s |
-
-These times are of version 0.7.3 or earlier. From 0.7.4 on, Zygote's gradient of the loss is 2.7 to 10 times faster.
+| ForwardDiff | 4.3 ms | 0.12 s | 0.19 s |
+| Enzyme, forward | 4.2 ms | 0.12 s | 0.20 s |
+| Enzyme, reverse | 4.2 ms | 0.12 s | 0.21 s |
+| Mooncake | 5.9 ms | 0.20 s | 0.24 s |
+| Zygote | 6.4 ms | 0.28 s | 0.21 s |
+| none, with `NelderMead()` | 5.1 ms | 0.18 s | 0.34 s |
 
 Leave `polish_backend` to ForwardDiff: a reverse backend builds the Jacobian one quote at a time, tens to hundreds of times slower. The one keyword that can pay is `implicit_backends.x`, on the device or with thousands of
 quotes, where a reverse backend needs one pass per parameter and forward mode one per quote:
@@ -175,20 +173,20 @@ calibrated_parameters(calibration, x; implicit_backends = backends)
 ```
 
 !!! details "Why forward mode, and the cost of one gradient"
-    ForwardDiff carries all the partial derivatives in one pass: each operation of the pricer works on 4 to 6 numbers instead of one, in registers, and nothing is stored. On DAX that costs 1.5 to 4.5 values of the loss.
-    Reverse mode records the pass and runs it backwards: 2 to 5 values with Enzyme, 2 to 8 with Mooncake, 4 to 10 with Zygote (30 on the mixture), whatever the number of parameters. The two cross at some tens of parameters.
+    ForwardDiff carries all the partial derivatives in one pass: each operation of the pricer works on 4 to 6 numbers instead of one, in registers, and nothing is stored. On DAX that costs 1.3 to 3.5 values of the loss.
+    Reverse mode records the pass and runs it backwards: 2 to 3 values with Enzyme, 3 to 6 with Mooncake, 3 to 11 with Zygote, whatever the number of parameters. The two cross at some tens of parameters.
 
     One derivative in the parameters, on the host in `Float64`:
 
     | Backend | `loss` gradient: mixture | VG | Heston | `vol_errors` Jacobian: mixture | VG | Heston |
     |:--|--:|--:|--:|--:|--:|--:|
-    | ForwardDiff | 77 μs | 2.6 ms | 7.3 ms | 77 μs | 2.5 ms | 7.0 ms |
-    | Enzyme, forward | 88 μs | 3.2 ms | 4.4 ms | 85 μs | 3.1 ms | 4.6 ms |
-    | Enzyme, reverse | 0.11 ms | 3.1 ms | 7.9 ms | 1.7 ms | 0.30 s | 0.38 s |
-    | Zygote | 1.6 ms | 10 ms | 7.8 ms | 0.10 s | 1.0 s | 0.44 s |
-    | Mooncake | 0.11 ms | 7.7 ms | 9.6 ms | 9.9 ms | 0.70 s | 1.1 s |
+    | ForwardDiff | 59 μs | 2.3 ms | 5.3 ms | 60 μs | 2.3 ms | 4.2 ms |
+    | Enzyme, forward | 79 μs | 2.9 ms | 4.2 ms | 83 μs | 2.9 ms | 4.4 ms |
+    | Enzyme, reverse | 77 μs | 2.8 ms | 4.9 ms | 1.3 ms | 0.31 s | 0.13 s |
+    | Zygote | 0.12 ms | 10 ms | 5.9 ms | 5.4 ms | 0.82 s | 0.20 s |
+    | Mooncake | 0.11 ms | 5.8 ms | 5.1 ms | 11 ms | 0.64 s | 0.57 s |
 
-    ForwardDiff's times on Heston depend on the process, from 5 to 9.5 ms for the same code, for a reason not found yet ([#85](https://github.com/rcalxrc08/FinancialCalibrator.jl/issues/85)).
+    ForwardDiff's times on Heston depend on the process, from 4 to 9.5 ms for the same code, for a reason not found yet ([#85](https://github.com/rcalxrc08/FinancialCalibrator.jl/issues/85)).
 
 !!! details "Where a point cannot be priced"
     `FinancialCalibrator.loss` returns ``\infty`` where the parameters cannot be priced, by catching the exception, and every backend gives a zero gradient there. Zygote and Mooncake cannot differentiate a `catch`: the package gives
@@ -198,13 +196,13 @@ calibrated_parameters(calibration, x; implicit_backends = backends)
     As `autodiff` and `polish_backend` Enzyme works on every model, in both modes, without runtime activity. When calling `Enzyme.autodiff` directly, pass the model, the market data and the cache of `loss_cache` as `Const`
     arguments: captured in a closure annotated `Const`, they make Enzyme ask for runtime activity.
 
-    In `conditions_backend` and `implicit_backends` it differentiates through ForwardDiff's dual numbers, or the reverse. That works on the closed forms and on Black–Scholes. On Variance Gamma with `LewisMethod` and on Heston
+    In `conditions_backend` and `implicit_backends` it differentiates through ForwardDiff's dual numbers, or the reverse. That works on Black–Scholes. On the lognormal mixture Enzyme in forward mode as `implicit_backends.y` asks for runtime activity. On Variance Gamma with `LewisMethod` and on Heston
     with `CosMethod` it does not compile, because of the derivative of `ldexp` ([EnzymeAD/Enzyme.jl#4193](https://github.com/EnzymeAD/Enzyme.jl/issues/4193)). Enzyme over Enzyme stops at an assertion
     ([EnzymeAD/Enzyme.jl#4005](https://github.com/EnzymeAD/Enzyme.jl/issues/4005)).
 
 !!! details "How these times were measured"
     `benchmark/backends/` times every combination, each in a fresh process, on 99 quotes of the DAX surface with synthetic volatilities of a known model, so the optimum is well conditioned: the shifted lognormal mixture with
-    `AnalyticMethod`, Variance Gamma with `LewisMethod(100.0, 4001)` and Heston with `CosMethod(1024)`. The times are those of the fastest process, once compiled, on a laptop (i7-8550U, Julia 1.13.4), from 2026-12-24 to 2026-12-27.
+    `AnalyticMethod`, Variance Gamma with `LewisMethod(100.0, 4001)` and Heston with `CosMethod(1024)`. The times are those of the fastest process, once compiled, on a laptop (i7-8550U, Julia 1.13.4), on 2026-12-30, version 0.8.0.
     The versions are in `benchmark/backends/results/`.
 
 ## Arrays
@@ -216,15 +214,15 @@ large surface (4 maturities of 500 strikes, 1929 quotes in the loss):
 
 | | CPU, `Float64` | CPU, `Float32` | GPU, `Float64` | GPU, `Float32` |
 |:--|--:|--:|--:|--:|
-| Gradient of the loss, 99 quotes | 5.0 ms | 3.5 ms | 4.2 ms | 4.2 ms |
-| `calibrate`, `NelderMead()`, 99 quotes | 0.37 s | 0.31 s | 0.87 s | 0.89 s |
-| Gradient of ``w^\top p^*``, 99 quotes | 0.27 s | 0.21 s | 0.39 s | 0.45 s |
-| Gradient of the loss, 1929 quotes | 12 ms | 3.0 ms | 13 ms | 6.1 ms |
-| `calibrate`, `NelderMead()`, 1929 quotes | 0.57 s | 0.23 s | 0.78 s | 0.42 s |
-| Gradient of ``w^\top p^*``, 1929 quotes | 0.93 s | 0.39 s | 4.0 s | 3.0 s |
-| Jacobian ``\partial p^*/\partial x``, 1929 quotes | 1.4 s | 0.63 s | 22 s | 17 s |
+| Gradient of the loss, 99 quotes | 4.5 ms | 3.0 ms | 3.6 ms | 3.5 ms |
+| `calibrate`, `NelderMead()`, 99 quotes | 0.38 s | 0.27 s | 0.77 s | 0.86 s |
+| Gradient of ``w^\top p^*``, 99 quotes | 0.23 s | 0.18 s | 0.39 s | 0.51 s |
+| Gradient of the loss, 1929 quotes | 12 ms | 2.6 ms | 12 ms | 6.0 ms |
+| `calibrate`, `NelderMead()`, 1929 quotes | 0.57 s | 0.24 s | 0.72 s | 0.41 s |
+| Gradient of ``w^\top p^*``, 1929 quotes | 0.89 s | 0.31 s | 4.2 s | 2.8 s |
+| Jacobian ``\partial p^*/\partial x``, 1929 quotes | 1.4 s | 0.54 s | 22 s | 17 s |
 
-`Float32` is 2 to 4 times faster on the large surface, and loses digits: the calibrated parameters agree with those that generated the quotes to 1e-5 to 2e-4 (1e-13 in `Float64`), and their derivatives with `Float64` to 4e-5 (mixture) to
+`Float32` is 2 to 5 times faster on the large surface, and loses digits: the calibrated parameters agree with those that generated the quotes to 1e-5 to 2e-4 (1e-13 in `Float64`), and their derivatives with `Float64` to 4e-5 (mixture) to
 4e-3 (Variance Gamma). On market quotes the optimum itself is fragile in `Float32`: from some starts Kou and Variance Gamma end at another point. Calibrate in `Float64` when the optimum matters more than the time.
 
 ### GPU
@@ -241,7 +239,7 @@ x₀ = market_inputs(und, gmkt)                                           # a Cu
 Zygote.gradient(x -> sum(calibrated_parameters(calibration, x)), x₀)[1] # a CuVector
 ```
 
-On a laptop GPU (NVIDIA MX150) with the DAX surface of 108 quotes, once compiled, in `Float64` with the default first stage:
+On a laptop GPU (NVIDIA MX150) with the DAX surface of 108 quotes, once compiled, in `Float64` with the default first stage (version 0.7.3 or earlier):
 
 | | CPU | GPU | Agreement |
 |:--|--:|--:|:--|
@@ -257,7 +255,7 @@ How the cost of one loss grows with the strikes of a smile (Black–Scholes, `Co
 ![Loss time against the number of strikes on CPU and GPU](assets/figures/bench-scaling-light.svg)![Loss time against the number of strikes on CPU and GPU](assets/figures/bench-scaling-dark.svg)
 
 A smile of 12 strikes is far too small to occupy a GPU, and these numbers time the launch of its kernels: 2.5 to 4 ms per loss whatever the model and the method. One thread of this laptop stays ahead of its GPU up to 5000 strikes, and a
-faster GPU changes that. Consumer GPUs compute in `Float64` at a fraction of their `Float32` rate (1/32 here), so a large smile gains from `Float32`: one loss on 2000 strikes takes 3.2 ms in place of 15.6 ms (0.6 and 1.3 ms on the CPU).
+faster GPU changes that. Consumer GPUs compute in `Float64` at a fraction of their `Float32` rate (1/32 here), so a large smile gains from `Float32`: one loss on 2000 strikes takes 2.7 ms in place of 9.5 ms (1.0 ms on the CPU, in `Float64`).
 
 With many quotes on the device pass a reverse backend for the market, `implicit_backends = (x = AutoZygote(), y = AutoForwardDiff())`: on the 1929 quotes the gradient of ``w^\top p^*`` then takes 0.43 s, as on the CPU, in place of 3 s.
 

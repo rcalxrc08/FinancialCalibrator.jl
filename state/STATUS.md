@@ -16,6 +16,8 @@ an agent reads first._ Updated: 2026-12-29
 
 - Needs FinancialToolbox 0.8.15 (its #140): before it, Enzyme in forward mode as `conditions_backend` could give a wrong gradient without an error (0.2% on the synthetic market of the tests, on aarch64; right on x86). The tests and the docs take FinancialFFT 0.11.13.
 
+**2026-12-30:** every benchmark of the documentation measured again with 0.8.0 (`benchmark/backends/results/2026-12-30.txt`, `docs/src/assets/benchmarks.toml`). Median 0.78 of the times of 2026-12-24. Slower: `LBFGS()` in `Float32` (Heston on the device 505 against 264 ms, Variance Gamma 150 against 118 ms; the loss is near its rounding, #52) and one loss with Carr–Madan (1.3 to 1.9 times, with errors of 1e-12 in place of 1e-8 where the characteristic function decays fast). New failure: the mixture with Enzyme forward as `implicit_backends.y` (#41).
+
 **2026-12-28:** the documentation in the design shared by the packages (`references/docs_design.md`): `backends.md` starts from the recommendation and folds the long tables, "Similar packages" is a page, and the closed forms with
 their Dupire check moved to FinancialClosedForms.jl.
 
