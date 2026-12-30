@@ -508,7 +508,8 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
             equations = normal_equations_or_nothing(errors, prep, backend, x, e)
             equations === nothing && break
             J, A, g = equations
-            S = residual_curvature(S, A, g - g_frozen, T.(δ))
+            # μ is a Float64 by default, and so is then the step of a Float32 x: S keeps its type
+            S = residual_curvature(S, A, g - g_frozen, convert(Vector{T}, δ))
             phase === nothing || (μ = min(μ, undamped))
         else
             # no step decreases the loss: the rounding floor of the volatilities. A larger μ only shortens the step, so
