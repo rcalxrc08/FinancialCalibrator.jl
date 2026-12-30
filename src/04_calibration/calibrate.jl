@@ -35,7 +35,9 @@ end
 unresolved_simplex(state) = false
 function unresolved_simplex(state::Optim.NelderMeadState)
     best = first(state.simplex)
-    return all(x -> maximum(abs.(x .- best) ./ (1 .+ abs.(best))) <= sqrt(eps(eltype(best))), state.simplex)
+    tolerance = sqrt(eps(eltype(best)))
+    # a NaN fails the comparison: not resolved
+    return all(x -> all(i -> abs(x[i] - best[i]) / (1 + abs(best[i])) <= tolerance, eachindex(x, best)), state.simplex)
 end
 # Whether the first stage ended as it should. Its own callback, that of the default options, is a stop at the rounding, not a failure.
 stage_converged(result, options) = Optim.converged(result) || options === DEFAULT_OPTIONS && result.stopped_by.callback
