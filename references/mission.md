@@ -15,9 +15,9 @@ come from automatic differentiation (implicit function theorem) instead of bumpi
 - Any pricing method of FinancialMonteCarlo's `pricer(model, zero_rate, method, payoff)` interface calibrates with the
   same call: FinancialFFT's Fourier methods, FinancialMonteCarlo's Monte Carlo, VibratoMonteCarlo, the closed forms of
   `AnalyticMethod`.
-- `calibrated_parameters(calibration, x)` is differentiable with respect to the market inputs `x` with ForwardDiff, Zygote,
+- `calibrate` is one function, differentiable in the quotes, the underlying and the rate with ForwardDiff, Zygote,
   Mooncake and Enzyme, on the host and on the GPU (status per combination: `docs/src/backends.md`, #41).
-- The same calibration on the next market: `solve!(with_market(calibration, mkt))`, from the last solution.
+- The same calibration on the next market: another call, from the last model.
 - Generic number types: Float32 works, on the host and on the device.
 - Market data from files (`data/json/`) and from the CBOE.
 
@@ -31,7 +31,7 @@ come from automatic differentiation (implicit function theorem) instead of bumpi
 ## Success criteria
 
 - `test/core.jl`: stationarity of `calibrate` on DAX, synthetic surfaces recovered by every model × method,
-  derivatives of `calibrated_parameters` equal to −H⁻¹∂ₓ∇L with every backend that is marked as working.
+  derivatives of `calibrate` equal to −H⁻¹∂ₓ∇L with every backend that is marked as working.
 - `docs/src/backends.md` lists every backend combination with its timing or the issue that explains its failure.
 - The Verify tables of the stage contracts pass in a fresh Kaimon session.
 

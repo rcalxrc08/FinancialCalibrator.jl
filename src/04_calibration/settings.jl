@@ -13,7 +13,8 @@ How [`calibrate`](@ref) works: its last argument, optional, which many calibrati
 - `conditions_backend`: that of the gradient of the loss in the optimality conditions, for the derivatives of the calibration.
 - `implicit_backends = (x = ..., y = ...)`: how these conditions are differentiated in the market (`x`) and in the variables of the search (`y`).
 
-The backends are ForwardDiff when it is loaded and finite differences otherwise: a calibration has few parameters. They are those inside of `calibrate`; the package that
+The backends are ForwardDiff when it is loaded and finite differences otherwise: a calibration has few parameters. With finite differences the derivatives of a calibration are
+approximate, to 1e-2 or better where the parameters are hard to tell apart: load ForwardDiff for them. They are those inside of `calibrate`; the package that
 differentiates `calibrate` itself is chosen by its caller.
 """
 struct CalibrationSettings{optimizerType <: Optim.AbstractOptimizer, optionsType <: Optim.Options, parametrizationType <: Union{Nothing, Parametrization}, autodiffType <: ADTypes.AbstractADType, polishType <: ADTypes.AbstractADType, conditionsType <: ADTypes.AbstractADType, implicitType <: NamedTuple{(:x, :y)}}
@@ -91,28 +92,52 @@ directions, so start it from the solution. ForwardDiff gives second derivatives 
 """
 function calibrate(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, rate::FinancialMonteCarlo.AbstractZeroRateCurve, method::FinancialMonteCarlo.AbstractMethod, surface::FinancialMonteCarlo.EuropeanOptionSurface, vols::AbstractVector, settings::CalibrationSettings = default_settings())
     # the calibration on the values of the arguments, a constant for every AD package; the derivatives come from its solution, by the implicit function theorem
-    calibration, diagnostics = calibrate_values(model, und, rate, method, surface, vols, settings)
-    y = solution_variables(flat_quotes(vols), curve_numbers(und, rate, surface.T), calibration, settings.conditions_backend, settings.implicit_backends)
-    return CalibrationResult(calibrated_model(calibration, y), diagnostics)
+    calibration = calibrate_values(model, und, rate, method, surface, vols, settings)
+    y = solution_variables(flat_quotes(vols), curve_numbers(und, rate, surface.T), calibration)
+    return CalibrationResult(calibrated_model(calibration, y), diagnostics_beside(calibration, y))
 end
+# The diagnostics in the result that has the derivatives of y. They have none, and Enzyme refuses the memory of a constant in an active struct (EnzymeRuntimeActivityError, wherever
+# calibrate is not inlined: called from a script with global variables, for example): its extension gives the volatilities zeros as their shadow. Built field by field: a merge starts
+# from the constant tuple, refused as well.
+diagnostics_beside(calibration, y) = (loss = calibration.diagnostics.loss, volatilities = volatilities_beside(calibration, y), converged = calibration.diagnostics.converged, iterations = calibration.diagnostics.iterations)
+volatilities_beside(calibration, y) = calibration.diagnostics.volatilities
+ChainRulesCore.@non_differentiable diagnostics_beside(::Any, ::Any)
 # without arguments, so that no AD package traces the construction of an optimizer
 default_settings() = CalibrationSettings()
 
-# The calibration on plain numbers, and its diagnostics
+# The calls of the versions before 0.9.0, without the rate as an argument
+calibrate(::FinancialMonteCarlo.BaseProcess, ::FinancialMonteCarlo.AbstractUnderlying, ::FinancialMonteCarlo.AbstractMethod, args...; kwargs...) = throw(ArgumentError("since FinancialCalibrator 0.9.0: calibrate(model, und, rate, method, surface, vols, settings), with (; und, rate, surface, vols) = adapter(...) and settings = CalibrationSettings(; optimizer, options, parametrization, ...)"))
+
+# A calibration that has run, what its derivatives need (05_sensitivities): the loss at the start's model, and the solution `variables`, in the variables of the parametrization, with the
+# diagnostics that calibrate returns (the loss there, Inf where it cannot be priced). A constant for every AD package.
+struct Calibration{modelType <: FinancialMonteCarlo.BaseProcess, parametrizationType <: Parametrization, lossType, settingsType <: CalibrationSettings, X <: AbstractVector{<:Real}, diagnosticsType <: NamedTuple}
+    model::modelType
+    parametrization::parametrizationType
+    loss_cache::lossType
+    settings::settingsType
+    variables::X
+    diagnostics::diagnosticsType
+end
+
+# The calibration on plain numbers
 function calibrate_values(model, und, rate, method, surface, vols, settings)
     check_surface(surface)
     with_derivatives = QuotedMarket(und, rate, surface, vols)
     market, start = plain_market(with_derivatives), plain_model(model)
-    plain_und, plain_rate = plain_curves(und, rate, with_derivatives)
     check_volatilities(market.vols)
-    problem = CalibrationProblem(start, plain_und, method, market, parametrization_or_default(settings.parametrization, start), 0)
-    loss_data = loss_cache(start, plain_und, method, market; zero_rate = plain_rate, quoted = every_quote(market))
-    calibration = calibration_cache(problem, market, loss_data, settings.optimizer, settings.options, start_variables(problem); autodiff = settings.autodiff, polish_backend = settings.polish_backend)
-    res = solve!(calibration)
-    volatilities = shaped_as(vols, flat_values(res.ModelVolatility), maturity_offsets(res.ModelVolatility))
-    return calibration, (loss = res.OptimalValue, volatilities = volatilities, converged = res.Converged, iterations = res.Iterations)
+    parametrization = parametrization_or_default(settings.parametrization, start)
+    loss_data = loss_cache(start, plain_curves(und, rate, with_derivatives)..., method, market)
+    x, e, result, iterations = optimal_variables_and_errors(start, parametrization, loss_data, settings, parametrization.from_params(FinancialMonteCarlo.get_parameters(start)))
+    warn_if_stopped_by_limit(result)
+    # Everything in the float type P of the parameters, which may differ from that of the quotes (a Float64 model on Float32 quotes). The model volatilities from the errors
+    # at the solution, on the host
+    P = eltype(parametrization.to_params(x))
+    loss_there = e === nothing ? P(Inf) : P(sum(abs2, e) / 2)
+    volatilities = e === nothing ? fill(P(NaN), length(market.vols)) : convert(Vector{P}, Array(market.vols) .+ Array(e))
+    diagnostics = (loss = loss_there, volatilities = shaped_as(vols, volatilities, copy(maturity_offsets(surface.K))), converged = stage_converged(result, settings.options), iterations = iterations)
+    return Calibration(start, parametrization, loss_data, settings, x, diagnostics)
 end
-calibrated_model(calibration, y) = FinancialMonteCarlo.with_parameters(calibration.problem.model, calibration.problem.parametrization.to_params(y))
+calibrated_model(calibration, y) = FinancialMonteCarlo.with_parameters(calibration.model, calibration.parametrization.to_params(y))
 # The strikes and the maturities have no derivative here: an error for dual numbers, not a zero
 function check_surface(surface)
     eltype(flat_values(surface.K)) <: PlainNumber && eltype(surface.T) <: PlainNumber || throw(ArgumentError("calibrate has no derivatives in the strikes and the maturities of the surface: only in the quotes, the underlying and the rate"))

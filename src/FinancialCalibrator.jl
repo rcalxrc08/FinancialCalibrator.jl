@@ -2,21 +2,19 @@ module FinancialCalibrator
 
 using Dates, LinearAlgebra, Downloads
 using Statistics: median
-using ADTypes, Adapt, ChainRulesCore, FinancialMonteCarlo, FinancialToolbox, JSON, Optim
+using ADTypes, ChainRulesCore, FinancialMonteCarlo, FinancialToolbox, JSON, Optim
 # the value of a number without its derivatives, any nesting of dual numbers (FinancialToolbox#81, 0.8.9)
 using FinancialToolbox.PrimalValues: innermost_value, primal_value
 # ADTypes and DifferentiationInterface are interfaces, and dependencies of Optim (through NLSolversBase) anyway, and
-# ImplicitDifferentiation builds the rules of calibrated_parameters on them: the packages that differentiate are weak
+# ImplicitDifferentiation builds the derivatives of calibrate on them: the packages that differentiate are weak
 # dependencies, see backends.jl and ext/.
 import DifferentiationInterface as DI
 using ImplicitDifferentiation: ImplicitDifferentiation, ImplicitFunction, MatrixRepresentation, DirectLinearSolver, AbstractSolver
 using ChainRulesCore: NoTangent, unthunk
 import FinancialMonteCarlo: pricer
-# the verbs of the pricing plans and of a calibration (FinancialMonteCarlo.jl#94): init, solve and solve! are CommonSolve's, the
-# functions of the SciML packages; solve(problem, ...) is CommonSolve's solve!(init(problem, ...))
-import CommonSolve: init, solve, solve!
+# the verbs of the pricing plans (FinancialMonteCarlo.jl#94): init and solve are CommonSolve's
+import CommonSolve: init, solve
 import FinancialMonteCarlo: with_model, with_market
-using FinancialMonteCarlo: BlackScholesProcess, LogNormalMixture, ShiftedProcess
 # a smile per maturity in one flat vector, the layout of FinancialMonteCarlo's OptionSurface (#25); flatview re-exported
 using ArraysOfArrays: ArraysOfArrays, VectorOfVectors, VectorOfArrays, flatview, fused, innerlengths
 
@@ -24,12 +22,11 @@ using ArraysOfArrays: ArraysOfArrays, VectorOfVectors, VectorOfArrays, flatview,
 const DATA_DIR = normpath(joinpath(@__DIR__, "..", "data", "json"))
 
 # The stages of a calibration, in order (each folder has a CONTEXT.md: its inputs, what it does, what it provides)
-# 01: quotes in, MarketData and the Underlying out
+# 01: quotes in, the arguments of calibrate out
 include("01_market_data/structs.jl")
 include("01_market_data/retriever_calibration.jl")
 include("01_market_data/cboe.jl")
 include("01_market_data/adapter_calibration.jl")
-include("01_market_data/option_surface.jl")
 include("01_market_data/quoted_market.jl")
 include("01_market_data/quotes.jl")
 # 02: a model and a method price the smiles (any method of FinancialMonteCarlo's pricer interface: the closed forms of
@@ -40,18 +37,14 @@ include("03_loss/loss.jl")
 include("03_loss/parametrization.jl")
 include("03_loss/backends.jl")
 # 04: the optimizer and the Levenberg-Marquardt polish
-include("04_calibration/calibrated_data.jl")
 include("04_calibration/calibrate.jl")
 include("04_calibration/settings.jl")
-# 05: the calibrated parameters as a differentiable function of the market inputs (implicit function theorem)
+# 05: the derivatives of the calibration in the market (implicit function theorem)
 include("05_sensitivities/sensitivities.jl")
-include("05_sensitivities/by_name.jl")
 # what no back-end differentiates, in one list for their rules
 include("03_loss/constants.jl")
 
-export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters, sensitivities, market_inputs, split_market_inputs
-export CalibrationSettings, reliable_quotes, implied_vols
-export CalibrationProblem, init, solve, solve!, with_market
-export CalibratedData, MarketData, RawMarketData, Parametrization, default_parametrization, vol_errors, flatview
+export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, RawMarketData
+export calibrate, CalibrationSettings, Parametrization, default_parametrization, reliable_quotes, implied_vols, flatview
 
 end # module

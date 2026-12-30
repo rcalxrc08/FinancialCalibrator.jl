@@ -8,16 +8,15 @@ NIG below the bound σ and κ set (`1/κ - σ²/2 - exp(x)`, `(1/κ - σ²)/2 - 
 remainder as one more class, a `ShiftedProcess` the variables of its model then α = 1 - e^{-x} (`shift_from_variable`: FinancialMonteCarlo 0.8 throws a `DomainError` for α ≥ 1, and the default test checks variables ±3 around the start); identity for other models. Heston's λ is fixed at 0:
 `get_parameters` returns every field, and the quotes cannot separate λ from κ (singular Hessian, no implicit
 derivative). The optimizer and the polish work on `x`;
-`CalibratedData.OptimalParam` and `calibrated_parameters` return `to_params(x*)`.
+the calibrated model has the parameters `to_params(x*)`.
 
-`loss_cache(model, und, method, mktData; min_vega = 1e-3, zero_rate = ZeroRate(mktData))` builds once per calibration what does not depend on the parameters:
-for each maturity the indices of the quotes that enter the loss (`quoted`, on the host), the rate and the dividend, the quotes of all the
-maturities as flat arrays (`flat`) and as an option surface (`surface`), and the plan of the method moved to the mode of the strikes (`calibration_method`), so a
-`MonteCarloConfiguration` (whose `with_mode` rebuilds its random state) or a Vibrato method can be the `pricing_method`
-too. The quotes are **out of the money** (puts below the forward `S0 exp((r - d) T)`, calls above it: an in the money
-implied vol is ill-conditioned) with Black–Scholes vega at the quoted vol `>= min_vega * S0` (on DAX 9 of 108 are left
+`loss_cache(model, und, rate, method, market)`, with the internal `QuotedMarket` of stage 01, builds once per calibration what does not depend on the parameters: the rate and the
+dividend of each maturity, the options of all the maturities as flat arrays (`flat`) and as their surface (`surface`), and the plan of the method moved to the mode of the strikes
+(`calibration_method`), so a `MonteCarloConfiguration` (whose `with_mode` rebuilds its random state) or a Vibrato method can be the `method` too. Every option of the surface is in the
+loss (#129). `adapter` gives those **out of the money** (puts below the forward `S0 exp((r - d) T)`, calls above it: an in the money
+implied vol is ill-conditioned) and `reliable_quotes` keeps those with Black–Scholes vega at the quoted vol `>= min_vega * S0` (on DAX 9 of 108 are left
 out; the one at T = 0.17, moneyness 1.75 is priced ~1e-10 by Cos and made the loss jitter at 1e-6, so no optimizer reached
-a stationary point). `ModelVolatility` of `CalibratedData` is `NaN` at the quotes left out.
+a stationary point).
 
 `cache.plan` is the pricing plan (FinancialMonteCarlo's `init`, D-020) on the underlying and the curve of the rates: a loss moves it to the
 parameters once (`with_model`) and solves it on `cache.surface`, in one call for every method (D-037). A closed form is one broadcast; FinancialFFT's methods then evaluate the characteristic exponent of a Lévy model once for all the
@@ -27,27 +26,22 @@ optimum, before the polish and after it, `widen_plan!` widens the sizes that no 
 optimum, the first stage and the polish run again from there (#55, D-011, D-028). `with_new_plan` is the cache with a plan of its own, for a trial
 point of an optimizer without derivatives.
 
-`vol_errors` returns model minus quoted vols of those quotes, maturity by maturity, generic in the number type of the
-parameters and of `vols` (a keyword, so the quotes can be dual numbers while `MarketData` stays `AbstractFloat`). It throws
+`quote_errors(params, model, cache, vols)` returns model minus quoted vols, maturity by maturity, generic in the number type of the parameters and of `vols`. It throws
 on invalid parameters and a `DomainError` on a non-positive price. `loss` is half its sum of squares (smooth also at an
 exact fit, unlike the old sum of per-maturity norms) and is `Inf` where the parameters cannot be priced
 (`numerical_failure`: a `DomainError`, which is also what every FinancialMonteCarlo ≥ 0.8 constructor throws on invalid parameters, possible with `Parametrization()`; FinancialMonteCarlo#71, #31: an `AssertionError` or a `DimensionMismatch` is a bug and propagates);
-any other exception propagates (#3, #24; the polish rejects the same exceptions and rethrows the rest), and so does a numerical failure where the parameters can be priced without their derivatives (`priceable`: a failure of the derivatives only, #42; one more evaluation of the errors, on the failure path of dual numbers only, with zero partials: plain floats round differently, #98, D-027). The loop over the maturities, `maturity_errors`, sits behind
-`FinancialMonteCarlo.with_parameters`, which is not inferred; `loss` converts to `promote_type(eltype(params), T)` and is
+any other exception propagates (#3, #24; the polish rejects the same exceptions and rethrows the rest), and so does a numerical failure where the parameters can be priced without their derivatives (`priceable`: a failure of the derivatives only, #42; one more evaluation of the errors, on the failure path of dual numbers only, with zero partials: plain floats round differently, #98, D-027). The errors of a model, `surface_errors`, sit behind
+`FinancialMonteCarlo.with_parameters`, which is not inferred; `loss` converts to `promote_type(eltype(params), T)`, and `calibrate` is
 `@inferred` in the tests, as the closed-form `pricer` (which writes into an array of the price type computed from `number_type`, `analytic_prices`; the kernel of a mixture has its arity as a type parameter, known from the tuples of the model).
 
-- `maturity_errors` prices the surface first (`solve(plan, surface)`, one price per quote, D-037), checks
+- `surface_errors` prices the surface first (`solve(plan, surface)`, one price per quote, D-037), checks
   the prices once (`check_prices`: one reduction read back to the host, i.e. one GPU synchronization instead of one per
   maturity), then one `blsimpv` broadcast over all the quotes and one subtraction, with the strikes, rates, maturities,
-  dividends, call flags and positions in the flat quotes (`flatview(mkt.Volatility)`, #25) of all the maturities in `cache.flat` (built once by
-  `loss_cache`; `cache.active` are the maturities with quotes). `loss_cache` must not mutate any array
-  (`copyto!`, `fill!`): Zygote traces it through `implicit_calibration` when it differentiates `calibrated_parameters`
-  and fails ("Mutating arrays is not supported"). The positions stay on the host; `vols[flat.positions]` is `@inbounds`
-  after `vol_errors` checks the number of quotes on the host: the bounds check of GPUArrays is an `all` reduction read back to
+  dividends and call flags of all the maturities in `cache.flat` (built once by `loss_cache`). No bounds check on the device: the one of GPUArrays is an `all` reduction read back to
   the host, one more sync. Measured on Heston/Lewis DAX, MX150, interleaved rounds (#23 comment): calibration 2.44 s
   (check per maturity) -> 1.81 s (one check) -> 1.64 s (+ `@inbounds`) -> 1.30 s once FinancialMonteCarlo stops
   re-validating each smile in `to_mode` (`minimum(K)` on the device, 9 syncs per loss, FinancialMonteCarlo#73); the
   host takes ~1.3 s. Zero host checks (invalid prices masked to NaN on the device) gave nothing more. After that the
-  GPU loss is launch-bound: 140 launches per `vol_errors` (FinancialFFT#92).
+  GPU loss is launch-bound: 140 launches per evaluation of the errors (FinancialFFT#92).
 - (history) `maturity_errors` was a loop with a concrete accumulator because a `map` closure was not inferred with dual numbers and made
   the loss `Any` (tested with `@inferred` on duals in the parameters and in the quotes).

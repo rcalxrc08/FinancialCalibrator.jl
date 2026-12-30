@@ -5,7 +5,7 @@ The variables a calibration searches over. `to_params(x)` gives the parameters o
 order of `FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))`, from the variables `x`;
 `from_params(p)` is its inverse: it takes `p = FinancialMonteCarlo.get_parameters(model)`, a `NamedTuple` (the
 parameters by name, FinancialMonteCarlo 0.12), and gives the starting point of the search. `Parametrization()` searches over the parameters themselves (`from_params` flattens them with `parameter_vector`); the
-default of [`calibrate`](@ref) and [`calibrated_parameters`](@ref) is [`default_parametrization`](@ref) of the model.
+default of [`calibrate`](@ref) is [`default_parametrization`](@ref) of the model.
 
 A change of variables keeps every step of the search on a valid model (a positive volatility, a correlation in
 ``(-1, 1)``), and fixes the parameters that the quotes cannot determine. For Heston, whose parameters are
@@ -46,7 +46,7 @@ by name:
 The ``\theta`` of Variance Gamma and NIG is bounded above by the other two parameters (the martingale correction must
 exist), and the weights of a mixture sum to less than one. Heston's market price of volatility risk ``\lambda`` is
 fixed at zero: the quotes cannot separate it from ``\kappa`` (the Hessian of the loss is singular, and so is the implicit
-derivative of [`calibrated_parameters`](@ref)), so it is not calibrated. Any other model searches over its parameters
+derivative), so it is not calibrated. Any other model searches over its parameters
 (`Parametrization()`).
 
 The starting point must satisfy the constraints strictly: a parameter on the boundary has no finite variable.

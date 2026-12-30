@@ -3,9 +3,10 @@
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
 an agent reads first._ Updated: 2026-12-30
 
-**In flight (2026-12-30), branch `one-calibrate`: 0.9.0, #129.** `calibrate` with the arguments of FinancialMonteCarlo and differentiable; the plan has fourteen steps, one commit each. Step 1b is done here, not merged: the loss prices the surface of
-its quotes with `solve` on a plan for every method, and does not name `AnalyticMethod` (D-037, replaces D-033). It needs FinancialClosedForms 0.1.10 (its #23, #14), whose surface is one broadcast. Results of 0.8.0 bit for bit on five models, `Float64` and `Float32`,
-DAX and synthetic quotes. Next: GPU tests, timings, then the internal market (step 2). The small improvements of the solvers are #131.
+**In flight (2026-12-30), branch `one-calibrate`: 0.9.0, breaking, #129 (D-037, D-038).** `calibrate(model, und, rate, method, surface, vols, settings = CalibrationSettings())` with the arguments of FinancialMonteCarlo, differentiable in the
+quotes, the spot, the dividends and the rates, second derivatives included. Gone: `MarketData`, `CalibratedData`, `CalibrationProblem` with `init`, `solve!` and `with_market`, `sensitivities`, `calibrated_parameters`, `vol_errors`; `adapter` returns
+`(; und, rate, surface, vols, dates)`. The loss prices the surface of its quotes with `solve` on a plan for every method and does not name `AnalyticMethod`. Written: the code and the tests (steps 1 to 8 of the plan). It needs FinancialClosedForms 0.1.10
+(its #23, #14). Next: timings against 0.8.0, the documentation, the release. The small improvements of the solvers are #131.
 
 **0.8.0 (2026-12-29, LocalRegistry), breaking.** Its notes:
 

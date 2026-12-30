@@ -10,28 +10,46 @@ BenchmarkTools.DEFAULT_PARAMETERS.seconds = 2.0
 
 const SUITE = BenchmarkGroup()
 
-const und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+const RAW = retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy())
+# This file also runs on the version that a pull request is compared with: the calls of 0.8, until master has those of 0.9 (#129)
+const NEW = isdefined(FC, :CalibrationSettings)
 # the methods that the docs recommend, a fixed quadrature and the closed form
 const CASES = ("Black–Scholes, AnalyticMethod" => (BlackScholesProcess(0.2), AnalyticMethod()), "Merton, CosMethod(1e-6)" => (MertonProcess(0.2, 0.5, -0.1, 0.2), CosMethod(1e-6)), "Variance Gamma, LewisMethod(100, 4001)" => (VarianceGammaProcess(0.2, -0.03, 0.16), LewisMethod(100.0, 4001)), "Heston, CosMethod(1e-6)" => (HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04), CosMethod(1e-6)))
 
+# (; calibrate, nelder_mead, loss, inputs, calibrated) for a model: two calibrations, the loss of the parameters as the optimizer evaluates it, on the plan of the
+# calibration, and the calibrated parameters as a function of every market input (quotes, spot, dividends, rates), from the solution
+function functions_0_9(model, method)
+    (; und, rate, surface, vols) = adapter(RAW)
+    n, m, T = length(vols), length(surface.T), surface.T
+    at(start, settings...) = calibrate(start, und, rate, method, surface, vols, settings...)
+    cache = FC.loss_cache(model, und, rate, method, FC.QuotedMarket(und, rate, surface, vols))
+    of_maturities(curve) = [FMC.integral(curve, t) / t for t in T]
+    curve(values) = FMC.ImpliedCurve(values, T)
+    solution = at(model).model
+    calibrated(x) = FMC.parameter_vector(FMC.get_parameters(calibrate(solution, Underlying(x[n+1], curve(x[(n+2):(n+1+m)])), ZeroRate(curve(x[(n+2+m):end])), method, surface, x[1:n]).model))
+    nelder_mead = CalibrationSettings(optimizer = NelderMead())
+    return (calibrate = () -> at(model), nelder_mead = () -> at(model, nelder_mead), loss = p -> FC.loss(p, model, cache), inputs = [vols; und.S0; of_maturities(und.d); of_maturities(rate.r)], calibrated = calibrated)
+end
+function functions_0_8(model, method)
+    und, mkt = adapter(RAW)
+    cache = FC.loss_cache(model, und, method, mkt)
+    calibration = init(FC.CalibrationProblem(model, und, method, mkt))
+    solve!(calibration)
+    return (calibrate = () -> calibrate(model, und, method, mkt), nelder_mead = () -> calibrate(model, und, method, mkt, NelderMead()), loss = p -> FC.loss(p, model, method, mkt, cache), inputs = market_inputs(und, mkt), calibrated = x -> calibrated_parameters(calibration, x))
+end
+
 for (name, (model, method)) in CASES
     group = SUITE[name] = BenchmarkGroup()
-    group["calibrate"] = @benchmarkable calibrate($model, $und, $method, $mkt)
-    group["calibrate, NelderMead"] = @benchmarkable calibrate($model, $und, $method, $mkt, NelderMead())
-    # one evaluation, as the optimizer does it: in the parameters, on the plan of the calibration
+    f = NEW ? functions_0_9(model, method) : functions_0_8(model, method)
+    group["calibrate"] = @benchmarkable $(f.calibrate)()
+    group["calibrate, NelderMead"] = @benchmarkable $(f.nelder_mead)()
+    # one evaluation, as the optimizer does it: in the parameters
     x = collect(FMC.parameter_vector(FMC.get_parameters(model)))
-    cache = FC.loss_cache(model, und, method, mkt)
-    loss(p) = FC.loss(p, model, method, mkt, cache)
-    group["loss"] = @benchmarkable $loss($x)
-    group["loss, ForwardDiff"] = @benchmarkable ForwardDiff.gradient($loss, $x)
-    rule = Mooncake.prepare_gradient_cache(loss, x)
-    group["loss, Mooncake"] = @benchmarkable Mooncake.value_and_gradient!!($rule, $loss, $x)
-    # the sensitivities to every market input (quotes, spot, dividends, rates)
-    # (up to 0.7 they took the result of calibrate: this file also runs on the version that a pull request is compared with)
-    calibration = init(FC.CalibrationProblem(model, und, method, mkt))
-    result = solve!(calibration)
-    calibrated = hasproperty(result, :state) ? result : calibration
-    inputs = market_inputs(und, mkt)
-    group["sensitivities, ForwardDiff"] = @benchmarkable ForwardDiff.jacobian(v -> calibrated_parameters($calibrated, v), $inputs)
-    group["sensitivities of one parameter, Zygote"] = @benchmarkable Zygote.gradient(v -> calibrated_parameters($calibrated, v)[1], $inputs)
+    group["loss"] = @benchmarkable $(f.loss)($x)
+    group["loss, ForwardDiff"] = @benchmarkable ForwardDiff.gradient($(f.loss), $x)
+    rule = Mooncake.prepare_gradient_cache(f.loss, x)
+    group["loss, Mooncake"] = @benchmarkable Mooncake.value_and_gradient!!($rule, $(f.loss), $x)
+    # the sensitivities to every market input; since 0.9 with a calibration from its solution in each call
+    group["sensitivities, ForwardDiff"] = @benchmarkable ForwardDiff.jacobian($(f.calibrated), $(f.inputs))
+    group["sensitivities of one parameter, Zygote"] = @benchmarkable Zygote.gradient(v -> $(f.calibrated)(v)[1], $(f.inputs))
 end

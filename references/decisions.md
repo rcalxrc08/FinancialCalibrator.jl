@@ -11,8 +11,7 @@ the details stay in the reference each entry points to.
 - **Why:** one source of truth for the forward; a pricing method of FinancialMonteCarlo's interface already reads them
   from the model.
 - **Consequences:** `adapter` returns `(underlying, mkt)`; rule in `CLAUDE.md`.
-- **Status:** superseded in part by D-007 (the underlying is an argument next to the model; `MarketData` still holds no
-  spot nor dividends)
+- **Status:** replaced in part by D-007 (the underlying is an argument next to the model) and D-038 (no `MarketData`: the rate is an argument too)
 
 ## D-002 (date not recorded; ChainRulesCore made hard in #39) No package that differentiates is a hard dependency
 
@@ -97,7 +96,7 @@ the details stay in the reference each entry points to.
   call, so it keeps the one-chunk advice of the docs.
 - **Consequences:** the solver is mutable state inside the implicit function, a constant for every back-end (Enzyme
   `Const`, Mooncake zero derivative of `implicit_calibration`, Zygote inside the rrule).
-- **Status:** active
+- **Status:** replaced by D-038: a calibration is differentiated at its own inputs, there is nothing to remember
 
 ## D-010 (2026-11-30, #49) Conditions linear in the quotes: B = -J₀ᵀ S without differentiating the pricing
 
@@ -222,7 +221,7 @@ were set at the same time.
   the `moneyness` of the CBOE strategies is a range, `(0.8, 1.2)` by default, and a CBOE surface has every listed strike
   in it (many more quotes than the 9-point grid). ArraysOfArrays is a direct dependency (it already was one of
   FinancialMonteCarlo). On DAX, a grid, the loss and the calibration are unchanged bit for bit.
-- **Status:** active
+- **Status:** replaced by D-038 for the type; the layout stays, that of FinancialMonteCarlo's surface
 
 ## D-016 (2026-12-08, #41, #54) What a backend sees of the loss: positional calls, reused Mooncake rules, priceable outside Enzyme, no identity on the quotes
 
@@ -298,7 +297,7 @@ were set at the same time.
   round trip), otherwise `refDate` plus the maturities in days of 365 (informational; the DAX dates on 30/360 come back
   shifted). The surface copies the maturities and strikes of `mkt` (FinancialMonteCarlo keeps the arrays it is given). Prices that cannot be inverted (a numerical price below the intrinsic
   value) throw, as `blsimpv` does: the model volatilities of a calibration are `CalibratedData.ModelVolatility`.
-- **Status:** active
+- **Status:** replaced by D-038: the surface is an argument of `calibrate`, the conversions are gone
 
 ## D-019 (2026-12-17, rcalxrc08/FinancialMonteCarlo.jl#117) `from_params` reads the parameters by name
 
@@ -341,7 +340,7 @@ were set at the same time.
 - **Consequences:** `with_market` returns a new calibration (the quotes in the loss depend on the market) and leaves the
   first one, whose result keeps its derivatives; only the start is updated by `solve!`. No `reinit!`: it is SciMLBase's, and a
   mutation that dual numbers and Zygote do not go through.
-- **Status:** active
+- **Status:** replaced by D-038: the next market is another call of `calibrate`, from `res.model`
 
 ## D-022 (2026-12-22, #75) The sensitivities come from the result, in every market input
 
@@ -357,7 +356,7 @@ were set at the same time.
   own dividend and rate only, so three directions, the spot, all the dividends, all the rates, give the 1 + 2m
   columns. The strikes are fixed: the spot column is at fixed strikes and fixed quoted volatilities. An `ArgumentError`
   without `polish = true` or with an `Inf` loss: the theorem needs the optimum.
-- **Status:** active, extends D-009 and D-010; the calibration instead of its result since D-035
+- **Status:** replaced by D-038; the inputs of the implicit function are still the quotes, the spot, a dividend and a rate per maturity
 
 ## D-023 (2026-12-22, #75) At the rounding floor the polish takes undamped steps
 
@@ -532,7 +531,7 @@ were set at the same time.
 - **Rejected:** a matrix with labelled axes (a dependency, and the tuples of the mixture have no name of their own); the gradient of the composition (same numbers, one direction per market input through the price: with 61 inputs and an Asian option by Monte Carlo
   0.53 against 0.23 s).
 - **Consequences:** `calibrated_parameters`, `market_inputs` and `split_market_inputs` stay for compositions and for the reverse backends. The curves reach `f` as implied curves, also where the market has a flat dividend.
-- **Status:** active
+- **Status:** replaced by D-038: a derivative of any function of `calibrate`, by the package of the user
 
 ## D-035 (2026-12-28, #97) The result is numbers, and the calibration keeps its own solution
 
@@ -544,7 +543,7 @@ were set at the same time.
   by the loss it keeps, `NaN` or `Inf`.
 - **Rejected:** a type of our own for the ragged vectors, or asking for accessors upstream: ArraysOfArrays 1.5, already the compat floor, has them.
 - **Consequences:** breaking (0.8): `res = calibrate(...); sensitivities(res)` becomes `calibration = init(CalibrationProblem(...)); res = solve!(calibration); sensitivities(calibration)`. `calibrate` is for who needs the numbers only.
-- **Status:** active, replaces the result of D-022 and D-034 by the calibration
+- **Status:** replaced by D-038; the result is still numbers, `model` and `diagnostics`
 
 ## D-036 (2026-12-29, #125) The conditions are linear in the variables too: one Hessian for each solution
 

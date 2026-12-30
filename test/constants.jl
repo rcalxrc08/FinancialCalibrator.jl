@@ -27,19 +27,21 @@ import DifferentiationInterface as DI
     end
 end
 
-# The market is a constant of the errors for the back-ends that read the list. Not for ForwardDiff: the market columns of calibrated_parameters are its.
-# The displaced diffusion: the implied volatility of Black-Scholes does not depend on the spot.
-@testset "The market of the errors is a constant for reverse mode" begin
-    progress("The market of the errors is a constant for reverse mode")
-    dax, quotes = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-    displaced, p = ShiftedProcess(BlackScholesProcess(0.2), -0.3), [0.25, -0.4]
-    squared_errors(p, S0) = sum(abs2, FinancialCalibrator.vol_errors(p, displaced, Underlying(S0, dax.d), AnalyticMethod(), quotes))
-    in_parameters = ForwardDiff.gradient(q -> squared_errors(q, dax.S0), p)
-    @test abs(ForwardDiff.derivative(S0 -> squared_errors(p, S0), dax.S0)) > 1e-8
-    for backend in (AutoZygote(), AutoMooncake(; config = nothing))
-        @test DI.gradient(q -> squared_errors(q, dax.S0), backend, p) ≈ in_parameters rtol = 1e-10
-        in_market = DI.gradient(x -> squared_errors(x[1:2], x[3]), backend, [p; dax.S0])
-        @test in_market[1:2] ≈ in_parameters rtol = 1e-10
-        @test iszero(in_market[3])
+# Back-ends that read the list see the market as a constant inside of the calibration, and calibrate still has its derivatives in the market: they come from the
+# solution. The displaced diffusion, whose calibrated parameters depend on the spot: the implied volatility of Black–Scholes does not. On quotes near its own: those of the
+# DAX take it to a degenerate limit, where the derivatives are those of the rounding.
+@testset "Derivatives in the market with the market a constant inside" begin
+    progress("Derivatives in the market with the market a constant inside")
+    displaced = ShiftedProcess(BlackScholesProcess(0.2), -0.3)
+    (; und, rate, surface, vols) = with_quotes_of(dax(), displaced, AnalyticMethod(), 0.01)
+    start = calibrate(displaced, und, rate, AnalyticMethod(), surface, vols).model
+    in_spot(x, settings...) = sum(parameters(calibrate(start, Underlying(x[1], und.d), rate, AnalyticMethod(), surface, vols, settings...).model))
+    reference = ForwardDiff.gradient(in_spot, [und.S0])
+    @test abs(only(reference)) > 1e-8
+    @testset "$(nameof(typeof(backend)))" for backend in (AutoZygote(), AutoMooncake(; config = nothing))
+        @test DI.gradient(in_spot, backend, [und.S0]) ≈ reference rtol = 1e-8
+        # and as the backend of the gradients inside; not of the conditions for Mooncake, which does not take the dual numbers of the backend of the variables
+        settings = backend isa AutoZygote ? CalibrationSettings(autodiff = backend, conditions_backend = backend) : CalibrationSettings(autodiff = backend)
+        @test DI.gradient(x -> in_spot(x, settings), backend, [und.S0]) ≈ reference rtol = 1e-7
     end
 end

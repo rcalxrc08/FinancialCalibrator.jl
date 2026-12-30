@@ -6,7 +6,7 @@
 # defaults that call this function.
 default_backend() = DI.check_available(ADTypes.AutoForwardDiff()) ? ADTypes.AutoForwardDiff() : ADTypes.AutoFiniteDiff()
 
-# The backend of the polish (#36) and of the conditions of calibrated_parameters (#49): a derivative in the variables.
+# The backend of the polish (#36) and of the optimality conditions (#49): a derivative in the variables.
 # ForwardDiff without a chunk size picks it from length(x), a run-time value: the type of
 # the prepared Jacobian, and of everything the Levenberg–Marquardt loop computes from it, was not inferred (137 runtime
 # dispatches reported by JET). The number of parameters of the model is a constant of its type

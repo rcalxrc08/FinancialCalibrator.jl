@@ -5,7 +5,7 @@ The raw market data of `id` (`CalibrationID(underlying, refDate, currency)`, wit
 the input strategy `input`: `IOFileInputStrategy()` reads the JSON files of `data/json` (spot, zero rates, implied
 dividends and implied volatilities), [`CboeInputStrategy`](@ref) an option chain of the CBOE saved on disk, and [`CboeWebInputStrategy`](@ref) the current one,
 downloaded. [`adapter`](@ref) turns
-the result into the `Underlying` and the [`MarketData`](@ref) of a calibration.
+the result into the arguments of [`calibrate`](@ref).
 """
 function retriever(calId::CalibrationID, ::IOFileInputStrategy)
     (; underlying, refDate, currency) = calId

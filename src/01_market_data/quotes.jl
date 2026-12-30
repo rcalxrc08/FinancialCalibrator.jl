@@ -23,7 +23,7 @@ function reliable_quotes(und::FinancialMonteCarlo.AbstractUnderlying, rate::Fina
     market = QuotedMarket(und, rate, surface, vols)
     quoted = quotes_with_vega(market, min_vega)
     all(isempty, quoted) && throw_no_quotes(min_vega)
-    kept, positions, _ = select_quotes(market, quoted)
+    kept, positions = select_quotes(surface, quoted)
     return kept, shaped_as(vols, market.vols[positions], maturity_offsets(kept.K))
 end
 @noinline throw_no_quotes(min_vega) = throw(ArgumentError("no quote of the surface has a vega of at least $min_vega times the spot"))
@@ -51,34 +51,18 @@ end
 # below 1e-3, priced 1e-10, keeps the loss from being smooth at the 1e-6 level.
 function quotes_with_vega(market::QuotedMarket, min_vega)
     (; spot, dividends, rates, surface, vols) = market
-    T, smiles = surface.T, with_surface_layout(market, vols)
+    T, smiles = surface.T, vectors_between(vols, maturity_offsets(surface.K))
     return [findall(Array(blsvega.(spot, surface.K[i], rates[i], T[i], smiles[i], dividends[i]) .>= min_vega * spot)) for i in eachindex(T)]
 end
-every_quote(market::QuotedMarket) = [collect(1:n) for n in quote_counts(market.surface.K)]
 
-# The options of the quotes `quoted` (their indices within each maturity), their positions among all the quotes, on the host, and the maturities that have some.
-# Nothing here mutates an array: Zygote traces it and rejects any copyto!/fill!, even of constants.
-function select_quotes(market::QuotedMarket, quoted)
-    (; surface) = market
-    active = [i for i in eachindex(quoted) if !isempty(quoted[i])]
-    positions = reduce(vcat, [quote_range(market, i)[quoted[i]] for i in active])
+# The options of the quotes `quoted` (their indices within each maturity) and their positions among all of them, on the host; a maturity without any is dropped
+function select_quotes(surface, quoted)
+    active, ranges = findall(!isempty, quoted), quote_ranges(surface.K)
+    positions = reduce(vcat, [ranges[i][quoted[i]] for i in active])
     offsets = cumsum([1; length.(quoted[active])])
     kept = FinancialMonteCarlo.EuropeanOptionSurface(surface.T[active], vectors_between(flat_values(surface.K)[positions], offsets), vectors_between(flat_values(surface.isCall)[positions], offsets))
-    return kept, positions, active
+    return kept, positions
 end
 
 # A value per maturity repeated over its strikes, where the strikes live
 spread_over_quotes(values, K::VectorOfVectors) = reduce(vcat, [zero(K[i]) .+ values[i] for i in eachindex(values)])
-
-# What adapter returns from 0.9.0 on (#129; the name goes to `adapter` when MarketData is removed): the arguments of calibrate, with the out of the money options and the
-# reliable quotes only, and the date of each maturity.
-function adapted_quotes(raw::RawMarketData, ::Type{T} = Float64; min_vega::Real = 1e-3) where {T <: AbstractFloat}
-    S0, times, maturity_dates, rates, dividends, strikes, vols = general_adapter_strategy(raw.SpotString, raw.RfString, raw.ImplDivString, raw.VolatString, (0.1, 5.0), (0.7, 2.0), raw.basis)
-    maturities = Vector{T}(times)
-    curve(values) = FinancialMonteCarlo.ImpliedCurve(Vector{T}(values), maturities)
-    und, rate = FinancialMonteCarlo.Underlying(T(S0), curve(dividends)), ZeroRate(curve(rates))
-    K = VectorOfVectors{T}(strikes)
-    is_call = VectorOfVectors([Vector{Bool}(out_of_the_money_calls(K[i], und.S0, zero_rate_to(rate, t), implied_dividend(und, t), t)) for (i, t) in enumerate(maturities)])
-    surface, kept_vols = reliable_quotes(und, rate, FinancialMonteCarlo.EuropeanOptionSurface(maturities, K, is_call), flat_values(VectorOfVectors{T}(vols)); min_vega = min_vega)
-    return (und = und, rate = rate, surface = surface, vols = kept_vols, dates = maturity_dates[indexin(surface.T, maturities)])
-end

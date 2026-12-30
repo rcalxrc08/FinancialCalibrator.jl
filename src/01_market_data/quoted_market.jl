@@ -8,21 +8,15 @@ struct QuotedMarket{T <: Real, D <: AbstractVector, R <: AbstractVector, S <: Fi
     surface::S
     vols::V
 end
-# From MarketData, whose options are the out of the money ones, computed where the strikes live.
-function QuotedMarket(und::FinancialMonteCarlo.AbstractUnderlying, mktData::MarketData)
-    T, rates = mktData.TimeToMaturity, mktData.ZeroRates
-    dividends = [implied_dividend(und, t) for t in T]
-    is_call = reduce(vcat, [out_of_the_money_calls(mktData.Strikes[i], und.S0, rates[i], dividends[i], T[i]) for i in eachindex(T)])
-    surface = FinancialMonteCarlo.EuropeanOptionSurface(T, mktData.Strikes, vectors_between(is_call, maturity_offsets(mktData.Strikes)))
-    return QuotedMarket(und.S0, dividends, rates, surface, flat_values(mktData.Volatility))
-end
 # From the arguments of calibrate: the rate and the dividend of a maturity are the integrals of the curves up to it over the maturity
 function QuotedMarket(und::FinancialMonteCarlo.AbstractUnderlying, rate::FinancialMonteCarlo.AbstractZeroRateCurve, surface::FinancialMonteCarlo.EuropeanOptionSurface, vols::AbstractVector)
     check_quotes(surface, vols)
     T = surface.T
     return QuotedMarket(und.S0, [implied_dividend(und, t) for t in T], [zero_rate_to(rate, t) for t in T], surface, flat_quotes(vols))
 end
+# flat-equivalent over the maturity t, as the pricers read the curves
 zero_rate_to(rate, t) = FinancialMonteCarlo.integral(rate.r, t) / t
+implied_dividend(und, t) = FinancialMonteCarlo.integral(und.d, t) / t
 # One value per option of the surface: flat, in the order of flatview(surface.K), or a vector per maturity
 flat_quotes(vols::AbstractVector{<:Real}) = vols
 flat_quotes(vols::VectorOfVectors) = flat_values(vols)
@@ -54,7 +48,7 @@ plain_market(market::QuotedMarket) = QuotedMarket(innermost_value(market.spot), 
 plain_curves(und, rate, ::QuotedMarket{<:PlainNumber, <:AbstractVector{<:PlainNumber}, <:AbstractVector{<:PlainNumber}}) = und, rate
 function plain_curves(und, rate, market::QuotedMarket)
     (; spot, dividends, rates) = plain_market(market)
-    curve(values) = FinancialMonteCarlo.ImpliedCurve(values, maturities_of(market))
+    curve(values) = FinancialMonteCarlo.ImpliedCurve(values, market.surface.T)
     return FinancialMonteCarlo.Underlying(spot, curve(dividends)), ZeroRate(curve(rates))
 end
 function plain_model(model)
@@ -62,23 +56,15 @@ function plain_model(model)
     return eltype(p) <: PlainNumber ? model : FinancialMonteCarlo.with_parameters(model, innermost_value.(p))
 end
 
-# What the later stages read of a market, the same for MarketData and QuotedMarket: the maturities, the offsets of their quotes (on the host), the quotes.
-maturities_of(market::MarketData) = market.TimeToMaturity
-maturities_of(market::QuotedMarket) = market.surface.T
-maturity_offsets(market::MarketData) = maturity_offsets(market.Volatility)
-maturity_offsets(market::QuotedMarket) = maturity_offsets(market.surface.K)
-# The quotes flat, as data: the loss and vol_errors are functions of the
-# parameters, and a derivative with respect to the quotes passes them explicitly (`vols`, the conditions of
-# calibrated_parameters). No derivative, so that Zygote does not project a cotangent
-# onto the VectorOfVectors: on the device that projection is an ArraysOfArrays kernel taking a type argument, which CUDA
-# refuses (the GPU test of the Zygote gradient, #25; loss builds its cache inside the differentiated function).
-quoted_volatilities(market::MarketData) = flat_values(market.Volatility)
-quoted_volatilities(market::QuotedMarket) = market.vols
-ChainRulesCore.@non_differentiable quoted_volatilities(::Any)
-
-# The positions of the quotes of maturity i among all of them, flat.
-quote_range(market, i::Integer) = maturity_offsets(market)[i]:(maturity_offsets(market)[i+1]-1)
-# Values of the quotes in the layout of the surface (the offsets of its maturities, on the host) from their flat vector.
-with_surface_layout(market, flat::AbstractVector) = vectors_between(flat, maturity_offsets(market))
-# The same market with the quotes `vols`, flat, converted to the array type of its quotes.
-with_volatilities(market::QuotedMarket, vols::AbstractVector{<:Real}) = QuotedMarket(market.spot, market.dividends, market.rates, market.surface, convert(typeof(market.vols), vols))
+# The layout of a VectorOfVectors by the public functions of ArraysOfArrays (1.5): the offsets of its vectors in the flat one, on the host also with the
+# quotes on a device, never modified here.
+maturity_offsets(v::VectorOfVectors) = ArraysOfArrays.internal_element_ptr(v)
+quote_counts(v::VectorOfVectors) = innerlengths(v)
+exact_storage(v::VectorOfVectors) = first(maturity_offsets(v)) == firstindex(fused(v)) && last(maturity_offsets(v)) == lastindex(fused(v)) + 1
+# the vectors of `flat` between the offsets; the inner size that ArraysOfArrays asks for is that of the matrices, empty for vectors
+vectors_between(flat::AbstractVector, offsets) = VectorOfArrays(flat, offsets, fill((), length(offsets) - 1), ArraysOfArrays.no_consistency_checks)
+# The flat values: the storage of the VectorOfVectors, checked to hold the quotes only (check_storage). ArraysOfArrays' flatview is the same vector, but typed as
+# a Union with a view of it (its storage may be longer): the solution would not be inferred, which Enzyme's rules need.
+flat_values(v::VectorOfVectors) = fused(v)
+# The positions of the quotes of each maturity among all of them, flat
+quote_ranges(K::VectorOfVectors) = [maturity_offsets(K)[i]:(maturity_offsets(K)[i+1]-1) for i in eachindex(K)]

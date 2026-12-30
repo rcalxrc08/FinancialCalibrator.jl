@@ -18,13 +18,14 @@ using Random
 using FinancialToolbox
 using ForwardDiff
 using Zygote
+using Optim
+using ADTypes: AutoFiniteDiff, AutoForwardDiff, AutoZygote
 using LinearAlgebra
 using Serialization: serialize, deserialize
 
 const FC = FinancialCalibrator
 progress("Packages loaded")
 
-# Prices of the call smile of `model` re-parametrized with `p`, through the `pricer` interface.
 # a method without a pricer: the loss must not hide the MethodError
 struct NoPricer <: FinancialMonteCarlo.AbstractMethod end
 # a method whose derivatives fail where its values do not: the closed form, and a DomainError on dual numbers. The loss
@@ -50,18 +51,43 @@ function FinancialMonteCarlo.pricer(model::BlackScholesProcess, und::FinancialMo
     return pricer(model, und, r, AnalyticMethod(), smile) .- 1e3 * und.S0 * dσ^2 .* (smile.K .> und.S0)
 end
 
-function smile_prices(model, und, method, p, K, r, T)
-    smile = FinancialMonteCarlo.EuropeanOptionSmile(T, K, fill!(similar(K, Bool), true))
-    return vec(pricer(FinancialMonteCarlo.with_parameters(model, p), und, ZeroRate(r), FC.calibration_method(method, K), smile))
+# a method whose first derivatives are not those of its prices, as those of an inaccurate one are not: the closed form, plus a term whose value is zero
+struct WrongDerivative <: FinancialMonteCarlo.AbstractMethod end
+function FinancialMonteCarlo.pricer(model::BlackScholesProcess, und::FinancialMonteCarlo.AbstractUnderlying, r::FinancialMonteCarlo.AbstractZeroRateCurve, ::WrongDerivative, smile::FinancialMonteCarlo.EuropeanOptionSmile)
+    dσ = model.σ - FinancialToolbox.PrimalValues.innermost_value(model.σ)
+    return pricer(model, und, r, AnalyticMethod(), smile) .- 1e3 * und.S0 * dσ
 end
 
-# The implied volatilities of `model` at the quotes `positions` of `mkt`, from the prices of its surface by the public functions
-function surface_volatilities(model, und, method, mkt, positions)
-    surface = FinancialMonteCarlo.EuropeanOptionSurface(mkt, und)
-    prices = pricer(model, und, ZeroRate(mkt), method, surface)[positions]
-    of_quotes(values) = values[surface.maturity_of][positions]
-    dividends = [FinancialMonteCarlo.integral(und.d, t) / t for t in mkt.TimeToMaturity]
-    return blsimpv.(und.S0, flatview(surface.K)[positions], of_quotes(mkt.ZeroRates), of_quotes(mkt.TimeToMaturity), prices, of_quotes(dividends), flatview(surface.isCall)[positions])
+# The DAX of 22 August 2016, (; und, rate, surface, vols, dates): the arguments of calibrate but the model and the method. Every quote with min_vega = 0.
+dax(::Type{T} = Float64; min_vega = 1e-3) where {T} = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()), T; min_vega)
+parameters(model) = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
+calibrate_to(market, model, method, settings...) = calibrate(model, market.und, market.rate, method, market.surface, market.vols, settings...)
+# the implied volatilities of `model` at the quotes, and the loss of calibrate from them, by the public functions
+model_volatilities(market, model, method) = implied_vols(market.und, market.rate, market.surface, pricer(model, market.und, market.rate, method, market.surface))
+half_squares(market, model, method) = sum(abs2, model_volatilities(market, model, method) .- market.vols) / 2
+# the same market, its quotes those of `model`, or near them: with a perturbation no model of the family fits them exactly
+with_quotes_of(market, model, method, perturbation = 0) = merge(market, (vols = model_volatilities(market, model, method) .* (1 .+ perturbation .* sin.(1:length(market.surface))),))
+# The loss at the start of the search and its gradient by `autodiff`, as the optimizer sees them: from its state, by a callback that stops it there
+function start_of_search(market, model, method; autodiff = AutoForwardDiff(), parametrization = Parametrization())
+    seen = Ref{Any}(nothing)
+    first_point(state) = (seen[] = (loss = state.f_x, gradient = copy(state.g_x)); true)
+    options = Optim.Options(callback = first_point)
+    try
+        calibrate_to(market, model, method, CalibrationSettings(; optimizer = Optim.LBFGS(), options, parametrization, autodiff))
+    catch
+        # after the start, where `model` rejects the parameters themselves: calibrate has no model to return
+        seen[] === nothing && rethrow()
+    end
+    return seen[]
+end
+# The default parametrization of `model`, which counts the evaluations of the calibration: every point goes through it, those of the derivatives too
+function counted_parametrization(model)
+    variables, evaluations = default_parametrization(model), Ref(0)
+    return Parametrization(x -> (evaluations[] += 1; variables.to_params(x)), variables.from_params), evaluations
+end
+function counting_settings(model)
+    parametrization, evaluations = counted_parametrization(model)
+    return CalibrationSettings(; parametrization), evaluations
 end
 
 # Each file logs when it starts and how long it took: a hung file shows up by name instead of a silent process.

@@ -10,10 +10,9 @@
 #       5 the loss: 4 and 1
 #       6 the calibration, `autodiff` of the optimizer = BACKEND, the polish with ForwardDiff (the default)
 #      11 the calibration, the Jacobian of the polish with BACKEND too
-#       7 the calibrated parameters in the market inputs (implicit function), the calibration already done
+#       7 the calibrated parameters in the market inputs, through calibrate from the solution
 #       8 the exotic (Asian option by Monte Carlo) in the parameters, the spot and the two curves
 #       9 the chain with BACKEND outside: 7 and 8 composed, gradient in every market input
-#      10 sensitivities(f, calibration; autodiff = BACKEND)
 # A row: first call (compiles), time of an unprepared call, minimum prepared, bytes, the same for the value alone, error against
 # ForwardDiff. QUICK=1: few paths and repetitions, to check that the script works. One process for each model and backend, on an idle machine:
 #   for m in heston vg mixture; do for b in FD Zygote Mooncake EnzymeR EnzymeF; do julia ... stages.jl $m $b | grep "^RES\|^INFO"; done; done
@@ -24,7 +23,7 @@ import DifferentiationInterface as DI
 using ADTypes
 const FC, FMC = FinancialCalibrator, FinancialMonteCarlo
 const scen, bname = ARGS[1], ARGS[2]
-const stages = length(ARGS) > 2 ? parse.(Int, split(ARGS[3], ',')) : collect(1:11)
+const stages = length(ARGS) > 2 ? parse.(Int, split(ARGS[3], ',')) : [1:9; 11]
 const QUICK = haskey(ENV, "QUICK")
 # only the package that is measured: the others would invalidate and slow down the first calls
 bname == "Zygote" && @eval import Zygote
@@ -36,7 +35,8 @@ const backend = bname == "FD" ? AutoForwardDiff() : bname == "Zygote" ? AutoZygo
 # for the calls that Enzyme refuses without it
 const backend_ra = startswith(bname, "Enzyme") ? enzyme(@eval(Enzyme.set_runtime_activity)(ENZYME_MODE)) : nothing
 
-const und, dax = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+const dax = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+const und, rate, surface = dax.und, dax.rate, dax.surface
 const method, truth, model = if scen == "mixture"
     AnalyticMethod(), LogNormalMixture((0.15, 0.3), (0.6,)), LogNormalMixture((0.2, 0.35), (0.5,))
 elseif scen == "vg"
@@ -46,11 +46,8 @@ else
 end
 params_of(m) = FMC.parameter_vector(FMC.get_parameters(m))
 # the quotes of a known model on the strikes of the DAX surface: a well conditioned optimum
-const mkt = let c = FC.loss_cache(truth, und, method, dax), v = copy(flatview(dax.Volatility))
-    v[c.flat.positions] .= FC.vol_errors(params_of(truth), truth, method, dax, c; vols = zero(v))
-    MarketData(dax.TimeToMaturity, dax.MaturityDates, dax.ZeroRates, dax.Strikes, [v[FC.quote_range(dax, i)] for i in eachindex(dax.Volatility)])
-end
-const cache = FC.loss_cache(model, und, method, mkt)
+const vols = implied_vols(und, rate, surface, flatview(pricer(truth, und, rate, method, surface)))
+const cache = FC.loss_cache(model, und, rate, method, FC.QuotedMarket(und, rate, surface, vols))
 const par = FC.default_parametrization(model)
 const y0 = par.from_params(FMC.get_parameters(model))
 
@@ -101,7 +98,7 @@ gradient_stage(1, "implied volatilities", implied, prices0)
 
 # 2, 3: the maturity in the middle, with the size that the plan chose for it
 if scen != "mixture"
-    global const und_m, rate_m, smile_m = cache.plan.underlying, cache.plan.zero_rate, FMC.smile(cache.surface, cld(length(cache.active), 2))
+    global const und_m, rate_m, smile_m = cache.plan.underlying, cache.plan.zero_rate, FMC.smile(cache.surface, cld(length(surface.T), 2))
     global const fixed_m = FinancialFFT.cos_fixed_method(method, model, und_m, rate_m, smile_m)
     global const range_m = FinancialFFT.cos_range_and_terms(fixed_m.grid, model, und_m, rate_m, smile_m)
     global const u_m = collect(0:range_m[3]) .* (pi / (range_m[2] - range_m[1]))
@@ -122,57 +119,43 @@ end
 const w_all = cos.(1:length(prices0))
 all_prices(y) = dot(w_all, solve(FMC.with_model(FC.loss_plan(cache), FMC.with_parameters(model, par.to_params(y))), FC.loss_surface(cache)))
 gradient_stage(4, "prices, every maturity", all_prices, y0)
-the_loss(y) = FC.loss(par.to_params(y), model, method, mkt, cache)
+the_loss(y) = FC.loss(par.to_params(y), model, cache)
 gradient_stage(5, "loss", the_loss, y0)
 
 # 6, 11
 for (stage, what, polish) in ((6, "calibration", AutoForwardDiff()), (11, "calibration, polish too", backend))
     (stage in stages && (stage == 6 || bname != "FD")) || continue
     try
-        run() = calibrate(model, und, method, mkt; autodiff = backend, polish_backend = polish)
+        run() = calibrate(model, und, rate, method, surface, vols, CalibrationSettings(; autodiff = backend, polish_backend = polish))
         first_ = @elapsed res = run()
         warm = best(run)
-        row(stage, what, first_, NaN, warm, @allocated(run()), NaN, norm(res.OptimalParam - params_of(truth)) / norm(params_of(truth)))
+        row(stage, what, first_, NaN, warm, @allocated(run()), NaN, norm(params_of(res.model) - params_of(truth)) / norm(params_of(truth)))
     catch e
         fail(stage, what, e)
     end
 end
 
-# 7 to 10
-if any(in(7:10), stages)
-    global const calibration = init(CalibrationProblem(model, und, method, mkt))
-    solve!(calibration)
-    global const x0 = market_inputs(und, mkt)
+# 7 to 9
+if any(in(7:9), stages)
+    global const solution = calibrate(model, und, rate, method, surface, vols).model
     global const mc = MonteCarloConfiguration(QUICK ? 500 : 10_000, 50)
     global const option = AsianFixedStrikeOption(1.0, und.S0)
-    global const Ts = mkt.TimeToMaturity
-    global const n, m = length(x0) - 1 - 2 * length(Ts), length(Ts)
+    global const Ts = surface.T
+    global const n, m = length(vols), length(Ts)
+    at_maturities(curve) = [FMC.integral(curve, t) / t for t in Ts]
+    global const x0 = [vols; und.S0; at_maturities(und.d); at_maturities(rate.r)]
+    underlying_of(spot, dividends) = Underlying(spot, FMC.ImpliedCurve(dividends, Ts))
+    rate_of(rates) = ZeroRate(FMC.ImpliedCurve(rates, Ts))
+    model_at(x) = calibrate(solution, underlying_of(x[n+1], x[(n+2):(n+1+m)]), rate_of(x[(n+2+m):end]), method, surface, x[1:n]).model
     exotic(model, und, rate) = pricer(model, und, rate, mc, option)
-    global const p_star = Vector(calibrated_parameters(calibration, x0))
+    global const p_star = params_of(solution)
     global const k = length(p_star)
     global const w_p = cos.(1:k)
-    implicit(x) = dot(w_p, calibrated_parameters(calibration, x))
-    # the memo of the calibration keeps the byproduct: this is the derivative alone
+    implicit(x) = dot(w_p, params_of(model_at(x)))
     gradient_stage(7, "calibrated parameters", implicit, x0)
-    price_at(p, spot, dividends, rates) = exotic(FMC.with_parameters(model, p), Underlying(spot, FMC.ImpliedCurve(dividends, Ts)), ZeroRate(FMC.ImpliedCurve(rates, Ts)))
-    exotic_in_all(z) = price_at(z[1:k], z[k+1], z[(k+2):(k+1+m)], z[(k+2+m):end])
+    price_at(model, spot, dividends, rates) = exotic(model, underlying_of(spot, dividends), rate_of(rates))
+    exotic_in_all(z) = price_at(FMC.with_parameters(model, z[1:k]), z[k+1], z[(k+2):(k+1+m)], z[(k+2+m):end])
     gradient_stage(8, "exotic", exotic_in_all, [p_star; x0[(n+1):end]])
-    chain(x) = price_at(calibrated_parameters(calibration, x), x[n+1], x[(n+2):(n+1+m)], x[(n+2+m):end])
+    chain(x) = price_at(model_at(x), x[n+1], x[(n+2):(n+1+m)], x[(n+2+m):end])
     gradient_stage(9, "chain, backend outside", chain, x0)
-    if 10 in stages
-        for (b, note) in ((backend, ""), (backend_ra, "runtime activity"))
-            b === nothing && continue
-            try
-                run() = sensitivities(exotic, calibration; autodiff = b)
-                first_ = @elapsed s = run()
-                warm = best(run)
-                ref = ForwardDiff.gradient(chain, x0)
-                g = [reduce(vcat, s.vols); s.spot; s.dividends; s.rates]
-                row(10, "sensitivities", first_, NaN, warm, @allocated(run()), NaN, norm(g - ref) / norm(ref), note)
-                break
-            catch e
-                fail(10, "sensitivities" * (note == "" ? "" : " ($note)"), e)
-            end
-        end
-    end
 end

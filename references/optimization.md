@@ -2,15 +2,15 @@
 
 _Stage 04 reference._ (Layer 3 reference: stable facts, loaded only when a stage CONTEXT.md lists it.)
 
-`calibrate` builds the cache and calls `calibrate_cached`, which calls `optimal_variables_and_errors` (`OptimalValue` and
-`ModelVolatility` come from the polish's last residuals, no re-pricing; #22): Optim's `optimize`, with
+`calibrate` runs `calibrate_values` on plain numbers, which builds the cache and calls `optimal_variables_and_errors` (the loss and the
+volatilities of the diagnostics come from the polish's last residuals, no re-pricing; #22): Optim's `optimize`, with
 `first_stage(opt_method, autodiff, T)` (the default `DefaultOptimizer()` becomes `LBFGS(linesearch = MoreThuente())`, or
 `NelderMead()` with `AutoFiniteDiff()`; D-012, measured below), and the default
 options `DEFAULT_OPTIONS = Optim.Options(g_tol = 1e-6)`, which hand over to the polish (Optim's `1e-8` crawled: Kou
-2.7 s -> 1.4 s on DAX, same optimum for 7 models; `FULL_OPTIONS` with `polish = false`) and stop at the rounding of the loss
+2.7 s -> 1.4 s on DAX, same optimum for 7 models) and stop at the rounding of the loss
 in the type `T` of the variables too (`first_stage_options`, D-030, measured below), and
-`autodiff` (an ADTypes backend, used by gradient optimizers), then with `polish = true` `levenberg_marquardt` on
-`vol_errors` (Jacobian by `polish_backend` through DifferentiationInterface; steps that throw or do not decrease the sum of
+`autodiff` (an ADTypes backend, used by gradient optimizers), then `levenberg_marquardt_and_errors` on
+the volatility errors (Jacobian by `polish_backend` through DifferentiationInterface; steps that throw or do not decrease the sum of
 squares rejected, `step_accepted`: a step is taken if it lowers the sum of squares (`Σ (e_new - e)(e_new + e)`, no
 cancellation) or, within sqrt(eps) of it, halves the gradient Jᵀe + S δ; near the optimum the noise of the implied vols
 (~1e-14, ±1e-15 on the sum) hides the decrease a step promises (6e-18 on DAX/BS), and the GPU polish stopped 9e-10
@@ -30,7 +30,7 @@ end point stationary (|∇L| ~ 1e-8 on DAX instead of NelderMead's ~1e-3).
   L = 4.1e-3 vs 2.35e-3), polish 40% (17 linearly converging steps, then ~28 trials at the rounding floor, #37),
   everything else < 1%. Polish only: 0.95 s vs 1.88 s, same optimum (#33). `LewisMethod(100, 2001)` halves the cost
   at 7e-7 in the vols (#10). Scripts were in the session scratchpad, not in the repository.
-- Default arguments of `calibrate`/`calibrated_parameters` are the constants `DEFAULT_OPTIMIZER`/`DEFAULT_OPTIONS`, not
+- The defaults of `CalibrationSettings` are the constants `DEFAULT_OPTIMIZER`/`DEFAULT_OPTIONS`, not
   `NelderMead()`: a default argument is evaluated in the method Mooncake traces, and `NelderMead()` builds `Dict(kwargs)`:
   do not construct anything with keywords there.
 
@@ -76,20 +76,17 @@ stops it too, `f_reltol = 2048 eps(T)`: no more starts end above the best loss t
 
 ## When the optimizer stops at its limit (#46)
 
-`optimal_variables_and_errors` also returns the Optim result. `calibrate_cached` keeps `Optim.converged` (or a stop of
+`optimal_variables_and_errors` also returns the Optim result. `calibrate_values` keeps `Optim.converged` (or a stop of
 the default options at the rounding of the loss, `stage_converged`, D-030),
-`Optim.iterations` and `Optim.f_calls` in `CalibratedData` (`Converged`, `Iterations`, `LossCalls`) and warns when
+and `Optim.iterations` in the diagnostics (`converged`, `iterations`) and warns when
 `Optim.termination_code` is `Iterations` or `Time`, with a hint about an inaccurate pricing method when the optimizer
 took more than 20 losses per iteration (a line search with wrong derivatives: LBFGS on Kou with `CosMethod(256)` on DAX
-spent 1000 iterations and 49486 losses, 73 s, FinancialFFT#101). The warning is in `calibrate` only, not in the solver of
-`calibrated_parameters`, which stays inferred (checked 2026-11-26: `optimal_variables_and_errors` inferred with the
-result type).
+spent 1000 iterations and 49486 losses, 73 s, FinancialFFT#101). `calibrate` is inferred with it (tested).
 
 ## Where the optimizer stops at an unpriceable point (#38)
 
 `optimal_variables_and_errors` prices the optimizer's end point once (`numerical_or_nothing`): if it cannot be priced
-(a numerical failure such as a negative model price), the polish is skipped and `calibrate` returns the `Inf` result,
-with or without the polish; otherwise the polish starts from those residuals, so the surface is not priced twice. Before,
+(a numerical failure such as a negative model price), the polish is skipped and `calibrate` returns the `Inf` result; otherwise the polish starts from those residuals, so the surface is not priced twice. Before,
 the polish priced the point itself, outside its failure guard, and the `DomainError` of the loss came out.
 
 ## The polish is inferred: the ForwardDiff chunk from the model (#36)
@@ -124,7 +121,7 @@ loss again: without it an `Inf` vertex of the first simplex stopped Nelder–Mea
 own (`with_new_plan`), and the plan of the search is widened only where they beat its best point (`search_objective`, D-028).
 The grids are checked at the optimum, before the polish and after it. Where they were widened and the loss changed by more than the `g_abstol` of the
 optimizer, the first stage and the polish run again from there; where it did not, only the polish does (`errors_and_change`, D-028). At most `MAX_RESIZES = 3` runs of the first stage (#55) and `MAX_POLISHES = 10` polishes
-follow, until one stays where the sizes were checked last; `CalibratedData` counts the iterations and losses of every run. A COS method with too few terms is inaccurate without an `Inf` loss to widen it on the way: Kou on DAX
+follow, until one stays where the sizes were checked last; the diagnostics count the iterations of every run. A COS method with too few terms is inaccurate without an `Inf` loss to widen it on the way: Kou on DAX
 with `CosMethod(1e-6)`, whose range widens towards its optimum (FinancialFFT#101), ended with the polish alone at a loss
 0.06% above that of choosing the terms at every pricing (3.6644e-3 against 3.6623e-3); with the first stage again, at
 it (3.6623e-3), in 0.38 s against 1.27 s.
