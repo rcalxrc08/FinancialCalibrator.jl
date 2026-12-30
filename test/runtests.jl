@@ -55,6 +55,15 @@ function smile_prices(model, und, method, p, K, r, T)
     return vec(pricer(FinancialMonteCarlo.with_parameters(model, p), und, ZeroRate(r), FC.calibration_method(method, K), smile))
 end
 
+# The implied volatilities of `model` at the quotes `positions` of `mkt`, from the prices of its surface by the public functions
+function surface_volatilities(model, und, method, mkt, positions)
+    surface = FinancialMonteCarlo.EuropeanOptionSurface(mkt, und)
+    prices = pricer(model, und, ZeroRate(mkt), method, surface)[positions]
+    of_quotes(values) = values[surface.maturity_of][positions]
+    dividends = [FinancialMonteCarlo.integral(und.d, t) / t for t in mkt.TimeToMaturity]
+    return blsimpv.(und.S0, flatview(surface.K)[positions], of_quotes(mkt.ZeroRates), of_quotes(mkt.TimeToMaturity), prices, of_quotes(dividends), flatview(surface.isCall)[positions])
+end
+
 # Each file logs when it starts and how long it took: a hung file shows up by name instead of a silent process.
 function logged(f, name)
     progress("Running $name")

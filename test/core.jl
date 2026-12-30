@@ -61,7 +61,7 @@
         model = BlackScholesProcess(0.2)
         cache = FC.loss_cache(model, und, AnalyticMethod(), mkt; min_vega = 0)
         @test cache.flat.positions == 1:length(flatview(mkt.Volatility))
-        @test [length(s.K) for s in cache.smiles] == length.(K)
+        @test length.(cache.surface.K) == length.(K)
         @test cache.flat.strikes == flatview(mkt.Strikes)
         # the errors of a Black and Scholes surface, the same with the quotes flat or shaped as the surface; any other
         # number of quotes is rejected
@@ -91,7 +91,7 @@
         @test cache.quoted[1] == 1:4 && isnan(res.ModelVolatility[1][5])
         @test count(isnan, flatview(res.ModelVolatility)) == 1
         @test res.model === FinancialMonteCarlo.with_parameters(model, res.OptimalParam)
-        @test all(res.ModelVolatility[i][cache.quoted[i]] ≈ FC.model_volatilities(res.model, S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
+        @test maximum(abs, flatview(res.ModelVolatility)[cache.flat.positions] - surface_volatilities(res.model, und, AnalyticMethod(), mkt, cache.flat.positions)) <= 1e-9
         # the derivatives of the calibrated parameters, a column per quote: on Black–Scholes every quote in the loss weighs
         # the same, the quotes left out nothing
         n = sum(length, cache.quoted)
@@ -122,7 +122,7 @@
 
     # The market data as an option surface of FinancialMonteCarlo, and back (#56, D-018): the zero rates become one curve
     # (ZeroRate(mkt)), the quotes the out of the money options of the loss (EuropeanOptionSurface(mkt, und)), and a surface
-    # priced on them has the prices of the loss, which keeps pricing maturity by maturity.
+    # priced on them has the prices of the loss, which prices the same surface on its plan (D-037).
     @testset "Option surfaces (#56)" begin
         progress("Option surfaces (#56)")
         und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
@@ -135,8 +135,8 @@
         # the prices of the loss, with its call flags: closed form, COS and Lewis (2026-12-14: equal to 1e-13, 0 and 0)
         @testset "$(nameof(typeof(model))) / $(nameof(typeof(method)))" for (model, method) in ((BlackScholesProcess(0.2), AnalyticMethod()), (HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), CosMethod(256)), (VarianceGammaProcess(0.2, -0.1, 0.2), LewisMethod(100.0, 4001)))
             cache = FC.loss_cache(model, und, method, mkt; min_vega = 0)
-            @test reduce(vcat, cache.is_call) == flatview(surface.isCall)
-            @test pricer(model, und, zero_rate, method, surface) ≈ FC.prices_in_loss(method, model, und.S0, cache, cache.flat) rtol = 1e-12 atol = 1e-12 * und.S0
+            @test cache.flat.is_call == flatview(surface.isCall) == flatview(cache.surface.isCall)
+            @test pricer(model, und, zero_rate, method, surface) ≈ solve(FC.with_model(cache.plan, model), cache.surface) rtol = 1e-12 atol = 1e-12 * und.S0
         end
         # back: the same maturities, rates, strikes and quotes; the dates from refDate in days of 365 (informational)
         back = MarketData(surface, und, zero_rate; vols = flatview(mkt.Volatility), refDate = Date(2016, 8, 22))
@@ -350,16 +350,22 @@
             progress("Inferred")
             model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
             p0 = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
-            @test (@inferred FC.loss(p0, model, und, CosMethod(256), mkt)) isa Float64
+            # the cache once, from a curve of the rates whose type is known, then the loss at each evaluation
+            zero_rate = ZeroRate(mkt)
+            nig_cache = @inferred FC.loss_cache(model, und, CosMethod(256), mkt; zero_rate = zero_rate)
+            @test (@inferred FC.loss(p0, model, und, CosMethod(256), mkt, nig_cache)) isa Float64
             # also with dual numbers, in the parameters and in the quotes (the derivatives of the implicit function)
             dual = ForwardDiff.Dual{Nothing}.(p0, 1.0)
-            @test (@inferred FC.vol_errors(dual, model, und, CosMethod(256), mkt)) isa Vector{eltype(dual)}
-            @test (@inferred FC.vol_errors(p0, model, und, CosMethod(256), mkt; vols = ForwardDiff.Dual{Nothing}.(flatview(mkt.Volatility), 1.0))) isa Vector{eltype(dual)}
+            @test (@inferred FC.vol_errors(dual, model, und, CosMethod(256), mkt, nig_cache)) isa Vector{eltype(dual)}
+            @test (@inferred FC.vol_errors(p0, model, und, CosMethod(256), mkt, nig_cache; vols = ForwardDiff.Dual{Nothing}.(flatview(mkt.Volatility), 1.0))) isa Vector{eltype(dual)}
             slnm = ShiftedProcess(LogNormalMixture((0.2, 0.25, 0.3), (0.2, 0.3)), -0.1)
             smile = FinancialMonteCarlo.EuropeanOptionSmile(1.0, collect(mkt.Strikes[1]), fill(true, length(mkt.Strikes[1])))
             @test (@inferred pricer(slnm, und, ZeroRate(0.01), AnalyticMethod(), smile)) isa Vector{Float64}
             @test (@inferred pricer(slnm, und, ZeroRate(0.01), AnalyticMethod(), FinancialMonteCarlo.EuropeanOption(1.0, 100.0))) isa Float64
-            @test (@inferred FC.loss(FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(slnm)), slnm, und, AnalyticMethod(), mkt)) isa Float64
+            slnm_cache = @inferred FC.loss_cache(slnm, und, AnalyticMethod(), mkt; zero_rate = zero_rate)
+            @test (@inferred FC.loss(FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(slnm)), slnm, und, AnalyticMethod(), mkt, slnm_cache)) isa Float64
+            # and the calibration of a user, which builds the curve itself
+            @test (@inferred calibrate(slnm, und, AnalyticMethod(), mkt)) isa CalibratedData{Float64}
             # the solver of calibrated_parameters (Optim, then the polish): Enzyme's rules for the implicit function need it
             # inferred
             bs = BlackScholesProcess(0.2)
@@ -390,7 +396,7 @@
             @test sum(length, cache.quoted) == nquotes - 9
             @test sum(length, FC.loss_cache(model, und, method, mkt; min_vega = 0).quoted) == nquotes
             # out of the money: puts below the forward, calls above
-            @test all(!first(c) && last(c) for c in cache.is_call)
+            @test all(!first(c) && last(c) for c in cache.surface.isCall)
             e = vol_errors([0.2], model, method, mkt, cache)
             quoted = reduce(vcat, [mkt.Volatility[i][q] for (i, q) in enumerate(cache.quoted)])
             @test length(e) == length(quoted)
@@ -454,7 +460,7 @@
             @test count(isnan, flatview(res.ModelVolatility)) == 9
             # the model volatilities come from the errors of the polish: the same as pricing the surface again
             cache = FC.loss_cache(model, und, method, mkt)
-            @test all(res.ModelVolatility[i][cache.quoted[i]] ≈ FC.model_volatilities(res.model, und.S0, mkt, cache, i) for i in eachindex(cache.quoted) if !isempty(cache.quoted[i]))
+            @test maximum(abs, flatview(res.ModelVolatility)[cache.flat.positions] - surface_volatilities(res.model, und, method, mkt, cache.flat.positions)) <= 1e-9
             @test res.OptimalValue ≈ FC.loss(res.OptimalParam, model, und, method, mkt)
         end
 
@@ -468,7 +474,7 @@
             # the fixed methods of the plan, by maturity
             sized(cache) = last.(sort(collect(cache.plan.structure.methods); by = first))
             # the prices of the plan are those of choosing the sizes at every pricing
-            prices_agree(cache, model, method) = all(FC.model_prices(model, cache, i) == pricer(model, cache.underlyings[i], cache.zero_rates[i], method, cache.smiles[i]) for i in cache.active)
+            prices_agree(cache, model, method) = solve(FC.with_model(cache.plan, model), cache.surface) == pricer(model, und, ZeroRate(mkt), method, cache.surface)
             cache = FC.loss_cache(start, und, method, mkt)
             @test sized(cache) isa Vector{<:LewisMethod{<:FinancialFFT.QuadratureGrid}}
             @test length(sized(cache)) == length(cache.active)

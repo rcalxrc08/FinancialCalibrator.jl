@@ -185,7 +185,7 @@ were set at the same time.
   the numerical packages need them as references.
 - **Consequences:** a new closed form is a PR there; the kernel's own tests (Zygote pullback, gradients) moved with it,
   the calibration tests with `AnalyticMethod` stay here. Black and Scholes calls `blsprice` there (its D-003).
-  The dependency stays without the export: the loss of a closed form is `quote_prices` of that package (D-033).
+  Since D-037 it is no dependency of the package, only of its tests, benchmarks and docs.
 - **Status:** active
 
 ## D-014 (2026-12-08, #44) The closed-form loss on the host is one scalar loop over the quotes
@@ -519,7 +519,7 @@ were set at the same time.
   mixture and little on the host. The gradient of the calibrated mixture on the device takes 155 → 173 ms (not explained yet).
 - **Consequences:** the prices differ from those of `pricer` by a few ulps. `cache.plan` is not used by the loss of a closed form, but for its method.
 - **Rejected:** the same in `pricer` for a surface of FinancialClosedForms (it would integrate the curves and spread them over the quotes at every call); one broadcast for the Fourier methods (their nodes depend on the maturity).
-- **Status:** active
+- **Status:** replaced by D-037
 
 ## D-034 (2026-12-28) The sensitivities by name, and of any price of the calibrated model
 
@@ -559,3 +559,13 @@ were set at the same time.
   computes H and B whether they are used or not: a few percent of its calibration. The conditions no longer choose between g₀ and a new gradient (`reuse_gradient`, `dual_variables`: gone).
 - **Rejected:** `sensitivities` through the ChainRules rule of the implicit function, one Hessian for each call: right, but the same matrix again for each exotic, and nothing for who differentiates `calibrated_parameters` with ForwardDiff.
 - **Status:** active, extends D-010
+
+## D-037 (2026-12-30, #129) One pricing path for every method: the surface on the plan
+
+- **Decision:** the errors take their prices from `solve(with_model(plan, new_model), surface)`, whatever the method. The plan is `init(method, model, und, ZeroRate(mktData))`, with the curves of the market; `cache.surface` holds the options of
+  the quotes in the loss as a `EuropeanOptionSurface`. `prices_in_loss`, `all_active_prices` and `prices_on`, which chose by the method, are gone, and FinancialClosedForms is no longer a dependency.
+- **Why:** the calibrator should not know the methods by name (the author's choice): how the quotes of a surface are priced together belongs to the method. FinancialClosedForms prices a surface in one broadcast (its D-011, #23), FinancialFFT
+  a maturity at a time on the grids of the plan, and a new method gains the same without a change here.
+- **Consequences:** the flat rate and dividend of each maturity come from the curves of the plan at each loss, once per maturity. `with_market_numbers` gives the plan curves through the numbers of every maturity, so the derivatives in
+  the market pass through `with_market`. The sizes from a tolerance are widened on the whole surface (`widen!(plan, surface)`).
+- **Status:** active, replaces D-033

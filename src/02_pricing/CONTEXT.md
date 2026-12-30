@@ -1,12 +1,12 @@
 # Stage 02: pricing
 
-A model and a method price the smiles of the maturities, on one plan.
+A model and a method price the surface of the quotes, on one plan.
 
 ## Inputs
 
 | Load | Why |
 |:--|:--|
-| `pricer.jl` | `calibration_method(method, strikes)`: the method as given; the CUDA extension switches it to `CudaMode` for `CuArray` strikes. `calibration_plan`: the pricing plan of the loss (FinancialMonteCarlo's `init`), its sizes chosen at the start when they come from a tolerance; `widen_sizes!` widens them (D-020) |
+| `pricer.jl` | `calibration_method(method, strikes)`: the method as given; the CUDA extension switches it to `CudaMode` for `CuArray` strikes. `calibration_plan`: the pricing plan of the loss (FinancialMonteCarlo's `init`), its sizes chosen at the start, for the surface, when they come from a tolerance (`widen!`, D-020) |
 | `references/pricing.md` | what each file defines |
 | FinancialClosedForms.jl | `AnalyticMethod` and the closed forms (a package of their own since 0.5, #19, D-013): a new closed form goes there |
 

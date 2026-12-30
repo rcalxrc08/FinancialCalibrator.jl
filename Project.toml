@@ -12,7 +12,6 @@ CommonSolve = "38540f10-b2f7-11e9-35d8-d573e4eb0ff2"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
 DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
 Downloads = "f43a241f-c20a-4ad4-852c-f6b1247861c6"
-FinancialClosedForms = "af029175-add0-461f-9561-1d9cd36e3f1f"
 FinancialMonteCarlo = "078f23cc-2637-5a1d-aba6-8a9ba9a6ff83"
 FinancialToolbox = "2edd74a5-e968-5e45-af77-76d29aa6a478"
 ImplicitDifferentiation = "57b37032-215b-411a-8a7c-41a003a55207"
@@ -68,6 +67,7 @@ julia = "1.11"
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
+FinancialClosedForms = "af029175-add0-461f-9561-1d9cd36e3f1f"
 FinancialFFT = "ccc4acef-1676-4a84-946d-4093fe376f06"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
@@ -77,4 +77,4 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 Zygote = "e88e6eb3-aa80-5325-afca-941959d7151f"
 
 [targets]
-test = ["Aqua", "CUDA", "Enzyme", "FinancialFFT", "ForwardDiff", "Mooncake", "Random", "Serialization", "Test", "Zygote"]
+test = ["Aqua", "CUDA", "Enzyme", "FinancialClosedForms", "FinancialFFT", "ForwardDiff", "Mooncake", "Random", "Serialization", "Test", "Zygote"]

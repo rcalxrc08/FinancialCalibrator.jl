@@ -95,14 +95,13 @@ function gradient_stage(stage, what, f, x)
 end
 
 # 1
-const prices0 = FC.prices_in_loss(FC.loss_method(cache), model, und.S0, cache, cache.flat)
+const prices0 = solve(FMC.with_model(cache.plan, model), cache.surface)
 implied(prices) = (flat = cache.flat; sum(abs2, blsimpv.(cache.S0, flat.strikes, flat.rates, flat.maturities, prices, flat.dividends, flat.is_call)))
 gradient_stage(1, "implied volatilities", implied, prices0)
 
 # 2, 3: the maturity in the middle, with the size that the plan chose for it
 if scen != "mixture"
-    global const i_mid = cache.active[cld(length(cache.active), 2)]
-    global const und_m, rate_m, smile_m = FC.maturity_market(cache, i_mid)
+    global const und_m, rate_m, smile_m = cache.plan.underlying, cache.plan.zero_rate, FMC.smile(cache.surface, cld(length(cache.active), 2))
     global const fixed_m = FinancialFFT.cos_fixed_method(method, model, und_m, rate_m, smile_m)
     global const range_m = FinancialFFT.cos_range_and_terms(fixed_m.grid, model, und_m, rate_m, smile_m)
     global const u_m = collect(0:range_m[3]) .* (pi / (range_m[2] - range_m[1]))
@@ -121,7 +120,7 @@ end
 
 # 4, 5: what the optimizer differentiates
 const w_all = cos.(1:length(prices0))
-all_prices(y) = dot(w_all, FC.prices_in_loss(FC.loss_method(cache), FMC.with_parameters(model, par.to_params(y)), FC.loss_spot(cache), cache, FC.loss_quotes(cache)))
+all_prices(y) = dot(w_all, solve(FMC.with_model(FC.loss_plan(cache), FMC.with_parameters(model, par.to_params(y))), FC.loss_surface(cache)))
 gradient_stage(4, "prices, every maturity", all_prices, y0)
 the_loss(y) = FC.loss(par.to_params(y), model, method, mkt, cache)
 gradient_stage(5, "loss", the_loss, y0)

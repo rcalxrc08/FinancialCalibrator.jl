@@ -32,11 +32,12 @@ function model_surface(d, strikes, maturities)
     cache = FinancialCalibrator.loss_cache(d.calibrated, d.und, d.method, grid; min_vega = 0)
     vols = fill(NaN, length(maturities), length(strikes))
     for i in eachindex(maturities)
-        prices = vec(pricer(d.calibrated, cache.underlyings[i], cache.zero_rates[i], d.method, cache.smiles[i]))
+        smile = FinancialMonteCarlo.smile(cache.surface, i)   # min_vega = 0: every maturity is there
+        prices = vec(pricer(d.calibrated, cache.plan.underlying, cache.plan.zero_rate, d.method, smile))
         for (n, j) in enumerate(cache.quoted[i])
             prices[n] > 3e-5 * S0 || continue                  # below the accuracy of the quadrature
             vols[i, j] = try
-                blsimpv(S0, strikes[j], rates[i], maturities[i], prices[n], cache.dividends[i], cache.is_call[i][n])
+                blsimpv(S0, strikes[j], rates[i], maturities[i], prices[n], cache.dividends[i], smile.isCall[n])
             catch e
                 e isa DomainError || rethrow()
                 NaN

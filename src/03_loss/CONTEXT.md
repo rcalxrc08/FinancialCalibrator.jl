@@ -6,7 +6,7 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
 
 | Load | Why |
 |:--|:--|
-| `loss.jl` | `loss_cache` (with the pricing `plan`), `with_market_numbers` (the cache on another spot, dividends and rates, #75), `widen_plan!`, `with_new_plan` (the cache with a plan of its own, D-028), `vol_errors` (and `quote_errors`, positional, D-016), `maturity_errors`, `prices_on`, the readers of the cache (`loss_spot`, `loss_plan`, `loss_method`, `loss_quotes`, `active_count`, `active_market`: constants for Zygote and Mooncake, D-032), `loss`, `half_squared_errors` (the broadcast form for every method, D-017; `all_active_prices`, a loop of `vcat`s on the host, #41 item 9), `numerical_failure`, `priceable` |
+| `loss.jl` | `loss_cache` (with the pricing `plan`), `with_market_numbers` (the cache on another spot, dividends and rates, #75), `widen_plan!`, `with_new_plan` (the cache with a plan of its own, D-028), `vol_errors` (and `quote_errors`, positional, D-016), `maturity_errors`, the readers of the cache (`loss_spot`, `loss_plan`, `loss_surface`, `loss_quotes`: constants for Zygote and Mooncake, D-032), `loss`, `half_squared_errors` (the broadcast form for every method, D-017), `numerical_failure`, `priceable` |
 | `parametrization.jl` | `Parametrization`, `default_parametrization` per model |
 | `constants.jl` | `CONSTANTS`: what no reverse mode differentiates, for the marks of ChainRules and the extensions of Enzyme and Mooncake, with what each leaves out (D-032). Included last, it names functions of every stage |
 | `backends.jl` | `default_backend()`: ForwardDiff when loaded, FiniteDiff otherwise |
@@ -17,9 +17,9 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
 
 ## Process
 
-- `loss_cache` builds once what does not depend on the parameters, and must not mutate arrays (Zygote traces it).
-  Every maturity is priced on `cache.plan`, moved to the parameters once per loss (`with_model`) and to the market of
-  each maturity (`with_market`): the exponent of a Lévy model is evaluated once (D-020). A method that sizes itself
+- `loss_cache` builds once what does not depend on the parameters, and must not mutate arrays (Zygote traces it). It is inferred when it gets the curve of the rates (`zero_rate`): the one it builds from `MarketData` has its number
+  of nodes in its type, known only at run time. With a cache the loss is always inferred.
+  `cache.surface` is priced on `cache.plan`, on the curves of the market, moved to the parameters once per loss (`with_model`): the exponent of a Lévy model is evaluated once (D-020). A method that sizes itself
   from a tolerance is sized there once, and `widen_plan!` (called by the solver, never differentiated) widens it where it no
   longer meets its tolerance (D-011, D-028).
 - The quotes are flat (`flatview(mkt.Volatility)`, maturity by maturity, #25): `cache.flat.positions` index them, from
@@ -38,7 +38,7 @@ The volatility errors of the quotes that enter the loss, for the parameters of a
   `loss` that check stays after the `try`, never in the `catch` (Enzyme runtime activity).
 - One check of the prices per call (one GPU sync), `@inbounds` after the size check on the host. `check_prices(prices, S0, flat)` checks the sign on the host, where
   `blsimpv` throws the `DomainError` of a price at its upper bound; on the device its CUDA method checks that bound too (D-031).
-- `prices_in_loss` chooses by the method of the plan: a closed form prices every quote in one broadcast (`quote_prices` of FinancialClosedForms, D-033), the others a maturity at a time (`all_active_prices`).
+- One pricing call for every method, `solve(plan, surface)`: how the quotes are priced together belongs to the method, never a choice here (D-037).
 
 - What the derivative does not need is a constant, in one list (`constants.jl`, D-032): the errors read the cache through functions of the list, never as `cache.field`, which Zygote would
   give a cotangent. A new constant goes into the list and next to its function as `@non_differentiable`; `test/constants.jl` compares the two.
@@ -55,5 +55,5 @@ Run in a session of this project after a change here (`ex(q = false, ...)`; setu
 | Check | Expect |
 |:--|:--|
 | `cache = FC.loss_cache(BlackScholesProcess(0.2), und, AnalyticMethod(), mkt)` on DAX; `sum(length, cache.quoted)` | 99 of 108 quotes (9 left out for low vega) |
-| `@inferred FC.loss([0.2], model, AnalyticMethod(), mkt)`, `@inferred vol_errors([0.2], model, AnalyticMethod(), mkt, cache)` | `Float64`, `Vector{Float64}` |
+| `@inferred FC.loss([0.2], model, AnalyticMethod(), mkt, cache)`, `@inferred vol_errors([0.2], model, AnalyticMethod(), mkt, cache)` | `Float64`, `Vector{Float64}` |
 | `JET.@report_opt target_modules = (FC,)` on `vol_errors`, `FC.loss(..., cache)`, `FC.loss_cache` | 0 reports each (without `target_modules`, `loss` reports ~40 runtime dispatches in Base's exception and `show` paths of its `catch`: not ours) |

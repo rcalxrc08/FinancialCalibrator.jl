@@ -10,18 +10,17 @@ remainder as one more class, a `ShiftedProcess` the variables of its model then 
 derivative). The optimizer and the polish work on `x`;
 `CalibratedData.OptimalParam` and `calibrated_parameters` return `to_params(x*)`.
 
-`loss_cache(model, method, mktData; min_vega = 1e-3)` builds once per calibration what does not depend on the parameters:
-for each maturity the indices of the quotes that enter the loss (`quoted`, on the host), their strikes and call flags, the
-smile, the rate and the dividend, and the plan of the method moved to the mode of the strikes (`calibration_method`), so a
+`loss_cache(model, und, method, mktData; min_vega = 1e-3, zero_rate = ZeroRate(mktData))` builds once per calibration what does not depend on the parameters:
+for each maturity the indices of the quotes that enter the loss (`quoted`, on the host), the rate and the dividend, the quotes of all the
+maturities as flat arrays (`flat`) and as an option surface (`surface`), and the plan of the method moved to the mode of the strikes (`calibration_method`), so a
 `MonteCarloConfiguration` (whose `with_mode` rebuilds its random state) or a Vibrato method can be the `pricing_method`
 too. The quotes are **out of the money** (puts below the forward `S0 exp((r - d) T)`, calls above it: an in the money
 implied vol is ill-conditioned) with Black–Scholes vega at the quoted vol `>= min_vega * S0` (on DAX 9 of 108 are left
 out; the one at T = 0.17, moneyness 1.75 is priced ~1e-10 by Cos and made the loss jitter at 1e-6, so no optimizer reached
 a stationary point). `ModelVolatility` of `CalibratedData` is `NaN` at the quotes left out.
 
-`cache.plan` is the pricing plan (FinancialMonteCarlo's `init`, D-020) that prices every maturity: a loss moves it to the
-parameters once (`with_model`), then to the underlying and the rate of each maturity (`with_market`), and solves it on the smile
-(`prices_on`). FinancialFFT's methods then evaluate the characteristic exponent of a Lévy model once for all the
+`cache.plan` is the pricing plan (FinancialMonteCarlo's `init`, D-020) on the underlying and the curve of the rates: a loss moves it to the
+parameters once (`with_model`) and solves it on `cache.surface`, in one call for every method (D-037). A closed form is one broadcast; FinancialFFT's methods then evaluate the characteristic exponent of a Lévy model once for all the
 maturities. A method that sizes itself from a tolerance (`LewisMethod(ε)`, #47, `CosMethod(ε)`, #55, and the Carr-Madan
 methods) is sized once per maturity, at the start parameters. Where the optimizer meets an `Inf` loss, and at the
 optimum, before the polish and after it, `widen_plan!` widens the sizes that no longer meet the tolerance; where that changes the loss at the
@@ -37,12 +36,11 @@ any other exception propagates (#3, #24; the polish rejects the same exceptions 
 `FinancialMonteCarlo.with_parameters`, which is not inferred; `loss` converts to `promote_type(eltype(params), T)` and is
 `@inferred` in the tests, as the closed-form `pricer` (which writes into an array of the price type computed from `number_type`, `analytic_prices`; the kernel of a mixture has its arity as a type parameter, known from the tuples of the model).
 
-- `maturity_errors` prices all the maturities first (`all_active_prices`: a loop of `vcat`s on the host, one `reduce(vcat, ...)` of a comprehension elsewhere), checks
+- `maturity_errors` prices the surface first (`solve(plan, surface)`, one price per quote, D-037), checks
   the prices once (`check_prices`: one reduction read back to the host, i.e. one GPU synchronization instead of one per
   maturity), then one `blsimpv` broadcast over all the quotes and one subtraction, with the strikes, rates, maturities,
   dividends, call flags and positions in the flat quotes (`flatview(mkt.Volatility)`, #25) of all the maturities in `cache.flat` (built once by
-  `loss_cache`; `cache.active` are the maturities with quotes). Per-maturity cache fields stay for `calibrate` and
-  `model_volatilities` (one maturity, with its own check, used by the tests). `loss_cache` must not mutate any array
+  `loss_cache`; `cache.active` are the maturities with quotes). `loss_cache` must not mutate any array
   (`copyto!`, `fill!`): Zygote traces it through `implicit_calibration` when it differentiates `calibrated_parameters`
   and fails ("Mutating arrays is not supported"). The positions stay on the host; `vols[flat.positions]` is `@inbounds`
   after `vol_errors` checks the number of quotes on the host: the bounds check of GPUArrays is an `all` reduction read back to
