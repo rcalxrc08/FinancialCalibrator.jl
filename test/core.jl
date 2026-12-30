@@ -438,7 +438,7 @@
             # the rest of the search does not keep (D-028). NIG ended with 8 times the terms of its optimum, after 185 losses or more.
             nig = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
             variables, evaluations = counted_parametrization(nig)
-            calibration, diagnostics = FC.calibrate_values(nig, und, rate, CosMethod(1e-6), surface, vols, CalibrationSettings(optimizer = Optim.NelderMead(), parametrization = variables))
+            calibration = FC.calibrate_values(nig, und, rate, CosMethod(1e-6), surface, vols, CalibrationSettings(optimizer = Optim.NelderMead(), parametrization = variables))
             solution = FC.calibrated_model(calibration, calibration.variables)
             terms(cache) = sum(m.grid.N for m in sized(cache))
             @test terms(calibration.loss_cache) < 1.5 * terms(loss_cache(solution, CosMethod(1e-6)))
