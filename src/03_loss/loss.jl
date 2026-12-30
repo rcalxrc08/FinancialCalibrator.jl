@@ -2,46 +2,30 @@
 # it, their option surface, the rates and the dividends of each maturity, and the plan of the pricing method in the mode of the strikes
 # (calibration_method: CudaMode for a CuArray). Built once per calibration: the with_mode of a MonteCarloConfiguration
 # rebuilds its random state.
-# The surface holds out of the money options only, puts below the forward and calls above it: an in the money option is
-# mostly intrinsic value, and its implied volatility is ill-conditioned. For the same reason the quotes whose vega, at the
-# quoted volatility, is below `min_vega * S0` are left out: their prices are so small that the error of a numerical
-# method is a large error in volatility, and it moves erratically with the parameters (on the DAX surface one such quote,
-# priced 1e-10, keeps the loss from being smooth at the 1e-6 level).
 # `zero_rate` is the curve of the rates of the market: given, the cache is inferred; built here, its number of nodes, in its type, is known only at run time.
+# `quoted` are the quotes in the loss, the indices within each maturity: all of them, or those that reliable_quotes would keep.
 loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, mktData::MarketData; kwargs...) = loss_cache(model, und, method, QuotedMarket(und, mktData); kwargs...)
-function loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, market::QuotedMarket; min_vega::Real = 1e-3, zero_rate = ZeroRate(FinancialMonteCarlo.ImpliedCurve(market.rates, maturities_of(market))))
-    (; spot, dividends, rates, surface, vols) = market
+function loss_cache(model::FinancialMonteCarlo.BaseProcess, und::FinancialMonteCarlo.AbstractUnderlying, method::FinancialMonteCarlo.AbstractMethod, market::QuotedMarket; min_vega::Real = 1e-3, zero_rate = ZeroRate(FinancialMonteCarlo.ImpliedCurve(market.rates, maturities_of(market))), quoted = quotes_with_vega(market, min_vega))
+    (; spot, dividends, rates) = market
     maturities = maturities_of(market)
-    # the strikes and the call flags of all the maturities, flat, where the quotes live; those of maturity i at quote_range(market, i) (#25)
-    strikes, is_call = flat_values(surface.K), flat_values(surface.isCall)
-    smiles = with_surface_layout(market, vols)
-    # the indices of the quotes kept within their maturity, on the host
-    quoted = [findall(Array(blsvega.(spot, surface.K[i], rates[i], maturities[i], smiles[i], dividends[i]) .>= min_vega * spot)) for i in eachindex(maturities)]
-    # the position of each quote kept in the flat quotes, maturity by maturity
-    quote_positions = [quote_range(market, i)[quoted[i]] for i in eachindex(maturities)]
-    # the maturities that have quotes, and the quotes of all of them in one array each (strikes, rates, maturities, dividends,
-    # call flags, and the position of each quote in the flat quotes), so that the implied volatilities of all the
-    # maturities are one broadcast and their errors one subtraction, without concatenating them
-    # Nothing here mutates an array: Zygote traces loss_cache when it differentiates calibrated_parameters (through
-    # implicit_calibration) and rejects any copyto!/fill!, even of constants. The positions stay on the host: indexing
-    # the quotes with them moves them to the device, without a bounds check there (see maturity_errors).
-    active = [i for i in eachindex(quoted) if !isempty(quoted[i])]
-    quoted_strikes = [strikes[quote_positions[i]] for i in active]
-    repeated(values) = reduce(vcat, [zero(k) .+ values[i] for (k, i) in zip(quoted_strikes, active)])
-    positions = reduce(vcat, quote_positions[active])
-    flat = (strikes = reduce(vcat, quoted_strikes), rates = repeated(rates), maturities = repeated(maturities), dividends = repeated(dividends), is_call = is_call[positions], positions = positions)
     # The options of the quotes, priced in one call on the plan, whose market is the underlying and the curve of the rates (#129, D-037)
-    offsets = cumsum([1; length.(quoted[active])])
-    kept = FinancialMonteCarlo.EuropeanOptionSurface(maturities[active], vectors_between(flat.strikes, offsets), vectors_between(flat.is_call, offsets))
-    plan = calibration_plan(calibration_method(method, strikes), model, und, zero_rate, kept)
-    return (S0 = spot, maturities = maturities, rates = rates, dividends = dividends, quoted = quoted, active = active, flat = flat, surface = kept, plan = plan)
+    surface, positions, active = select_quotes(market, quoted)
+    # the quotes of all the maturities in one array each (strikes, rates, maturities, dividends,
+    # call flags, and the position of each quote in the flat quotes), so that the implied volatilities of all the
+    # maturities are one broadcast and their errors one subtraction, without concatenating them. The positions stay on the host: indexing
+    # the quotes with them moves them to the device, without a bounds check there (see maturity_errors).
+    strikes = flat_values(surface.K)
+    repeated(values) = spread_over_quotes(values[active], surface.K)
+    flat = (strikes = strikes, rates = repeated(rates), maturities = repeated(maturities), dividends = repeated(dividends), is_call = flat_values(surface.isCall), positions = positions)
+    plan = calibration_plan(calibration_method(method, strikes), model, und, zero_rate, surface)
+    return (S0 = spot, maturities = maturities, rates = rates, dividends = dividends, quoted = quoted, active = active, flat = flat, surface = surface, plan = plan)
 end
 
 # The same cache on another spot, dividends and zero rates (one of each per maturity), of any number type: the quotes in
 # the loss, their call flags and the plan are kept. What the implicit function differentiates (05_sensitivities).
 function with_market_numbers(cache, S0, dividends, rates)
     curve(values) = FinancialMonteCarlo.ImpliedCurve(values, cache.maturities)
-    repeated(values) = reduce(vcat, [zero(strikes) .+ values[i] for (strikes, i) in zip(cache.surface.K, cache.active)])
+    repeated(values) = spread_over_quotes(values[cache.active], cache.surface.K)
     flat = merge(cache.flat, (rates = repeated(rates), dividends = repeated(dividends)))
     plan = with_market(cache.plan, FinancialMonteCarlo.Underlying(S0, curve(dividends)), ZeroRate(curve(rates)))
     return merge(cache, (S0 = S0, rates = rates, dividends = dividends, flat = flat, plan = plan))

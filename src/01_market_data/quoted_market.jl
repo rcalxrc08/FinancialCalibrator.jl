@@ -16,6 +16,33 @@ function QuotedMarket(und::FinancialMonteCarlo.AbstractUnderlying, mktData::Mark
     surface = FinancialMonteCarlo.EuropeanOptionSurface(T, mktData.Strikes, vectors_between(is_call, maturity_offsets(mktData.Strikes)))
     return QuotedMarket(und.S0, dividends, rates, surface, flat_values(mktData.Volatility))
 end
+# From the arguments of calibrate: the rate and the dividend of a maturity are the integrals of the curves up to it over the maturity
+function QuotedMarket(und::FinancialMonteCarlo.AbstractUnderlying, rate::FinancialMonteCarlo.AbstractZeroRateCurve, surface::FinancialMonteCarlo.EuropeanOptionSurface, vols::AbstractVector)
+    check_quotes(surface, vols)
+    T = surface.T
+    return QuotedMarket(und.S0, [implied_dividend(und, t) for t in T], [zero_rate_to(rate, t) for t in T], surface, flat_quotes(vols))
+end
+zero_rate_to(rate, t) = FinancialMonteCarlo.integral(rate.r, t) / t
+# One value per option of the surface: flat, in the order of flatview(surface.K), or a vector per maturity
+flat_quotes(vols::AbstractVector{<:Real}) = vols
+flat_quotes(vols::VectorOfVectors) = flat_values(vols)
+flat_quotes(vols::AbstractVector{<:AbstractVector}) = reduce(vcat, vols)
+# Flat values of the options in the shape in which the caller gave the quotes
+shaped_as(::AbstractVector{<:Real}, flat, offsets) = flat
+shaped_as(::AbstractVector{<:AbstractVector}, flat, offsets) = vectors_between(flat, offsets)
+
+function check_quotes(surface, vols::AbstractVector{<:Real})
+    length(vols) == length(surface) || throw_quotes_mismatch("$(length(vols)) quotes", length(surface))
+    return check_storage(surface)
+end
+function check_quotes(surface, vols::AbstractVector{<:AbstractVector})
+    length.(vols) == quote_counts(surface.K) || throw_quotes_mismatch("$(length.(vols)) quotes per maturity", quote_counts(surface.K))
+    vols isa VectorOfVectors && !exact_storage(vols) && throw_storage("quotes")
+    return check_storage(surface)
+end
+check_storage(surface) = exact_storage(surface.K) && exact_storage(surface.isCall) ? nothing : throw_storage("strikes and the call flags of the surface")
+@noinline throw_quotes_mismatch(quotes, options) = throw(DimensionMismatch("one quote per option of the surface: $quotes for $options options"))
+@noinline throw_storage(what) = throw(ArgumentError("the $what must store their values only (a VectorOfVectors built from vectors of vectors)"))
 
 # What the later stages read of a market, the same for MarketData and QuotedMarket: the maturities, the offsets of their quotes (on the host), the quotes.
 maturities_of(market::MarketData) = market.TimeToMaturity

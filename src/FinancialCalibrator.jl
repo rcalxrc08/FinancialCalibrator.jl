@@ -30,6 +30,7 @@ include("01_market_data/cboe.jl")
 include("01_market_data/adapter_calibration.jl")
 include("01_market_data/option_surface.jl")
 include("01_market_data/quoted_market.jl")
+include("01_market_data/quotes.jl")
 # 02: a model and a method price the smiles (any method of FinancialMonteCarlo's pricer interface: the closed forms of
 # FinancialClosedForms, FinancialFFT, Monte Carlo)
 include("02_pricing/pricer.jl")
@@ -40,6 +41,7 @@ include("03_loss/backends.jl")
 # 04: the optimizer and the Levenberg-Marquardt polish
 include("04_calibration/calibrated_data.jl")
 include("04_calibration/calibrate.jl")
+include("04_calibration/settings.jl")
 # 05: the calibrated parameters as a differentiable function of the market inputs (implicit function theorem)
 include("05_sensitivities/sensitivities.jl")
 include("05_sensitivities/by_name.jl")
@@ -47,6 +49,7 @@ include("05_sensitivities/by_name.jl")
 include("03_loss/constants.jl")
 
 export CalibrationID, IOFileInputStrategy, CboeInputStrategy, CboeWebInputStrategy, cboe_snapshot, retriever, adapter, calibrate, calibrated_parameters, sensitivities, market_inputs, split_market_inputs
+export CalibrationSettings, reliable_quotes, implied_vols
 export CalibrationProblem, init, solve, solve!, with_market
 export CalibratedData, MarketData, RawMarketData, Parametrization, default_parametrization, vol_errors, flatview
 

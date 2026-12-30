@@ -661,6 +661,58 @@
         @test !limited.Converged && limited.Iterations == 500
     end
 
+    @testset "calibrate with the surface and the quotes (#129)" begin
+        progress("calibrate with the surface and the quotes")
+        raw = retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy())
+        (; und, rate, surface, vols, dates) = FC.adapted_quotes(raw)
+        # the quotes of low vega are out, a maturity without any other would be too, and the options are out of the money
+        everything = FC.adapted_quotes(raw; min_vega = 0)
+        @test length(vols) == length(surface) == length(everything.vols) - 9
+        @test length(dates) == length(surface.T) == 9 && issorted(dates)
+        forwards = [und.S0 * exp(FinancialMonteCarlo.integral(rate.r, t) - FinancialMonteCarlo.integral(und.d, t)) for t in surface.T]
+        @test all(surface.isCall[i] == (surface.K[i] .>= forwards[i]) for i in eachindex(forwards))
+        kept, kept_vols = reliable_quotes(und, rate, everything.surface, everything.vols)
+        @test flatview(kept.K) == flatview(surface.K) && kept_vols == vols
+        short = reliable_quotes(und, rate, everything.surface, everything.vols; min_vega = 0.35)
+        @test 0 < length(short[1].T) < 9 && length(short[1]) == length(short[2])
+        @test_throws ArgumentError reliable_quotes(und, rate, surface, vols; min_vega = 10)
+        # quotes that cannot be used
+        @test length(reliable_quotes(und, rate, surface, [NaN; vols[2:end]])[2]) == length(vols) - 1
+        @test_throws DomainError calibrate(BlackScholesProcess(0.2), und, rate, AnalyticMethod(), surface, [NaN; vols[2:end]])
+        @test_throws DimensionMismatch calibrate(BlackScholesProcess(0.2), und, rate, AnalyticMethod(), surface, vols[2:end])
+
+        ragged = [vols[FC.maturity_offsets(surface.K)[i]:(FC.maturity_offsets(surface.K)[i+1]-1)] for i in eachindex(surface.T)]
+        @test_throws DimensionMismatch calibrate(BlackScholesProcess(0.2), und, rate, AnalyticMethod(), surface, ragged[2:end])
+        @testset "$(nameof(typeof(model)))" for (model, method) in ((BlackScholesProcess(0.2), AnalyticMethod()), (HestonProcess(0.3, 0.2, 0.0, 1.5, -0.6, 0.04), CosMethod(1e-6)))
+            res = calibrate(model, und, rate, method, surface, vols)
+            @test res.diagnostics.converged && res.diagnostics.iterations > 0
+            # the volatilities of the calibrated model by the prices of the surface, and the loss from them
+            by_prices = implied_vols(und, rate, surface, pricer(res.model, und, rate, method, surface))
+            @test maximum(abs, res.diagnostics.volatilities - by_prices) <= 1e-9
+            @test res.diagnostics.loss ≈ sum(abs2, by_prices - vols) / 2 rtol = 1e-9
+            # quotes by maturity: the same calibration, the volatilities in that shape
+            by_maturity = calibrate(model, und, rate, method, surface, ragged)
+            @test by_maturity.model == res.model
+            @test length.(by_maturity.diagnostics.volatilities) == length.(ragged) && flatview(by_maturity.diagnostics.volatilities) == res.diagnostics.volatilities
+            # from the solution, for other quotes
+            @test calibrate(res.model, und, rate, method, surface, vols).diagnostics.loss ≈ res.diagnostics.loss rtol = 1e-9
+            @test startswith(repr(res), "CalibrationResult($(nameof(typeof(model)))")
+        end
+        # the flags of the surface are used: the same strikes as calls only
+        flat_vols = fill(0.25, length(vols))
+        calls = FinancialMonteCarlo.EuropeanOptionSurface(surface.T, [collect(k) for k in surface.K], [fill(true, length(k)) for k in surface.K])
+        @test only(FinancialMonteCarlo.get_parameters(calibrate(BlackScholesProcess(0.2), und, rate, AnalyticMethod(), calls, flat_vols).model)) ≈ 0.25 rtol = 1e-9
+        @test maximum(abs, implied_vols(und, rate, calls, pricer(BlackScholesProcess(0.25), und, rate, AnalyticMethod(), calls)) .- 0.25) <= 1e-8
+        # the settings
+        settings = CalibrationSettings(optimizer = FC.Optim.NelderMead(), options = FC.Optim.Options(iterations = 2), autodiff = FC.ADTypes.AutoFiniteDiff())
+        @test_logs (:warn, r"iteration limit") match_mode = :any @test !calibrate(BlackScholesProcess(0.2), und, rate, AnalyticMethod(), surface, vols, settings).diagnostics.converged
+        # inferred from the arguments, in Float32 too
+        @test (@inferred calibrate(BlackScholesProcess(0.2), und, rate, AnalyticMethod(), surface, vols)).model isa BlackScholesProcess{Float64}
+        small = FC.adapted_quotes(raw, Float32)
+        res32 = calibrate(BlackScholesProcess(0.2f0), small.und, small.rate, AnalyticMethod(), small.surface, small.vols)
+        @test res32.model isa BlackScholesProcess{Float32} && res32.diagnostics.volatilities isa Vector{Float32} && res32.diagnostics.loss isa Float32
+    end
+
     @testset "AnalyticMethod on a model without closed form" begin
         progress("AnalyticMethod on a model without closed form")
         und = FinancialMonteCarlo.Underlying(100.0)

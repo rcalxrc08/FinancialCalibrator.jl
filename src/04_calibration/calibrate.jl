@@ -59,7 +59,7 @@ with `pricing_method`. [`init`](@ref) sets up a calibration of it, [`solve!`](@r
 - `parametrization`: the variables of the search, a [`Parametrization`](@ref).
 - `min_vega`: the quotes whose Black–Scholes vega is below `min_vega * S0` are left out.
 """
-struct CalibrationProblem{modelType <: FinancialMonteCarlo.BaseProcess, undType <: FinancialMonteCarlo.AbstractUnderlying, methodType <: FinancialMonteCarlo.AbstractMethod, marketType <: MarketData, parametrizationType <: Parametrization, vegaType <: Real}
+struct CalibrationProblem{modelType <: FinancialMonteCarlo.BaseProcess, undType <: FinancialMonteCarlo.AbstractUnderlying, methodType <: FinancialMonteCarlo.AbstractMethod, marketType <: Union{MarketData, QuotedMarket}, parametrizationType <: Parametrization, vegaType <: Real}
     model::modelType
     underlying::undType
     method::methodType
@@ -122,10 +122,11 @@ res_tomorrow = solve!(with_market(calibration, mkt_tomorrow))  # starts from the
 """
 init(problem::CalibrationProblem, opt_method::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, opt_options::Optim.Options = DEFAULT_OPTIONS; kwargs...) = calibration_cache(problem, opt_method, opt_options, start_variables(problem); kwargs...)
 start_variables(problem) = problem.parametrization.from_params(FinancialMonteCarlo.get_parameters(problem.model))
-function calibration_cache(problem, opt_method, opt_options, start; autodiff::ADTypes.AbstractADType = default_backend(), polish::Bool = true, polish_backend::ADTypes.AbstractADType = default_backend(), verbose::Bool = false)
-    # what does not depend on the parameters is built once, not at every evaluation of the loss
+function calibration_cache(problem, opt_method, opt_options, start; kwargs...)
     market = QuotedMarket(problem.underlying, problem.market)
-    loss_data = loss_cache(problem.model, problem.underlying, problem.method, market; min_vega = problem.min_vega)
+    return calibration_cache(problem, market, loss_cache(problem.model, problem.underlying, problem.method, market; min_vega = problem.min_vega), opt_method, opt_options, start; kwargs...)
+end
+function calibration_cache(problem, market, loss_data, opt_method, opt_options, start; autodiff::ADTypes.AbstractADType = default_backend(), polish::Bool = true, polish_backend::ADTypes.AbstractADType = default_backend(), verbose::Bool = false)
     inputs = market_inputs(market)
     return CalibrationCache(problem, market, loss_data, opt_method, opt_options, autodiff, polish, polish_backend, verbose, start, Ref(float(eltype(start))(NaN)), inputs, solution_memo(inputs, start, loss_data), ReentrantLock())
 end
