@@ -376,9 +376,10 @@ end
 function polish_step(A, S, damping, g)
     H = A + S
     factors = cholesky(Symmetric(H + damping); check = false)
-    issuccess(factors) || (H = A)
-    δ = issuccess(factors) ? -(factors \ g) : -((A + damping) \ g)
-    return δ, H, -(dot(g, δ) + dot(δ, H * δ) / 2)
+    positive = issuccess(factors)
+    positive || (H = A)
+    δ = positive ? -(factors \ g) : -((A + damping) \ g)
+    return δ, H, -(dot(g, δ) + dot(δ, H, δ) / 2)
 end
 # S ≈ Σ eᵢ ∇²eᵢ, the part of the Hessian of the loss that JᵀJ leaves out, from the last step δ: y = J(x + δ)ᵀe - J(x)ᵀe, both with
 # the residuals e at x + δ, is S δ to first order, and needs no other pricing. A symmetric update of rank one, as the secant
