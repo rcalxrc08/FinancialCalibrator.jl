@@ -6,8 +6,9 @@
 [![Aqua](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
 Calibration of option pricing models (Lévy processes, Heston, shifted lognormal mixture, ...) to implied volatility
-surfaces, with any pricing method of FinancialMonteCarlo's `pricer` interface, and differentiable: the calibrated
-parameters are a function of the quotes whose derivatives come from the implicit function theorem.
+surfaces, with any pricing method of FinancialMonteCarlo's `pricer` interface, and differentiable: ForwardDiff, Zygote,
+Mooncake and Enzyme differentiate the calibration in the quotes, the spot, the dividends and the rates, by the implicit
+function theorem.
 
 ## Installation
 
@@ -22,65 +23,84 @@ The package is in a registry of its own, added once:
 
 ```julia
 using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, FinancialClosedForms
-und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)  # spot and dividends come from the underlying, not from the quotes
 
-# the pricing method decides how each smile is priced (the sample market data are in data/json/)
-calibrate(model, und, LewisMethod(400.0, 8001), mkt)         # any FinancialFFT method; sizes per model in the docs
-calibrate(ShiftedProcess(LogNormalMixture(...), α), und, AnalyticMethod(), mkt)  # closed form, FinancialClosedForms.jl
+# the sample market data are in data/json/
+(; und, rate, surface, vols) = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)      # the starting point
+method = CosMethod(1e-6)
+res = calibrate(model, und, rate, method, surface, vols)
+res.model                                                   # the calibrated model, ready for pricer
+res.diagnostics                                             # loss, volatilities, converged, iterations
 ```
 
-Spot and dividends are those of the `Underlying` passed next to the model. `calibrate(model, und, method, mkt, opt_method, opt_options;
-parametrization, autodiff, polish, polish_backend, min_vega, verbose)` accepts any Optim optimizer and `Optim.Options`,
-and polishes the result with Levenberg–Marquardt. The loss is half the sum of the squared implied volatility errors of
-the out of the money quotes whose vega is at least `min_vega * S0`.
-
-The same calibration on the next market starts from the last solution:
+The arguments are those of `pricer` and the quotes: the `Underlying` (spot and dividends), the `ZeroRate`, the pricing method, an
+`EuropeanOptionSurface` and one implied volatility per option. The method can be any of FinancialFFT, `AnalyticMethod()` of
+FinancialClosedForms or a Monte Carlo configuration:
 
 ```julia
-calibration = init(CalibrationProblem(model, und, LewisMethod(400.0, 8001), mkt))
-res = solve!(calibration)                                               # what calibrate returns
-res2 = solve!(with_market(calibration, mkt2))                           # with_market(calibration, und2, mkt2) if the spot moved
+mixture = ShiftedProcess(LogNormalMixture((0.2, 0.25), (0.5,)), -0.1)
+calibrate(mixture, und, rate, AnalyticMethod(), surface, vols)
 ```
+
+The loss is half the sum of the squared errors in implied volatility, over every quote given. `adapter` returns only the out of the
+money quotes that can be priced accurately. For a market of your own `reliable_quotes(und, rate, surface, vols)` makes that selection, and
+`implied_vols(und, rate, surface, prices)` turns prices into volatilities.
+
+`CalibrationSettings(; optimizer, options, parametrization, autodiff, ...)`, the last argument, takes any Optim optimizer and
+`Optim.Options`; a Levenberg–Marquardt refinement follows. The next market starts from the last solution:
+
+```julia
+calibrate(res.model, und, rate, method, surface, vols .+ 0.001)
+```
+
+## An exotic and its sensitivities
+
+The price of an exotic is a function of the quotes, and one gradient goes through the simulation and the calibration:
+
+```julia
+using Enzyme
+import DifferentiationInterface as DI
+mc = MonteCarloConfiguration(20_000, 50)
+payoff = AsianFixedStrikeOption(1.0, 10_500.0)
+solution = res.model                                                  # the start of the calibrations below
+price(v) = pricer(calibrate(solution, und, rate, method, surface, v).model, und, rate, mc, payoff)
+DI.gradient(price, DI.AutoEnzyme(; mode = Enzyme.Reverse), vols)      # to every quote
+```
+
+Use a reverse mode, Enzyme, Mooncake or Zygote (which does not differentiate the simulation), for the many quotes of a surface. For few inputs, or for second
+derivatives, use ForwardDiff. It calibrates once for each chunk of inputs, so start it from the solution, as here:
+
+```julia
+using ForwardDiff
+function price_at(S0)
+    moved = Underlying(S0, und.d)
+    return pricer(calibrate(solution, moved, rate, method, surface, vols).model, moved, rate, mc, payoff)
+end
+ForwardDiff.derivative(price_at, und.S0)                              # the delta, the model calibrated again
+```
+
+Version 0.9 is a breaking release: the documentation has [a table from every old name to the new way](https://rcalxrc08.github.io/FinancialCalibrator.jl/migration/).
 
 ## Market data from the CBOE
 
 ```julia
+using Dates
 id = CalibrationID("SPX", today(), "USD")
-und, mkt = adapter(retriever(id, CboeWebInputStrategy(rate = 0.04, dir = "market_data")))  # downloaded (and saved)
-und, mkt = adapter(retriever(id, CboeInputStrategy(rate = 0.04, dir = "market_data")))     # the saved chain, offline
+(; und, rate, surface, vols) = adapter(retriever(id, CboeWebInputStrategy(rate = 0.04, dir = "market_data")))  # downloaded (and saved)
+(; und, rate, surface, vols) = adapter(retriever(id, CboeInputStrategy(rate = 0.04, dir = "market_data")))     # the saved chain, offline
 ```
 
 The forward and the dividends of every expiry are implied by put–call parity, and every expiry keeps the out of the
-money implied volatilities of its own listed strikes (within a moneyness range): `MarketData` holds a smile per maturity.
-
-## Sensitivities to the market
-
-```julia
-using ForwardDiff
-calibration = init(CalibrationProblem(model, und, LewisMethod(400.0, 8001), mkt))
-res = solve!(calibration)          # what calibrate returns: res.model is the calibrated model
-s = sensitivities(calibration)     # of every calibrated parameter, by name
-s.κ.vols[3]                        # to the quotes of the third maturity; also s.κ.spot, s.κ.dividends, s.κ.rates
-
-mc = MonteCarloConfiguration(100_000, 50)
-s = sensitivities(calibration) do model, und, rate      # of any price of the calibrated model
-    pricer(model, und, rate, mc, AsianFixedStrikeOption(1.0, 100.0))
-end
-s.value, s.vols, s.spot, s.dividends, s.rates
-```
-
-`calibrated_parameters(calibration, market_inputs(und, mkt))` is the calibration as a function of the whole market, to compose with your own
-code: ForwardDiff, Zygote, Mooncake and Enzyme differentiate it. See the documentation.
+money implied volatilities of its own listed strikes (within a moneyness range).
 
 ### GPU
 
-With CUDA.jl loaded, strikes and volatilities can live on the device; the smiles are then priced there, with every
+With CUDA.jl loaded, the strikes and the volatilities can live on the device; the surface is then priced there, with every
 FinancialFFT method and `AnalyticMethod` (the execution mode of the method is moved to `CudaMode`):
 
 ```julia
 using CUDA, Adapt
-calibrate(model, und, CosMethod(1024), adapt(CuArray, mkt))
+calibrate(model, und, rate, CosMethod(1024), adapt(CuArray, surface), CuArray(vols))
 ```
 
 The execution mode is part of the method: `CosMethod(1024; mode = CudaMode())`

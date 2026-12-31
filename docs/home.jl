@@ -14,40 +14,46 @@ viz(theme) = theme.text == THEMES.dark.text ? VIZ.dark : VIZ.light
 # ---------- The calibration shown on the home page ----------
 
 const DAX = let
-    und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+    raw = retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy())
+    (; und, rate, surface, vols) = adapter(raw)
+    # every quote, a grid of 9 maturities × 12 strikes: the figures show those left out too. `used`: which of them are in the calibration
+    quoted = adapter(raw; min_vega = 0)
+    options(surface) = [(T, K) for (T, strikes) in zip(surface.T, surface.K) for K in strikes]
+    used = in(options(surface)).(options(quoted.surface))
     method = CosMethod(512)   # exact to the rounding for Heston, start and optimum (benchmark/home_page.jl, settings)
     model = HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04)
-    calibration = init(CalibrationProblem(model, und, method, mkt))
-    res = solve!(calibration)
-    (und = und, mkt = mkt, method = method, model = model, calibration = calibration, res = res, calibrated = res.model)
+    res = calibrate(model, und, rate, method, surface, vols)
+    (; und, rate, surface, vols, method, res, used, maturities = quoted.surface.T, strikes = first(quoted.surface.K), quotes = grid(quoted.vols, length(quoted.surface.T), length(first(quoted.surface.K))))
+end
+"One value per quote of the calibration on the grid of all the quotes, maturities × strikes, `NaN` at those left out."
+function on_grid(d, values)
+    all_quotes = fill(NaN, length(d.used))
+    all_quotes[d.used] = values
+    return grid(all_quotes, length(d.maturities), length(d.strikes))
 end
 
-# The implied volatilities of the calibrated model on a grid of strikes and maturities, computed as the loss computes
-# them (out of the money smiles of `pricer`, FinancialToolbox's blsimpv): a MarketData on the grid, whose cache gives the
-# smiles. Point by point, so that a far wing priced at zero leaves a gap (NaN) instead of the whole maturity.
+# The implied volatilities of the calibrated model on a grid of strikes and maturities, by the functions of a user: out of the money options, `pricer` and
+# `implied_vols`. Option by option, so that a far wing priced at zero leaves a gap (NaN) instead of the whole surface.
 function model_surface(d, strikes, maturities)
-    S0 = d.und.S0
-    rates = [FinancialCalibrator.interpolate_linear(d.mkt.TimeToMaturity, d.mkt.ZeroRates, t) for t in maturities]
-    grid = MarketData(maturities, [Date(2016, 8, 22) + Day(round(Int, 365 * t)) for t in maturities], rates, strikes, fill(0.25, length(maturities), length(strikes)))
-    cache = FinancialCalibrator.loss_cache(d.calibrated, d.und, d.method, grid; min_vega = 0)
+    # the zero rate and the dividend up to each maturity, for the forward
+    carry = [exp(FinancialMonteCarlo.integral(d.rate.r, t) - FinancialMonteCarlo.integral(d.und.d, t)) for t in maturities]
+    is_call = [strikes .>= d.und.S0 * c for c in carry]
+    prices = pricer(d.res.model, d.und, d.rate, d.method, EuropeanOptionSurface(maturities, fill(strikes, length(maturities)), is_call))
     vols = fill(NaN, length(maturities), length(strikes))
-    for i in eachindex(maturities)
-        smile = FinancialMonteCarlo.smile(cache.surface, i)   # min_vega = 0: every maturity is there
-        prices = vec(pricer(d.calibrated, cache.plan.underlying, cache.plan.zero_rate, d.method, smile))
-        for (n, j) in enumerate(cache.quoted[i])
-            prices[n] > 3e-5 * S0 || continue                  # below the accuracy of the quadrature
-            vols[i, j] = try
-                blsimpv(S0, strikes[j], rates[i], maturities[i], prices[n], cache.dividends[i], smile.isCall[n])
-            catch e
-                e isa DomainError || rethrow()
-                NaN
-            end
+    for (n, (i, j)) in enumerate((i, j) for i in eachindex(maturities) for j in eachindex(strikes))
+        prices[n] > 3e-5 * d.und.S0 || continue                # below the accuracy of the quadrature
+        option = EuropeanOptionSurface([maturities[i]], [[strikes[j]]], [[is_call[i][j]]])
+        vols[i, j] = try
+            only(implied_vols(d.und, d.rate, option, [prices[n]]))
+        catch e
+            e isa DomainError || rethrow()
+            NaN
         end
     end
     return vols
 end
 
-rms_bp(res) = 1e4 * sqrt(2 * res.OptimalValue / count(!isnan, flatview(res.ModelVolatility)))
+rms_bp(res) = 1e4 * sqrt(2 * res.diagnostics.loss / length(res.diagnostics.volatilities))
 
 # ---------- The hero: the calibrated surface and the quotes, in perspective, as an SVG of its own ----------
 
@@ -67,7 +73,7 @@ function surface_svg(theme, d, strikes, maturities, vols)
     S0 = d.und.S0
     lm = log.(strikes ./ S0)
     zlo = 0.12
-    zhi = ceil(max(maximum(filter(isfinite, vols)), maximum(flatview(d.mkt.Volatility))) / 0.02) * 0.02
+    zhi = ceil(max(maximum(filter(isfinite, vols)), maximum(d.quotes)) / 0.02) * 0.02
     X(k) = (log(k / S0) - first(lm)) / (last(lm) - first(lm)) - 0.5
     Y(t) = (t - first(maturities)) / (last(maturities) - first(maturities)) - 0.5
     Z(s) = 0.8 * (s - zlo) / (zhi - zlo)
@@ -95,10 +101,10 @@ function surface_svg(theme, d, strikes, maturities, vols)
         push!(items, (sum(q[3] for q in p) / 4, poly))
     end
     # the quotes: filled where they enter the loss, hollow where they are left out
-    mkt, res = d.mkt, d.res
-    for i in eachindex(mkt.TimeToMaturity), j in eachindex(mkt.Strikes[i])
-        p = project(X(mkt.Strikes[i][j]), Y(mkt.TimeToMaturity[i]), Z(mkt.Volatility[i][j]))
-        used = !isnan(res.ModelVolatility[i][j])
+    calibrated = .!isnan.(on_grid(d, d.vols))
+    for i in eachindex(d.maturities), j in eachindex(d.strikes)
+        p = project(X(d.strikes[j]), Y(d.maturities[i]), Z(d.quotes[i, j]))
+        used = calibrated[i, j]
         dot = used ? "<circle cx=\"$(@sprintf("%.1f", p[1]))\" cy=\"$(@sprintf("%.1f", p[2]))\" r=\"5\" fill=\"$(v.marker)\" stroke=\"$(v.ring)\" stroke-width=\"1.8\"/>" : "<circle cx=\"$(@sprintf("%.1f", p[1]))\" cy=\"$(@sprintf("%.1f", p[2]))\" r=\"4.4\" fill=\"none\" stroke=\"$(v.marker)\" stroke-width=\"1.6\"/>"
         push!(items, (p[3] - 1e-3, dot))
     end
@@ -147,12 +153,11 @@ tenor(t) = t < 1 ? "$(round(Int, 12t))M" : (isinteger(t) ? "$(Int(t))Y" : "$(t)Y
 
 function smiles_figure(theme, d, strikes, vols)
     v = viz(theme)
-    mkt, res, S0 = d.mkt, d.res, d.und.S0
-    panels = map(eachindex(mkt.TimeToMaturity)) do i
-        p = base_plot(theme; title = "T = $(tenor(mkt.TimeToMaturity[i]))", titlefontsize = 10, legend = false, ylims = (0.12, 0.34), yticks = (0.15:0.05:0.30, ["15%", "20%", "25%", "30%"]), xticks = 0.8:0.2:1.6, left_margin = 2Plots.mm, bottom_margin = 2Plots.mm)
+    S0, calibrated = d.und.S0, .!isnan.(on_grid(d, d.vols))
+    panels = map(eachindex(d.maturities)) do i
+        p = base_plot(theme; title = "T = $(tenor(d.maturities[i]))", titlefontsize = 10, legend = false, ylims = (0.12, 0.34), yticks = (0.15:0.05:0.30, ["15%", "20%", "25%", "30%"]), xticks = 0.8:0.2:1.6, left_margin = 2Plots.mm, bottom_margin = 2Plots.mm)
         plot!(p, strikes ./ S0, vols[i, :]; color = v.series[1], linewidth = 2)
-        K, V = collect(mkt.Strikes[i]), collect(mkt.Volatility[i])
-        used = .!isnan.(res.ModelVolatility[i])
+        K, V, used = d.strikes, d.quotes[i, :], calibrated[i, :]
         scatter!(p, K[used] ./ S0, V[used]; color = v.series[3], markersize = 4.5, markerstrokewidth = 0)
         scatter!(p, K[.!used] ./ S0, V[.!used]; color = v.ring, markerstrokecolor = v.series[3], markerstrokewidth = 1.2, markersize = 4)
         p
@@ -162,33 +167,29 @@ end
 
 function error_figure(theme, d)
     v = viz(theme)
-    mkt, res = d.mkt, d.res
-    e = 1e4 .* (grid(res.ModelVolatility) .- grid(mkt.Volatility))
+    e = on_grid(d, 1e4 .* (d.res.diagnostics.volatilities .- d.vols))
     m = maximum(abs, filter(isfinite, e))
-    strikes = first(mkt.Strikes)
+    strikes = d.strikes
     labels = [@sprintf("%.2f", k / d.und.S0) for k in strikes]
     p = base_plot(theme; title = "Model minus quoted volatility, in basis points (blank: quote left out of the loss)", xlabel = moneyness_label, ylabel = "maturity", size = (960, 420), colorbar_title = "bp", framestyle = :box, grid = false)
-    heatmap!(p, 1:length(strikes), 1:length(mkt.TimeToMaturity), e; color = cgrad(v.diverging), clims = (-m, m), xticks = (1:length(labels), labels), yticks = (1:length(mkt.TimeToMaturity), tenor.(mkt.TimeToMaturity)))
+    heatmap!(p, 1:length(strikes), 1:length(d.maturities), e; color = cgrad(v.diverging), clims = (-m, m), xticks = (1:length(labels), labels), yticks = (1:length(d.maturities), tenor.(d.maturities)))
     for i in axes(e, 1), j in axes(e, 2)
         isfinite(e[i, j]) && annotate!(p, j, i, text(string(round(Int, e[i, j])), 8, theme.text))
     end
     return p
 end
 
-# ∂p*/∂v of the calibrated Heston parameters, one heatmap per parameter over the surface: the implicit derivatives of
-# calibrated_parameters, the columns of the 108 quotes in the Jacobian of one ForwardDiff call.
+# ∂p*/∂v of the calibrated Heston parameters, one heatmap per parameter over the surface: the derivatives of
+# calibrate, a column per quote in the Jacobian of one ForwardDiff call.
 const PARAMETER_NAMES = ["σ (vol of variance)", "σ₀ (initial vol)", "λ", "κ (mean reversion)", "ρ (correlation)", "θ (long-run variance)"]
 function sensitivity_figure(theme, d, J)
     v = viz(theme)
-    mkt, res = d.mkt, d.res
-    left_out = isnan.(grid(res.ModelVolatility))
-    strikes = first(mkt.Strikes)
+    strikes = d.strikes
     panels = map([5, 4, 6, 1, 2]) do k
-        s = grid(J[k, :], length(mkt.TimeToMaturity), length(strikes))
-        s[left_out] .= NaN
+        s = on_grid(d, J[k, :])
         m = maximum(abs, filter(isfinite, s))
         p = base_plot(theme; title = "∂$(first(split(PARAMETER_NAMES[k])))*/∂v: $(PARAMETER_NAMES[k])", titlefontsize = 10, framestyle = :box, grid = false, left_margin = 2Plots.mm, bottom_margin = 3Plots.mm)
-        heatmap!(p, 1:length(strikes), 1:length(mkt.TimeToMaturity), s; color = cgrad(v.diverging), clims = (-m, m), xticks = ([1, 5, 9, 12], [@sprintf("%.2f", strikes[j] / d.und.S0) for j in (1, 5, 9, 12)]), yticks = ([1, 3, 5, 7, 9], tenor.(mkt.TimeToMaturity[[1, 3, 5, 7, 9]])), colorbar = true)
+        heatmap!(p, 1:length(strikes), 1:length(d.maturities), s; color = cgrad(v.diverging), clims = (-m, m), xticks = ([1, 5, 9, 12], [@sprintf("%.2f", strikes[j] / d.und.S0) for j in (1, 5, 9, 12)]), yticks = ([1, 3, 5, 7, 9], tenor.(d.maturities[[1, 3, 5, 7, 9]])), colorbar = true)
         p
     end
     note = plot(; framestyle = :none, background_color = :transparent, grid = false, ticks = false)
@@ -213,11 +214,11 @@ end
 # the direction the quotes hardly see.
 function landscape_figure(theme, d, κs, σs, L)
     v = viz(theme)
-    p = d.res.OptimalParam
+    p = get_parameters(d.res.model)
     q = base_plot(theme; title = "Level sets of log₁₀ L over κ and σ, the other parameters at the optimum", xlabel = "κ, mean reversion speed", ylabel = "σ, vol of variance", xscale = :log10, yscale = :log10, size = (960, 460), colorbar_title = "log₁₀ L", framestyle = :box, legend = false, xticks = ([1, 2, 5, 10, 20], ["1", "2", "5", "10", "20"]), yticks = ([0.5, 1, 2], ["0.5", "1", "2"]))
     contour!(q, κs, σs, log10.(L)'; levels = 22, color = cgrad(v.ramp), linewidth = 1.4, fill = false)
-    scatter!(q, [p[4]], [p[1]]; color = v.series[3], marker = :star5, markersize = 12, markerstrokewidth = 0)
-    annotate!(q, p[4] * 1.12, p[1], text("optimum", 10, theme.text, :left))
+    scatter!(q, [p.κ], [p.σ]; color = v.series[3], marker = :star5, markersize = 12, markerstrokewidth = 0)
+    annotate!(q, p.κ * 1.12, p.σ, text("optimum", 10, theme.text, :left))
     return q
 end
 
@@ -275,8 +276,8 @@ tile(value, unit, label; tone = "") = """<div class="fc-stat $tone"><div class="
 function hero_stats()
     d = DAX
     heston_lbfgs = only(r for r in BENCH["optimizers"] if r["model"] == "Heston" && r["optimizer"] == "LBFGS")
-    n = count(!isnan, flatview(d.res.ModelVolatility))
-    tiles = [tile(@sprintf("%.0f", rms_bp(d.res)), " bp", "RMS volatility error, Heston on $(n) DAX quotes"), tile(@sprintf("%.2f", heston_lbfgs["seconds"]), " s", "to calibrate it with LBFGS + Levenberg–Marquardt, on a laptop CPU"; tone = "is-teal"), tile("6 × $(length(flatview(d.mkt.Volatility)))", "", "Jacobian ∂p*/∂v from one ForwardDiff call"; tone = "is-amber"), tile("4", "", "AD backends through the calibration: ForwardDiff, Zygote, Mooncake, Enzyme")]
+    n = length(d.vols)
+    tiles = [tile(@sprintf("%.0f", rms_bp(d.res)), " bp", "RMS volatility error, Heston on $(n) DAX quotes"), tile(@sprintf("%.2f", heston_lbfgs["seconds"]), " s", "to calibrate it with LBFGS + Levenberg–Marquardt, on a laptop CPU"; tone = "is-teal"), tile("6 × $n", "", "Jacobian ∂p*/∂v from one ForwardDiff call"; tone = "is-amber"), tile("4", "", "AD backends through the calibration: ForwardDiff, Zygote, Mooncake, Enzyme")]
     return HTML("<div class=\"fc-stats\">" * join(tiles) * "</div>")
 end
 
@@ -289,14 +290,14 @@ function benchmark_cards()
     s = BENCH["scaling"]
     cards = String[]
     push!(cards, tile(fmt_s(h["seconds"]), "", "Heston on 99 DAX quotes with $(h["optimizer"]): $(@sprintf("%.1f", nm("Heston")["seconds"] / h["seconds"]))× faster than Nelder–Mead, same optimum ($(@sprintf("%.1f", h["rmse_bp"])) bp)"))
-    push!(cards, tile("0.1–0.5", " calibrations", "the cost of the sensitivities of every parameter to every market input on DAX, with Zygote outside and once compiled; 0.9 to 1.6 with ForwardDiff"; tone = "is-teal"))
+    push!(cards, tile("0.1–0.5", " calibrations", "the cost of the sensitivities of every parameter to every market input on DAX, with Zygote outside and once compiled, in version 0.8.0; 0.9 to 1.6 with ForwardDiff"; tone = "is-teal"))
     if haskey(s, "device_float32_ms")
         k = length(s["strikes"])
         host, device = s["host_float64_ms"][k], s["device_float32_ms"][k]
         winner, loser = device < host ? ("GPU in Float32", "CPU") : ("CPU", "GPU in Float32")
         push!(cards, tile(@sprintf("%.1f", max(host, device) / min(host, device)), "×", "$winner over the $loser, one loss on a smile of $(s["strikes"][k]) strikes ($(s["device"]))"; tone = "is-amber"))
     end
-    push!(cards, tile("1 s", "", "first-call compilation of the sensitivities with ForwardDiff; 15 s with Zygote, 45 s with Mooncake, 3 to 4 minutes with Enzyme"))
+    push!(cards, tile("1 s", "", "first-call compilation of the sensitivities with ForwardDiff, in version 0.8.0; 15 s with Zygote, 45 s with Mooncake, 3 to 4 minutes with Enzyme"))
     machine = "Measured $(BENCH["measured"]) on $(BENCH["cpu"]), $(BENCH["threads"]) thread(s), Julia $(BENCH["julia"])" * (haskey(s, "device") ? ", GPU $(s["device"])" : "") * ". Script: <code>benchmark/home_page.jl</code>; raw data: <code>docs/src/assets/benchmarks.toml</code>."
     return HTML("<div class=\"fc-stats fc-stats-bench\">" * join(cards) * "</div><p class=\"fc-machine\">$machine</p>")
 end
@@ -327,24 +328,33 @@ end
 
 let d = DAX, S0 = DAX.und.S0
     # the hero surface: fine in moneyness 0.8-1.75 and in maturity 2M-4Y
-    strikes = collect(range(extrema(flatview(d.mkt.Strikes))...; length = 46))
-    maturities = collect(range(first(d.mkt.TimeToMaturity), last(d.mkt.TimeToMaturity); length = 34))
+    strikes = collect(range(extrema(d.strikes)...; length = 46))
+    maturities = collect(range(extrema(d.maturities)...; length = 34))
     surface = model_surface(d, strikes, maturities)
     for (name, theme) in pairs(THEMES)
         write(joinpath(FIGURES, "hero-surface-$name.svg"), surface_svg(theme, d, strikes, maturities, surface))
     end
-    smile_strikes = collect(range(extrema(flatview(d.mkt.Strikes))...; length = 120))
-    smiles = model_surface(d, smile_strikes, d.mkt.TimeToMaturity)
+    smile_strikes = collect(range(extrema(d.strikes)...; length = 120))
+    smiles = model_surface(d, smile_strikes, d.maturities)
     save_themes(theme -> smiles_figure(theme, d, smile_strikes, smiles), "home-smiles")
     save_themes(theme -> error_figure(theme, d), "home-errors")
-    J = ForwardDiff.jacobian(x -> calibrated_parameters(d.calibration, x), market_inputs(d.und, d.mkt))[:, eachindex(flatview(d.mkt.Volatility))]
+    # from the solution: ForwardDiff calibrates once for each chunk of quotes
+    J = ForwardDiff.jacobian(v -> collect(get_parameters(calibrate(d.res.model, d.und, d.rate, d.method, d.surface, v).model)), d.vols)
     save_themes(theme -> sensitivity_figure(theme, d, J), "home-sensitivities")
-    p = d.res.OptimalParam
-    cache = FinancialCalibrator.loss_cache(d.model, d.und, d.method, d.mkt)
-    κs = exp.(range(log(p[4] / 6), log(p[4] * 4); length = 44))
-    σs = exp.(range(log(p[1] / 3), log(p[1] * 2.5); length = 44))
-    L = [FinancialCalibrator.loss([σ, p[2], p[3], κ, p[5], p[6]], d.model, d.method, d.mkt, cache) for κ in κs, σ in σs]
-    L[.!isfinite.(L)] .= NaN
+    p = get_parameters(d.res.model)
+    # NaN where the parameters cannot be priced
+    function loss_at(κ, σ)
+        try
+            model = with_parameters(d.res.model, (; κ, σ))
+            return sum(abs2, implied_vols(d.und, d.rate, d.surface, pricer(model, d.und, d.rate, d.method, d.surface)) .- d.vols) / 2
+        catch e
+            e isa DomainError || rethrow()
+            return NaN
+        end
+    end
+    κs = exp.(range(log(p.κ / 6), log(p.κ * 4); length = 44))
+    σs = exp.(range(log(p.σ / 3), log(p.σ * 2.5); length = 44))
+    L = [loss_at(κ, σ) for κ in κs, σ in σs]
     save_themes(theme -> landscape_figure(theme, d, κs, σs, L), "home-landscape")
     save_themes(optimizer_figure, "bench-optimizers")
     save_themes(scaling_figure, "bench-scaling")

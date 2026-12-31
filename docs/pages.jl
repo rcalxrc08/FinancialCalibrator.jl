@@ -9,13 +9,12 @@ sci(x) = (e = floor(Int, log10(abs(x))); @sprintf("%.1f×10<sup>%d</sup>", x / 1
 
 # ---------- Calibration ----------
 
-"The fit of the Heston calibration of calibration.md, and how stationary its end point is."
-function calibration_tiles(res, vols, start, und, method, mkt, variables)
-    cache = FinancialCalibrator.loss_cache(start, und, method, mkt; min_vega = 0)
-    x = variables.from_params(res.OptimalParam)
-    g = ForwardDiff.gradient(y -> FinancialCalibrator.loss(variables.to_params(y), start, method, mkt, cache), x)
-    e = filter(!isnan, flatview(res.ModelVolatility) .- flatview(mkt.Volatility))
-    return tiles(tile(@sprintf("%.1f", 1e4 * sqrt(sum(abs2, e) / length(e))), " bp", "RMS volatility error, quotes moved by up to 1% in price"), tile(@sprintf("%.0f", 1e4 * maximum(abs, e)), " bp", "largest error, over $(length(e)) quotes"; tone = "is-amber"), tile(sci(norm(g)), "", "|∇L| at the end point: the polish reaches a stationary point"; tone = "is-teal"), tile("$(length(x))", " variables", "searched, unconstrained; λ fixed at 0 by the parametrization"))
+"The fit of the calibration of calibration.md, and how stationary its end point is: `model_volatilities` is a function of the variables of the search."
+function calibration_tiles(res, vols, model_volatilities, variables)
+    x = variables.from_params(get_parameters(res.model))
+    g = ForwardDiff.gradient(y -> sum(abs2, model_volatilities(y) .- vols) / 2, x)
+    e = res.diagnostics.volatilities .- vols
+    return tiles(tile(@sprintf("%.1f", 1e4 * sqrt(sum(abs2, e) / length(e))), " bp", "RMS volatility error, quotes moved by up to 1% in price"), tile(@sprintf("%.0f", 1e4 * maximum(abs, e)), " bp", "largest error, over $(length(e)) quotes"; tone = "is-amber"), tile(sci(norm(g)), "", "|∇L| at the end point: the refinement reaches a stationary point"; tone = "is-teal"), tile("$(length(x))", " variables", "searched, unconstrained; λ fixed at 0 by the parametrization"))
 end
 
 const VARIABLE_NAMES = ["log σ", "log σ₀", "log κ", "artanh ρ", "log θ"]
@@ -57,6 +56,17 @@ function exotic_tiles(∂V_∂v, maturities, strikes)
     g = grid(∂V_∂v, length(maturities), length(strikes))
     i = argmax(abs.(g))
     return tiles(tile("$(length(∂V_∂v))", " quotes", "sensitivities from one gradient, through Monte Carlo and the calibration"), tile(@sprintf("%.1f", sum(∂V_∂v)), "", "sensitivity to a parallel shift of the surface: the sum of the buckets"; tone = "is-teal"), tile(@sprintf("%.1f", g[i]), "", "largest bucket: the quote at T = $(maturities[i[1]]), K = $(Int(strikes[i[2]]))"; tone = "is-amber"))
+end
+
+# ---------- From 0.8 to 0.9 ----------
+
+"Runs the code in the last column of the tables of a page, up to the block that calls this function, in the module of its blocks: a line that does not run stops the build."
+function run_tables(page, example)
+    above = first(split(read(joinpath(@__DIR__, "src", page), String), "DocumentationFigures.run_tables"))
+    for row in eachmatch(r"^\| `.*\|\r?$"m, above), code in eachmatch(r"`([^`]+)`", split(row.match, '|')[end-1])
+        Base.include_string(example, code.captures[1], page)
+    end
+    return nothing
 end
 
 let calibration = CALIBRATION_PAGE

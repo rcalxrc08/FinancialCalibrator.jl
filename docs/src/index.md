@@ -13,11 +13,12 @@ automatic differentiation in Julia.</p>
 <a class="fc-btn fc-btn-primary" href="#Quick-start">Get Started <span aria-hidden="true">→</span></a>
 <a class="fc-btn" href="https://github.com/rcalxrc08/FinancialCalibrator.jl"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> View on GitHub</a>
 </nav>
-<pre class="fc-hero-code"><code><span class="k">c</span> = init(CalibrationProblem(model, und, method, mkt))
-<span class="k">res</span> = solve!(c)  <span class="c"># p*</span>
-<span class="k">p(x)</span> = calibrated_parameters(c, x)
-<span class="k">x</span> = market_inputs(und, mkt)
-ForwardDiff.jacobian(p, x)  <span class="c"># ∂p*/∂x</span></code></pre>
+<pre class="fc-hero-code"><code><span class="k">res</span> = calibrate(model, und, rate,
+    method, surface, vols)  <span class="c"># p*</span>
+<span class="k">price(v)</span> = pricer(calibrate(res.model,
+    und, rate, method, surface, v).model,
+    und, rate, mc, exotic)
+ForwardDiff.gradient(price, vols)  <span class="c"># ∂V/∂v</span></code></pre>
 </div>
 <figure class="fc-hero-figure">
 <img src="assets/figures/hero-surface-dark.svg" alt="Implied volatility surface of a Heston model calibrated to the DAX, with the market quotes as dots">
@@ -35,7 +36,7 @@ Main.DocumentationFigures.hero_stats()  # hide
 ## Quick start
 
 ```@raw html
-<p class="fc-section-lede">From the installation to the sensitivities, on a real surface. Every output is computed when this site is built.</p>
+<p class="fc-section-lede">From the installation to the sensitivities of an exotic, on a real surface. Every output is computed when this site is built.</p>
 <div class="fc-step"><span class="fc-step-n">1</span><div><h3>Install the package</h3><p>FinancialCalibrator.jl and FinancialFFT.jl are in a registry of their own, added once.</p></div></div>
 ```
 
@@ -45,20 +46,21 @@ Main.DocumentationFigures.hero_stats()  # hide
 ```
 
 ```@raw html
-<div class="fc-step"><span class="fc-step-n">2</span><div><h3>Load market data</h3><p>The bundled DAX surface,
-as the underlying and the <code>MarketData</code> of the calibration.</p></div></div>
+<div class="fc-step"><span class="fc-step-n">2</span><div><h3>Load market data</h3><p>The bundled DAX surface: the
+underlying, the zero rate, the options and their implied volatilities.</p></div></div>
 ```
 
 ```@example quickstart
 using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff
 
-und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-length.(mkt.Strikes)   # the strikes of each maturity
+raw = retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy())
+(; und, rate, surface, vols) = adapter(raw)
+(quotes = length(vols), maturities = surface.T)
 ```
 
 ```@raw html
-<div class="fc-step"><span class="fc-step-n">3</span><div><h3>Build a calibration problem</h3><p>A model at its
-starting point, and a pricing engine.</p></div></div>
+<div class="fc-step"><span class="fc-step-n">3</span><div><h3>Choose a model and a pricing method</h3><p>A model at its
+starting point, and how to price the quotes.</p></div></div>
 ```
 
 ```@example quickstart
@@ -68,38 +70,57 @@ nothing # hide
 ```
 
 ```@raw html
-<div class="fc-step"><span class="fc-step-n">4</span><div><h3>Run the calibration</h3><p>LBFGS by default, then
-a Levenberg–Marquardt polish to a stationary point.</p></div></div>
+<div class="fc-step"><span class="fc-step-n">4</span><div><h3>Calibrate</h3><p>LBFGS by default, then
+a Levenberg–Marquardt refinement to a stationary point.</p></div></div>
 ```
 
 ```@example quickstart
-calibration = init(CalibrationProblem(model, und, method, mkt))
-res = solve!(calibration)   # calibrate(model, und, method, mkt) in one call
+res = calibrate(model, und, rate, method, surface, vols)
 res.model
 ```
 
-```@raw html
-<div class="fc-step"><span class="fc-step-n">5</span><div><h3>Compute sensitivities</h3><p>∂p*/∂x for all 108
-quotes, the spot, the dividends and the rates, by the implicit function theorem.</p></div></div>
-```
-
 ```@example quickstart
-∂p = sensitivities(calibration)   # by parameter, then by input: vols, spot, dividends, rates
-∂p.σ.vols[end]                    # the volatility of the model, to the quotes of the last maturity
+e = 1e4 .* (res.diagnostics.volatilities .- vols)   # the errors in bp, quote by quote
+(rms = sqrt(sum(abs2, e) / length(e)), largest = maximum(abs, e))
 ```
 
 ```@raw html
-<div class="fc-step"><span class="fc-step-n">6</span><div><h3>Analyse the results</h3><p>The error of the
-fit in bp, and the response of the parameters to a parallel shift of the surface.</p></div></div>
+<div class="fc-step"><span class="fc-step-n">5</span><div><h3>Price an exotic</h3><p>The calibrated model goes to
+<code>pricer</code>: here an Asian call by Monte Carlo.</p></div></div>
 ```
 
 ```@example quickstart
-# the errors in bp, quote by quote, NaN where the quote is left out
-e = 1e4 .* (flatview(res.ModelVolatility) .- flatview(mkt.Volatility))
-used = filter(!isnan, e)
-(rms = sqrt(sum(abs2, used) / length(used)), largest = maximum(abs, used),
- parallel_shift = map(s -> sum(flatview(s.vols)), ∂p))   # ∂p* when every quote moves
+exotic = AsianFixedStrikeOption(1.0, 10_500.0)   # one year, strike 10500
+mc = MonteCarloConfiguration(20_000, 50)
+pricer(res.model, und, rate, mc, exotic)
 ```
+
+```@raw html
+<div class="fc-step"><span class="fc-step-n">6</span><div><h3>Differentiate the whole of it</h3><p>The price as a function of the
+quotes, through the simulation and the calibration: one sensitivity for each quote.</p></div></div>
+```
+
+```@example quickstart
+function price(v)
+    calibrated = calibrate(res.model, und, rate, method, surface, v).model
+    return pricer(calibrated, und, rate, mc, exotic)
+end
+∂V_∂v = ForwardDiff.gradient(price, vols)
+```
+
+With this many quotes a reverse mode, Enzyme or Mooncake, is faster ([which one, and when](calibration.md#Which-package-to-differentiate-with)). The spot, the dividends and the rates go the
+same way: the delta of the exotic, with the model calibrated again at each spot, is
+
+```@example quickstart
+function price_at(S0)
+    moved = Underlying(S0, und.d)
+    calibrated = calibrate(res.model, moved, rate, method, surface, vols).model
+    return pricer(calibrated, moved, rate, mc, exotic)
+end
+ForwardDiff.derivative(price_at, und.S0)
+```
+
+Code written for version 0.8: [From 0.8 to 0.9](migration.md) has every old name.
 
 ## The mathematics in short
 
@@ -152,8 +173,8 @@ sensitivity to every quote, ``\nabla_p V^\top H^{-1} J^\top``: one linear system
 - **Any model of FinancialMonteCarlo.jl**: Black–Scholes, Merton, Kou, Variance Gamma, NIG, Heston and lognormal mixtures. A [`Parametrization`](@ref) keeps every step inside the domain of the model, and fixes
   the parameters you want fixed.
 - **Any pricing method**: Fourier, closed form, Monte Carlo or Vibrato, one argument of [`calibrate`](@ref).
-- **The calibration as a function**: [`calibrated_parameters`](@ref) takes the market and returns the parameters, and ForwardDiff, Zygote, Mooncake and Enzyme differentiate it by the implicit function theorem.
-- **Quotes chosen for you**: out of the money options with enough vega; a point that cannot be priced is an infinite loss, not an error.
+- **Differentiable**: ForwardDiff, Zygote, Mooncake and Enzyme differentiate [`calibrate`](@ref) in the quotes, the spot, the dividends and the rates, by the implicit function theorem. ForwardDiff gives second derivatives too.
+- **The quotes that can be priced**: [`adapter`](@ref) keeps the out of the money options with enough vega, and [`reliable_quotes`](@ref) selects them in any market.
 - **On the GPU too**: strikes and quotes as `CuArray`s, prices, implied volatilities and derivatives included, in `Float64` or `Float32`.
 
 ## How it fits together
@@ -164,9 +185,9 @@ call, and each arrow is differentiable.</p>
 <div class="fc-arch">
 <ol class="fc-flow">
 <li><span class="fc-node-k">01</span><b>Market quotes</b><span>CBOE delayed quotes, JSON snapshots<br><code>retriever</code></span></li>
-<li><span class="fc-node-k">02</span><b>Volatility surface</b><span>OTM vols, rates, implied dividends<br><code>adapter</code> → <code>MarketData</code></span></li>
-<li class="fc-core"><span class="fc-node-k">03</span><b>Financial<wbr>Calibrator.jl</b><span>Optim + Levenberg–Marquardt; implicit function theorem<br><code>calibrate</code>, <code>calibrated_<wbr>parameters</code></span></li>
-<li><span class="fc-node-k">04</span><b>Calibrated parameters</b><span>p*(v), with ∂p*/∂v<br><code>Parametrization</code></span></li>
+<li><span class="fc-node-k">02</span><b>Volatility surface</b><span>OTM vols, rates, implied dividends<br><code>adapter</code>, <code>reliable_<wbr>quotes</code></span></li>
+<li class="fc-core"><span class="fc-node-k">03</span><b>Financial<wbr>Calibrator.jl</b><span>Optim + Levenberg–Marquardt; implicit function theorem<br><code>calibrate</code></span></li>
+<li><span class="fc-node-k">04</span><b>Calibrated parameters</b><span>p*(v), with ∂p*/∂v<br><code>res.model</code></span></li>
 <li><span class="fc-node-k">05</span><b>Pricing engines</b><span>FinancialFFT, closed form, Monte Carlo<br><code>pricer</code></span></li>
 <li class="fc-out"><span class="fc-node-k">06</span><b>Risk sensitivities</b><span>∂V/∂vᵢ for every quote<br>one gradient</span></li>
 </ol>
@@ -209,6 +230,7 @@ projects at [rcalxrc08.github.io](https://rcalxrc08.github.io/). How it compares
 <a href="calibration/"><b>Calibration, step by step</b><span>The loss, the polish, identifiability and the implicit derivatives, on Heston.</span></a>
 <a href="backends/"><b>Methods, backends and arrays</b><span>Pricing engines, AD backends inside and out, GPU and Float32.</span></a>
 <a href="exotics/"><b>Sensitivities of exotics</b><span>Monte Carlo positions and their vega to every quote.</span></a>
+<a href="migration/"><b>From 0.8 to 0.9</b><span>Every old name and what replaces it.</span></a>
 <a href="api/"><b>API reference</b><span>Every exported function and type.</span></a>
 </div>
 ```

@@ -73,7 +73,8 @@ does it), and prefer the options out of the money.
 `calibrate` is differentiable in `vols`, in the spot, the dividends and the rates, with ForwardDiff, Zygote, Mooncake and Enzyme, as any other function:
 
 ```julia
-exotic(v) = pricer(calibrate(res.model, und, rate, method, surface, v).model, und, rate, mc, payoff)
+start = res.model   # a variable of its own: Enzyme asks for runtime activity where a function reads a field of a global variable
+exotic(v) = pricer(calibrate(start, und, rate, method, surface, v).model, und, rate, mc, payoff)
 DifferentiationInterface.gradient(exotic, AutoEnzyme(; mode = Enzyme.Reverse), vols)
 ```
 
