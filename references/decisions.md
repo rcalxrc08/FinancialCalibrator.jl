@@ -567,6 +567,11 @@ were set at the same time.
   a maturity at a time on the grids of the plan, and a new method gains the same without a change here.
 - **Consequences:** the flat rate and dividend of each maturity come from the curves of the plan at each loss, once per maturity. `with_market_numbers` gives the plan curves through the numbers of every maturity, so the derivatives in
   the market pass through `with_market`. The sizes from a tolerance are widened on the whole surface (`widen!(plan, surface)`).
+- **Cost** (DAX, idle PC, minimum of 3 rounds of fresh processes, 2026-12-31, against 0.8.0; with FinancialClosedForms 0.1.11 and FinancialMonteCarlo 0.13.3, whose reverse rules for Zygote were written for this): calibrations 0.94 to 1.03,
+  the loss 0.97 to 1.05, its gradient with ForwardDiff 0.98 to 1.04. With the reverse backends 0.98 to 1.04 for Variance Gamma and Heston, except Enzyme on Heston, 1.13, whose time for the same code changes by as much between runs. On the closed
+  forms Zygote 1.03 (Black–Scholes) to 1.14, Mooncake 1.06 to 1.13, Enzyme 1.00 to 1.04: at most 15 μs a gradient. The allocation profile of the loss shows the arrays that `pricer` makes for a surface at each loss: the copies of the strikes and
+  of the flags, the rate and the dividend of each maturity, and these with the maturities spread over the quotes (22 allocations against 15 in 0.8.0 for Black–Scholes). The author agreed to 10% on the closed forms; above it are Zygote on
+  the mixtures and Mooncake on Black–Scholes and the mixture, not the default backend inside of `calibrate`, ForwardDiff.
 - **Status:** active, replaces D-033
 
 ## D-038 (2026-12-30, #129) `calibrate` is one differentiable function of the quotes, the underlying and the rate
