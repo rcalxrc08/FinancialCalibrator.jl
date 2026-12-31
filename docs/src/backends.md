@@ -82,6 +82,8 @@ If Enzyme throws an `EnzymeRuntimeActivityError`, one of these is the cause:
 - The arguments of `calibrate` are inside a tuple or a struct. Pass them one by one.
 - The contract is a sum of payoffs. Use `mode = Enzyme.set_runtime_activity(Enzyme.Reverse)`.
 
+If you write your own [`Parametrization`](@ref), let it return an `SVector` of StaticArrays.jl, `x -> SVector(exp(x[1]), x[2])`. With an array written as `[exp(x[1]), x[2]]` Enzyme can crash Julia ([EnzymeAD/Enzyme.jl#3698](https://github.com/EnzymeAD/Enzyme.jl/issues/3698)).
+
 ### Zygote
 
 Zygote does not support code that changes arrays, so it cannot differentiate a simulation. It differentiates the calibration, and a price by a Fourier method or a closed form:
