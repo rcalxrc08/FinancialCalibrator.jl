@@ -567,8 +567,9 @@ were set at the same time.
   a maturity at a time on the grids of the plan, and a new method gains the same without a change here.
 - **Consequences:** the flat rate and dividend of each maturity come from the curves of the plan at each loss, once per maturity. `with_market_numbers` gives the plan curves through the numbers of every maturity, so the derivatives in
   the market pass through `with_market`. The sizes from a tolerance are widened on the whole surface (`widen!(plan, surface)`).
-- **Cost** (DAX, idle PC, minimum of 2 rounds of fresh processes, 2026-12-31, against 0.8.0; with FinancialClosedForms 0.1.12 and FinancialMonteCarlo 0.13.4): calibrations 0.93 to 1.05, the gradient of the loss with ForwardDiff 0.90 to 1.09, with
-  Zygote 0.69 (mixture), 0.73, 0.89 and 0.96 (Heston), with Mooncake 0.87 to 1.06. With the versions before those Zygote took up to 1.26 on the closed forms. The causes: a branch between two large formulas, which Zygote records without types, a rule of the loss that hid its
+- **Cost** (`benchmark/benchmarks.jl`, DAX, idle PC, minimum of 3 alternating rounds of fresh processes, 2026-12-31, against 0.8.0, both with FinancialClosedForms 0.1.12 and FinancialMonteCarlo 0.13.4; Black–Scholes, Merton, Variance Gamma, Heston):
+  calibrations 0.92 to 1.00, the loss 1.01 to 1.06, its gradient with ForwardDiff 0.94 to 1.00 and with Mooncake 0.89 to 1.00; a calibration from the solution with the derivatives in every market input 0.63 to 0.88 with ForwardDiff in one chunk and 0.69 to 0.94
+  with Zygote (one parameter); with ForwardDiff's default chunk 6.4 to 14 times slower (#136). An earlier run of 2 rounds had the gradient of the loss with Zygote at 0.69 (mixture), 0.73, 0.89 and 0.96 (Heston). With the versions before those Zygote took up to 1.26 on the closed forms. The causes: a branch between two large formulas, which Zygote records without types, a rule of the loss that hid its
   types (`LossPullback`), and the partials of the curves, four arrays for each maturity (rcalxrc08/FinancialClosedForms.jl#27). `pricer` makes some arrays for a surface at each loss, the copies of the strikes and of the flags and the numbers of the maturities spread
   over the quotes: 22 allocations against 15 in 0.8.0 for Black–Scholes, in the same time.
 - **Status:** active, replaces D-033
