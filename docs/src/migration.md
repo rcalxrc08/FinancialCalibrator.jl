@@ -64,6 +64,7 @@ nothing # hide
 | `mkt.ZeroRates`, `ZeroRate(mkt)` | `rate` |
 | `flatview(mkt.Volatility)` | `vols` |
 | `EuropeanOptionSurface(mkt, und)` | `surface` |
+| `RawMarketData(date, spot, rates, dividends, vols)` | `RawMarketData(raw.SpotString, raw.RfString, raw.ImplDivString, raw.VolatString)`, the date is in the spot |
 | `min_vega = 1e-3` | `reliable_quotes(und, rate, surface, vols; min_vega = 1e-3)`, `adapter(raw; min_vega = 1e-3)` |
 
 `calibrate` used to leave out the quotes below `min_vega`. Now it uses every quote it gets, so choose them before.

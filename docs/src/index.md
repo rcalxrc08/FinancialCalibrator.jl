@@ -130,7 +130,7 @@ It is, if you have quotes of European options on one underlying and you want:
 
 It is not the package for interest rate curves, for models of several assets, or for local volatility. It does not define models either: they come from [FinancialMonteCarlo.jl](https://github.com/rcalxrc08/FinancialMonteCarlo.jl). [Similar packages](comparison.md) lists alternatives.
 
-The sensitivities of a simulated price have limits: for barriers, and for exotics in the Merton and Kou models, they are wrong. [Check the simulation first](exotics.md#Check-the-simulation-first) explains when to trust them.
+The sensitivities of a simulated price have limits: for barriers, and for exotics in the Merton, Kou and Heston models, they can be wrong. [Check the simulation first](exotics.md#Check-the-simulation-first) explains when to trust them.
 
 ## Where to go next
 

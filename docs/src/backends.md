@@ -4,23 +4,23 @@ The choice depends on how many inputs you differentiate in, and on how the contr
 
 - **Few inputs, such as the spot, or second derivatives**: ForwardDiff
 - **The quotes of a whole surface, and a price by simulation**: Enzyme or Mooncake
-- **The quotes of a whole surface, and a price by a formula, or the parameters themselves**: Zygote, Mooncake or Enzyme
+- **The quotes of a whole surface, and a price by a formula, or the parameters themselves**: any of them. With ForwardDiff, put all the inputs [in one group](#ForwardDiff)
 
-ForwardDiff works in all these cases and compiles in the shortest time. Start with it, and change when the gradient takes too long. The function that you differentiate stays the same.
+ForwardDiff works in all these cases. Start with it, and change when the gradient takes too long. The function that you differentiate stays the same.
 
 ## What the choice costs
 
 These are the times for the gradient of an Asian option in every input of the DAX market: the quotes, the spot, the dividends and the rates. The price comes from a simulation of the Heston model.
 
-![Left, the time of one gradient with three packages, next to the time of one price. Right, the time of the first call](assets/figures/backends-time-light.svg)![Left, the time of one gradient with three packages, next to the time of one price. Right, the time of the first call](assets/figures/backends-time-dark.svg)
+![The time of one gradient with three packages, next to the time of one price](assets/figures/backends-time-light.svg)![The time of one gradient with three packages, next to the time of one price](assets/figures/backends-time-dark.svg)
 
 ```@example backends
 Main.DocumentationFigures.stages_measured_on()  # hide
 ```
 
-ForwardDiff repeats the simulation for groups of inputs, so its time grows with their number. A reverse mode runs it once, forward and back, whatever the number of inputs. It pays with a long first call, once for each Julia session.
+ForwardDiff carries one derivative for each input through the whole simulation, so its time grows with the number of inputs. A reverse mode runs the simulation once, forward and back, whatever their number.
 
-ForwardDiff also repeats the calibration, once for each group of up to 12 inputs. Start each calibration from the fitted model, where it takes few steps. A reverse mode runs one calibration.
+The calibration runs again inside each gradient. Start it from the fitted model, where it takes few steps.
 
 ## Code for each package
 
@@ -48,9 +48,15 @@ price(vols)
 
 ```@example backends
 using ForwardDiff
-gradient = ForwardDiff.gradient(price, vols)
+one_group = ForwardDiff.Chunk{length(vols)}()
+config = ForwardDiff.GradientConfig(price, vols, one_group)
+gradient = ForwardDiff.gradient(price, vols, config)
 extrema(gradient)
 ```
+
+By default ForwardDiff works on groups of up to 12 inputs, and calls the function once for each group. Here each call contains a calibration, so one group for all the inputs is faster. `ForwardDiff.gradient(price, vols)` gives the same numbers.
+
+One group needs more memory in a long simulation: every simulated value carries all the derivatives. With 100 inputs, 10,000 paths of 50 steps take about 0.4 GB, and 50,000 paths of 100 steps about 4 GB. Use a reverse mode there.
 
 ### Mooncake
 

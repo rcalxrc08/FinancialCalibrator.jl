@@ -44,7 +44,7 @@ end
 ForwardDiff.gradient(price, vols)
 ```
 
-The derivatives come from the solution of the calibration, by the implicit function theorem. The optimizer is not differentiated. The sensitivities of a simulated price [have limits](https://rcalxrc08.github.io/FinancialCalibrator.jl/exotics/#Check-the-simulation-first), for barriers and for the Merton and Kou models.
+The derivatives come from the solution of the calibration, by the implicit function theorem. The optimizer is not differentiated. The sensitivities of a simulated price [have limits](https://rcalxrc08.github.io/FinancialCalibrator.jl/exotics/#Check-the-simulation-first), for barriers and for the Merton, Kou and Heston models.
 
 - **Other models and methods**: change the first argument, or the method (Fourier, closed form, Monte Carlo)
 - **Other differentiation packages**: Zygote, Mooncake and Enzyme differentiate `calibrate` too. For many quotes and a simulated price, [Enzyme or Mooncake is faster](https://rcalxrc08.github.io/FinancialCalibrator.jl/backends/)

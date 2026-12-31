@@ -122,7 +122,7 @@ day(name) = Dates.format(Date(first(name, 10)), dateformat"d U yyyy")
 laptop() = replace(BENCH["cpu"], r"\((R|TM)\)| CPU.*" => "")
 measured_note(what, date) = HTML("<p class=\"fc-machine\">$what Measured with version $MEASURED_VERSION on $date, on a laptop ($(laptop())).</p>")
 measured_on() = measured_note("DAX quotes of 22 August 2016.", day(BENCH["measured"]))
-stages_measured_on() = measured_note("The left panel does not include the calibration. The right one is the first gradient of a calibrated model.", "$(day(STAGES)) and $(day(BACKENDS))")
+stages_measured_on() = measured_note("Each gradient contains one calibration.", day(STAGES))
 backends_measured_on() = measured_note("Heston model, <code>NelderMead</code> optimizer. GPU: $(BENCH["scaling"]["device"]).", day(BACKENDS))
 
 # the times in seconds of the lines of a result file that have all of `parts`: the first call and the next ones, the last measurement of each
@@ -167,10 +167,7 @@ save_themes("backends-time") do theme
     stage = "chain, backend outside"
     value = measured(STAGES, ["| FD |", stage], "value")
     times = [measured(STAGES, ["| $id |", stage], "warm") for (_, id) in packages]
-    first_calls = [measured(BACKENDS, ["heston | dax64 | C", "outer $id cond FD x FD y FD"], "first") for id in ("FD", "EnzymeR", "Mooncake", "Zygote")]
-    a = bars(theme, ["one price"; first.(packages)], [value; times]; title = "One gradient, and one price", colors = [theme.quiet; fill(theme.series[1], 3)])
-    b = bars(theme, ["ForwardDiff", "Enzyme", "Mooncake", "Zygote"], first_calls; title = "The first call")
-    plot(a, b; layout = (1, 2), size = (820, 260), background_color = :transparent, left_margin = 6Plots.mm)
+    bars(theme, ["one price"; first.(packages)], [value; times]; title = "Time of one price, and of its gradient in 118 inputs", colors = [theme.quiet; fill(theme.series[1], 3)], size = (760, 240), left_margin = 8Plots.mm)
 end
 
 save_themes("gpu-time") do theme

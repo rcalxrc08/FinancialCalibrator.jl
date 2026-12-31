@@ -123,10 +123,10 @@ more_steps = MonteCarloConfiguration(20_000, 400)
 map(heston_price, (fourier = method, simulation = mc, more_steps = more_steps))
 ```
 
-More time steps bring the simulation closer. Raise them until the two agree, for the derivatives too.
+More time steps bring the price closer, but the derivatives much more slowly. Here the one in the volatility of the variance still has the wrong size with 800 steps ([FinancialMonteCarlo.jl#55](https://github.com/rcalxrc08/FinancialMonteCarlo.jl/issues/55)). Use such a model for the price of an exotic, not for its sensitivities.
 
 These cases need care:
 
 - **Barriers and binary options**: the derivative of a simulation misses the paths that cross the barrier or the strike. [VibratoMonteCarlo.jl](https://github.com/rcalxrc08/VibratoMonteCarlo.jl) has estimators for some of these payoffs.
-- **Merton and Kou**: the derivative in the intensity and in the probabilities of the jumps misses the change in the number of jumps. The sensitivities to the quotes contain it, so they can be wrong by a large factor. For an exotic, take the sensitivities from another model.
+- **Merton and Kou**: the derivative in the intensity of the jumps misses the change in their number, and is wrong by a factor of 2 to 3 on the DAX ([FinancialMonteCarlo.jl#171](https://github.com/rcalxrc08/FinancialMonteCarlo.jl/issues/171)). The sensitivities to the quotes contain it. The derivatives in the other parameters are right. For an exotic, take the sensitivities from another model.
 - **A check by moving a quote**: with NIG and Variance Gamma a small move changes the random numbers, and the difference of two simulations is mostly noise. Compare with a Fourier method instead, as above.
