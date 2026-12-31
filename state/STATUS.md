@@ -1,12 +1,13 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-30
+an agent reads first._ Updated: 2026-12-31
 
-**In flight (2026-12-30), branch `one-calibrate`: 0.9.0, breaking, #129 (D-037, D-038).** `calibrate(model, und, rate, method, surface, vols, settings = CalibrationSettings())` with the arguments of FinancialMonteCarlo, differentiable in the
+**In flight (2026-12-31), branch `one-calibrate`: 0.9.0, breaking, #129 (D-037, D-038, D-039).** `calibrate(model, und, rate, method, surface, vols, settings = CalibrationSettings())` with the arguments of FinancialMonteCarlo, differentiable in the
 quotes, the spot, the dividends and the rates, second derivatives included. Gone: `MarketData`, `CalibratedData`, `CalibrationProblem` with `init`, `solve!` and `with_market`, `sensitivities`, `calibrated_parameters`, `vol_errors`; `adapter` returns
 `(; und, rate, surface, vols, dates)`. The loss prices the surface of its quotes with `solve` on a plan for every method and does not name `AnalyticMethod`. Written: the code and the tests (steps 1 to 8 of the plan). It needs FinancialClosedForms 0.1.10
-(its #23, #14). Next: timings against 0.8.0, the documentation, the release. The small improvements of the solvers are #131.
+(its #23, #14). The derivatives of a calibration no longer use ImplicitDifferentiation (D-039): GPU suite 70 of 70, `core` 287, `models_methods` 227.
+Next: the last timings against 0.8.0, the documentation, the release. The small improvements of the solvers are #131.
 
 **0.8.0 (2026-12-29, LocalRegistry), breaking.** Its notes:
 

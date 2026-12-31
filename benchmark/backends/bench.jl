@@ -8,7 +8,7 @@
 #             host64 | host32 | dev64 | dev32  (flat dividend, so that the same data go to the GPU)
 #   PART      A <backend>                   gradient of the loss and Jacobian of its errors in the variables
 #             B <autodiff> <polish> <opt>   calibrate with these CalibrationSettings, opt NM or LBFGS
-#             C <outer> <conditions> <x> <y> gradient of w' p* through calibrate in the market inputs
+#             C <outer> <conditions> <hessian> gradient of w' p* through calibrate in the market inputs
 #             J <backend>                   full Jacobian ∂p*/∂x of the calibrated parameters in the market inputs
 # The market inputs x: on the host the quotes, the spot, the dividends and the rates; on the device the quotes.
 # Quotes are synthetic (a known model on the DAX strikes and maturities): a well-conditioned optimum.
@@ -136,14 +136,13 @@ elseif part in ("C", "J")
     big = scen == "big"
     calibrated(model, mkt)   # one calibration: the first call below is the compilation of the derivatives
     # Each timing includes the calibration from `model`. A reverse backend calibrates once; ForwardDiff once for each chunk of inputs, so it starts
-    # from the solution, calibrated first. The default chunk: one for all the inputs hits a cliff of DifferentiationInterface's batched pushforward with
-    # ImplicitDifferentiation 0.9.5 (2026-12-10: 8 → 88 ms on the mixture; 234 s to compile 100 tangents)
+    # from the solution, calibrated first.
     start_for(outer) = outer == "FD" ? calibrated(model, mkt).model : model
     if part == "C"
-        outer, cb, xb, yb = ARGS[4], backend(ARGS[5]), backend(ARGS[6]), backend(ARGS[7])
+        outer, cb, hb = ARGS[4], backend(ARGS[5]), backend(ARGS[6])
         gref = big ? Zygote.gradient(x -> dot(Float64.(w), fh(x)), xh)[1] : ForwardDiff.gradient(x -> dot(Float64.(w), fh(x)), xh)
         res = try
-            settings = CalibrationSettings(; conditions_backend = cb, implicit_backends = (x = xb, y = yb))
+            settings = CalibrationSettings(; conditions_backend = cb, hessian_backend = hb)
             function grad()
                 start = start_for(outer)
                 f(x) = dot(w, parameters_at(x, start, mkt, settings))
@@ -154,7 +153,7 @@ elseif part in ("C", "J")
         catch e
             failmsg(e)
         end
-        println("RES | $tag | outer ", ARGS[4], " cond ", ARGS[5], " x ", ARGS[6], " y ", ARGS[7], " | ", res)
+        println("RES | $tag | outer ", ARGS[4], " cond ", ARGS[5], " hessian ", ARGS[6], " | ", res)
     else
         Jref = big ? Zygote.jacobian(fh, xh)[1] : ForwardDiff.jacobian(fh, xh)
         bname = ARGS[4]

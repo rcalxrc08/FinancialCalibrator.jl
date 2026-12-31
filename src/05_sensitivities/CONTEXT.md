@@ -6,7 +6,7 @@ The derivatives of `calibrate` in the market: the quotes, the spot, the dividend
 
 | Load | Why |
 |:--|:--|
-| `sensitivities.jl` | `solution_variables(vols, numbers, calibration)`, the solution as a function of the market, the one function with derivatives (D-038); `curve_numbers` (the spot, a dividend and a rate per maturity), `implicit_solution` and `implicit_function` (ImplicitDifferentiation on the solution), `LinearInputs` (the byproduct, B = ∂ₓ∇ᵧL and H = ∇²ᵧL, #49, D-036), `market_columns` (its columns for the spot, the dividends and the rates), `linear_conditions` (in the inputs and in the variables, D-010, D-036; on the device `inputs_term` reduces B (x - x₀) to host numbers, #50), `solution_and_pullback` (the ChainRules and Mooncake rules), `newton_variables` (more than one level of dual numbers), `CheckedHessianSolver` (D-025) |
+| `sensitivities.jl` | `solution_variables(vols, numbers, calibration)`, the solution as a function of the market, the one function with derivatives (D-038); `curve_numbers` (the spot, a dividend and a rate per maturity), `SolutionDerivatives` (the factors of the Hessian, the Jacobian of the errors, the mixed derivatives in the other numbers: D-039), `market_columns` (the last ones), `solution_tangent` and `solution_cotangents` (the two products of every rule; on the device `quotes_term` reduces to host numbers, #50), `solution_and_pullback` (the ChainRules and Mooncake rules), `newton_variables` (more than one level of dual numbers), `warn_if_not_minimum` (D-025) |
 | `references/sensitivities.md` | backends verified, the methods whose derivatives are wrong (Cos on VG/NIG) |
 | `references/autodiff.md` | the outer and inner backends, the Enzyme rules of the extension |
 | `ext/CONTEXT.md` | when touching the Enzyme or Mooncake rules |
@@ -15,9 +15,8 @@ The derivatives of `calibrate` in the market: the quotes, the spot, the dividend
 
 - `calibrate` is differentiated through one function, `solution_variables(vols, numbers, calibration, ...)` (D-038): dual numbers in its body, a ChainRules rule next to it, the rules of Enzyme and Mooncake in `ext/`. More than one level of
   dual numbers: `newton_variables`.
-- The optimizer is never differentiated: ImplicitDifferentiation applies ∂x*/∂v = −(∂ₓ∇ₓL)⁻¹ ∂ᵥ∇ₓL at the solution.
-- The inputs are one flat vector: the quotes, maturity by maturity (#25), the spot, then a dividend and a zero rate per maturity. The solution is at those of the calibration, so the
-  solver only returns it, with H and B.
+- The optimizer is never differentiated: ∂y*/∂x = −(∂ᵧ∇ᵧL)⁻¹ ∂ₓ∇ᵧL at the solution (D-039).
+- The inputs are two vectors: the quotes, maturity by maturity (#25), and the spot, then a dividend and a zero rate per maturity. Only the derivatives that are asked are computed: none in a constant one.
 - The `Calibration` and the settings are constants for every backend: `NoTangent` for Mooncake, `inactive_type` for Enzyme. `check_differentiable`: the calibration ended at parameters
   that can be priced.
 - `market_columns` differentiates the market inside and the variables outside: the other nesting was wrong with

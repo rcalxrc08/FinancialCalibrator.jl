@@ -21,14 +21,13 @@ const CONSTANTS = (
     # the calibration itself: its derivatives are those of its solution (solution_variables)
     default_settings,
     calibrate_values,
-    diagnostics_beside,
-    implicit_solution
+    diagnostics_beside
 )
 
 # Not marked @non_differentiable: the rules of loss call it outside of what they differentiate.
 const NOT_CHAINRULES = (priceable,)
 # Not inactive for Enzyme, which finds them constant by itself: with rules for the parts of the cache the gradients of the loss take the same time, in reverse
 # and in forward mode (closed forms and a Fourier method on DAX, Julia 1.13.4). diagnostics_beside has a rule inside, for the shadow of the volatilities.
-const NOT_ENZYME = (loss_spot, loss_plan, loss_surface, loss_quotes, loss_vols, calibration_plan, loss_cache, check_prices, check_differentiable, diagnostics_beside, implicit_solution)
+const NOT_ENZYME = (loss_spot, loss_plan, loss_surface, loss_quotes, loss_vols, calibration_plan, loss_cache, check_prices, check_differentiable, diagnostics_beside)
 # Not a primitive of Mooncake: the rule of loss calls it on the primal values, outside of what it differentiates, and it returns a Bool.
 const NOT_MOONCAKE = (priceable,)

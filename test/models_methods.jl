@@ -128,7 +128,7 @@ per_maturity(v, ranges) = [v[r] for r in ranges]
             # the market inside, the parameters outside (the other way round needs FinancialToolbox 0.8.11)
             ∂g_∂x = transpose(ForwardDiff.jacobian(q -> ForwardDiff.gradient(x -> L(q, x), x0), p))
             @test J ≈ -(H \ ∂g_∂x) rtol = 1e-9
-            # reverse mode, and a lazy cotangent (sum): ImplicitDifferentiation must not insist on the type it prepared the pullback with
+            # reverse mode, and a lazy cotangent (sum)
             w = collect(1.0:length(p))
             exact_gradient = transpose(J) * w
             @test Zygote.gradient(x -> dot(w, calibrated(x)), x0)[1] ≈ exact_gradient rtol = 1e-10
@@ -141,11 +141,11 @@ per_maturity(v, ranges) = [v[r] for r in ranges]
             # other backends inside, for the conditions and for how they are differentiated in the market. Enzyme's gradient comes as its TupleArray
             # (JuliaDiff/DifferentiationInterface.jl#754), converted (#61).
             inside(settings) = Zygote.gradient(x -> dot(w, calibrated(x, settings)), x0)[1]
-            @test inside(CalibrationSettings(implicit_backends = (x = mc, y = AutoForwardDiff()))) ≈ exact_gradient rtol = 1e-10
+            @test inside(CalibrationSettings(hessian_backend = AutoForwardDiff())) ≈ exact_gradient rtol = 1e-10
             # finite differences everywhere, the default without ForwardDiff: the Hessian of the loss is a difference of differences, whose error (1e-7) the conditioning of
             # the calibration multiplies: 1e-7 on Black–Scholes, 5e-3 on Variance Gamma. With the default step of the outer one its noise was as large as the derivatives.
             finite = AutoFiniteDiff()
-            everywhere = CalibrationSettings(autodiff = finite, polish_backend = finite, conditions_backend = finite, implicit_backends = (x = finite, y = finite))
+            everywhere = CalibrationSettings(autodiff = finite, polish_backend = finite, conditions_backend = finite, hessian_backend = finite)
             @test inside(everywhere) ≈ exact_gradient rtol = (name == "BlackScholes" ? 1e-5 : 2e-2) atol = 1e-8
             if name == "BlackScholes"
                 @test DI.gradient(x -> dot(w, calibrated(x)), enzyme(Enzyme.Forward), x0) ≈ exact_gradient rtol = 1e-10

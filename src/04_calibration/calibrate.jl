@@ -156,9 +156,13 @@ end
 # (errors only passed on: without the type parameter Julia compiles this for ::Function, and DI.jacobian dispatches at
 # run time)
 function normal_equations(errors::F, prep, backend, x, e) where {F}
-    J = DI.jacobian(errors, prep, backend, x)
+    J = beside_residuals(DI.jacobian(errors, prep, backend, x), e)
     return J, Array(transpose(J) * J), Array(transpose(J) * e)
 end
+# The Jacobian where the residuals live: a reverse backend builds the one of residuals on the device on the host, as x
+beside_residuals(J, e) = J
+beside_residuals(J::Matrix, e::Array) = J
+beside_residuals(J::Matrix, e::AbstractArray) = copyto!(similar(e, eltype(J), size(J)), J)
 # The same, or nothing where the Jacobian cannot be computed although the residuals can: at a point where the
 # parametrization saturates the dual numbers leave the domain of the model. ForwardDiff 1 compares duals with their
 # partials at a boundary, so a probability 1/(1 + e^{-x}) that underflows to 0 with NaN partials fails `0 <= p` (Kou), and
