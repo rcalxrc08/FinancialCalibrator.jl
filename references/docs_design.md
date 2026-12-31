@@ -1,31 +1,64 @@
 # Documentation design
 
-_The Documenter site: design system, figures, home page, benchmarks._ (Layer 3 reference: stable facts, loaded only when a stage CONTEXT.md lists it.)
+_The Documenter site: who reads it, what each page is for, how it looks._ (Layer 3 reference: stable facts, loaded only when a stage CONTEXT.md lists it.)
 
-The documentation is Documenter.jl: hero on `index.md`, figures computed at build time by `docs/figures.jl` in a light and a dark variant (the dark one in the Dark Quant colours), from the `@example`
-blocks of the pages run in a module of their own.
+## The reader
 
-- The design is shared by the docs of all the rcalxrc08 packages (identical copies, edit them together): `assets/style.css` (Dark Quant palette of rcalxrc08.github.io), `theme.js` (the theme of the system, unless the reader picks one), `figures.css`,
-  `site.css`, `home.css` (the landing page) and `page.js`, which lists the sections of a page on the right of a wide screen. Its rules (2026-12-28):
-    - text at about 75 characters a line (`--fc-measure`), code, tables, figures and formulas across the column (`--fc-column`): lines of code up to about 90 characters, or they scroll;
-    - one colour for links, underlined in the text; inline code without colour; no numbers, chips or strips of links by hand;
-    - table headers as they are written, never in capitals (ε, σ); a table first where the reader chooses;
-    - statements as `!!! theorem "…"` or `!!! definition "…"`, a long proof or a long table as `!!! details "…"`;
-    - the home page: what it is, how to start, the mathematics in short, then the rest.
-- The sidebar groups the pages into Guides and Reference with short names (`make.jl`). `backends.md` starts from the recommendation: keep the defaults. One table compares `autodiff`, with the default polish; the reasons and the
-  long tables are folded.
-- The closed forms are the subject of FinancialClosedForms.jl: the page `closed_form.md` and its Dupire check moved there (2026-12-28), and its address leads there (`make.jl`).
-- The guides get their key numbers from hidden `@example` blocks calling `Main.DocumentationFigures` (`calibration_tiles`, `exotic_tiles`, `engine_table`, `settings_table`) and their extra figures (singular values, ∂p*/∂v) from
-  `docs/pages.jl`; `page_module` skips those callback blocks.
-- `migration.md`, From 0.8 to 0.9, has every old name next to the new call; `run_tables` in `docs/pages.jl` runs the new calls at build time.
-- `comparison.md` (ORE, DAL, finmath-lib, QuantLibAAD, stochastic-rs, Hedgehog.jl; surveyed 2026-11-15, features only, no quality or speed claims) has the text of "Similar packages" in `README.md`: edit both together.
-- The home page (`index.md`, sidebar name "Home") is raw HTML sections styled by `home.css` (scoped with `.content:has(.fc-hero)`, `fc-` classes; the hero opens a `<div>` in one `@raw html` block and closes it in the next, around
-  the Markdown `#` title), figures and numbers from `docs/home.jl` (included by `figures.jl`): a Heston calibration to DAX drawn as a perspective SVG (`surface_svg`, hand written, painter's algorithm), smiles, residuals, ∂p*/∂v
-  heatmaps, a loss landscape (shown full width one at a time, behind tabs made of radio buttons and CSS, no script), and the benchmark charts. The stat tiles and the engines table are `HTML` returned by hidden `@example` blocks.
-- Benchmarks are **not** timed at build time: `benchmark/home_page.jl` is run by hand on the laptop (i7-8550U, MX150) and writes `docs/src/assets/benchmarks.toml`, which the build reads; the AD chart is the table of `backends.md`
-  (`AD_TABLE` in `home.jl`). The palette is blue, teal, amber, cyan, green (`VIZ` in `home.jl`, `THEMES` in `figures.jl`), darker steps in the light theme. `figures.css` hides the other theme's figure with `.content img[...]`
-  selectors (the themes' `.content figure img` rule otherwise showed both).
-- Local preview with pretty URLs: `CI=true julia --project=docs docs/make.jl`, then serve `docs/build` over HTTP. `.github/workflows/DeployPage.yml` builds the site, on a pull request too (artifact `docs-preview`), and publishes `master` with
-  `actions/deploy-pages` (the Pages source of the repository must be "GitHub Actions").
-- The logo and favicon are drawn by `etc/logo.jl` (Luxor, run in a temporary environment): a bird whose wings are a Heston vol surface, a smile fitted to quotes, loss level sets with the Levenberg–Marquardt path; `docs/make.jl`
-  copies them into the assets.
+A quant or a Julia programmer with quotes of European options, a model to fit, and a contract to price and hedge. In the first minute they want to know what the package does, whether it is for them and how to start.
+
+What the package does and similar ones do not, in the order the pages show it, each with code and its result:
+
+1. The calibration is a differentiable function of the quotes: one gradient goes from an exotic to every quote, by the package of the reader's choice, without a rule of their own.
+2. The derivatives are exact at the solution, by the implicit function theorem: they agree with a new calibration, and no optimizer is differentiated.
+3. The model and the pricing method are arguments of one function, `calibrate`, with those of `pricer`.
+4. The spot, the dividends and the rates go the same way, and so do second derivatives with ForwardDiff.
+
+## The pages
+
+One job for each page ([Diataxis](https://diataxis.fr)): a tutorial, how-to guides, an explanation, a reference. `make.jl` has their order.
+
+| Page | The question it answers |
+|:--|:--|
+| `index.md` | What is it, and is it for me? |
+| `tutorial.md` | How do I go from quotes to the risk of an exotic? |
+| `quotes.md` | How do I give it my quotes? |
+| `methods.md` | Which pricing method? |
+| `calibration.md` | How do I check and adjust a calibration? |
+| `exotics.md` | How do I compute sensitivities, and when are they wrong? |
+| `backends.md` | Which differentiation package? |
+| `gpu.md` | `Float32` or a GPU? |
+| `migration.md` | What replaces a name of version 0.8? |
+| `mathematics.md` | Why does it work? All the mathematics is here, linked from where it is used |
+| `api.md`, `comparison.md`, `references.md` | Reference |
+
+- The advice on the chunks of ForwardDiff is in `backends.md` alone (#136).
+- `comparison.md` has the similar packages; `README.md` links to it.
+- An address never disappears: `make.jl` writes a page that leads to the new place.
+
+## Rules for the content
+
+- The answer first, then the reason. A title says what the reader does.
+- Plain English for readers who are not native speakers: short sentences, active voice, `you`. No superlatives, no marketing words.
+- A detail that does not change what the reader does goes away: internal names, single timings, history of versions.
+- A table only where the reader looks something up: one question, two or three columns, one unit in each column, plain headers. A comparison of numbers is a chart; a choice is a list with the case first.
+- No result is typed. It comes from an `@example` block, or from the measurements: `docs/src/assets/benchmarks.toml` and the last files of `benchmark/backends/results/`. The text says what the numbers mean, so that new ones need no new text.
+- Every `@example` block runs in the build. A `julia` block is code for a package that is not in `docs/Project.toml` (Zygote, Mooncake, Enzyme, CUDA, FinancialClosedForms): run it by hand after a change of the API.
+- An example uses one model, but no rule is written for one model where any works. NIG leads: its simulation has the prices and the derivatives of its Fourier prices. Heston at the DAX parameters needs many more time steps than an example can take.
+
+## Rules for the look
+
+- The palette is Dark Quant (`assets/style.css`), light and dark; the theme of the system, unless the reader picks one (`theme.js`). The logo and the favicon come from `etc/`.
+- The first paragraph after a title is the summary of the page, larger. No label above a title, no capitals, no arrows after links.
+- Text at about 75 characters a line (`--fc-measure`); code, tables, figures and formulas across the column (`--fc-column`). Code on the pages at most 90 characters a line, on the home page 62.
+- One colour for links, underlined in the text; inline code without colour.
+- The home page has one picture, of the result of the code next to it: the calibrated surface with a dot at each quote, coloured and sized by the sensitivity of the exotic. It is the only decorated element of the site.
+- A figure has one message, in its title. Blue, teal, amber in this order; grey for context; blue below zero and amber above. Values at the ends of the bars. Text in the colours of the text, never of the data.
+- On a phone a figure and a table of numbers scroll inside their frame, never the page. A table of code (`migration.md`) stacks its columns.
+
+## How it is built
+
+- `figures.jl` (themes, `page_module`), `home.jl` (the picture of the home page, an SVG written by hand) and `pages.jl` (the other figures) draw from the variables of the `@example` blocks, run in a module of their own, in a light and a dark variant. `figures.css` shows the one of the theme.
+- `run_tables` in `pages.jl` runs the new calls of `migration.md` at build time.
+- Benchmarks are not timed at build time: `benchmark/home_page.jl` and `benchmark/backends/` are run by hand. `MEASURED_VERSION` in `pages.jl` is the version they were run with.
+- `style.css`, `site.css`, `home.css`, `figures.css`, `theme.js` and `page.js` are identical in the docs of all the rcalxrc08 packages: edit them together.
+- Local preview: `CI=true julia --project=docs docs/make.jl`, then serve `docs/build` over HTTP. `.github/workflows/DeployPage.yml` builds the site, on a pull request too (artifact `docs-preview`), and publishes `master`.
