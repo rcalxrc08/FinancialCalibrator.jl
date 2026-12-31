@@ -52,9 +52,9 @@ derivative), so it is not calibrated. Any other model searches over its paramete
 
 The starting point must satisfy the constraints strictly: a parameter on the boundary has no finite variable.
 """
+default_parametrization(::FinancialMonteCarlo.BaseProcess) = Parametrization()
 # The parameters are an SVector, never a literal [...]: Julia allocates such a small array inline, and Enzyme lets the garbage collector see its shadow before the length and the address of the data are
 # written (EnzymeAD/Enzyme.jl#3698). The gradient of an exotic through a Heston calibration crashed the process, now and then (D-042).
-default_parametrization(::FinancialMonteCarlo.BaseProcess) = Parametrization()
 default_parametrization(::FinancialMonteCarlo.BlackScholesProcess) = Parametrization(x -> exp.(x), p -> [log(p.σ)])
 default_parametrization(::FinancialMonteCarlo.MertonProcess) = Parametrization(x -> SVector(exp(x[1]), exp(x[2]), x[3], exp(x[4])), p -> [log(p.σ), log(p.λ), p.μ_jump, log(p.σ_jump)])
 default_parametrization(::FinancialMonteCarlo.KouProcess) = Parametrization(x -> SVector(exp(x[1]), exp(x[2]), inv(1 + exp(-x[3])), 1 + exp(x[4]), exp(x[5])), p -> [log(p.σ), log(p.λ), log(p.p / (1 - p.p)), log(p.λ₊ - 1), log(p.λ₋)])
