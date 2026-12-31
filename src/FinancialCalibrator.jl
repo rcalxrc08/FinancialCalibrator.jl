@@ -14,6 +14,7 @@ import FinancialMonteCarlo: pricer
 import CommonSolve: init, solve
 import FinancialMonteCarlo: with_model, with_market
 # a smile per maturity in one flat vector, the layout of FinancialMonteCarlo's OptionSurface (#25); flatview re-exported
+using StaticArrays: SVector
 using ArraysOfArrays: ArraysOfArrays, VectorOfVectors, VectorOfArrays, flatview, fused, innerlengths
 
 # Directory containing the bundled example market data.
