@@ -17,6 +17,7 @@ blocks of the pages run in a module of their own.
 - The closed forms are the subject of FinancialClosedForms.jl: the page `closed_form.md` and its Dupire check moved there (2026-12-28), and its address leads there (`make.jl`).
 - The guides get their key numbers from hidden `@example` blocks calling `Main.DocumentationFigures` (`calibration_tiles`, `exotic_tiles`, `engine_table`, `settings_table`) and their extra figures (singular values, ∂p*/∂v) from
   `docs/pages.jl`; `page_module` skips those callback blocks.
+- `migration.md`, From 0.8 to 0.9, has every old name next to the new call; `run_tables` in `docs/pages.jl` runs the new calls at build time.
 - `comparison.md` (ORE, DAL, finmath-lib, QuantLibAAD, stochastic-rs, Hedgehog.jl; surveyed 2026-11-15, features only, no quality or speed claims) has the text of "Similar packages" in `README.md`: edit both together.
 - The home page (`index.md`, sidebar name "Home") is raw HTML sections styled by `home.css` (scoped with `.content:has(.fc-hero)`, `fc-` classes; the hero opens a `<div>` in one `@raw html` block and closes it in the next, around
   the Markdown `#` title), figures and numbers from `docs/home.jl` (included by `figures.jl`): a Heston calibration to DAX drawn as a perspective SVG (`surface_svg`, hand written, painter's algorithm), smiles, residuals, ∂p*/∂v
