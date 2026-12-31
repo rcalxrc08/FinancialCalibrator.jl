@@ -96,7 +96,7 @@ if part == "A"
     Jref = Array(ForwardDiff.jacobian(E, x0))
     _, _, tv = timed(() -> L(x0))
     for (what, f, ref, op) in (("loss gradient", L, gref, DI.gradient), ("errors Jacobian", E, Jref, DI.jacobian))
-        res = try
+        local res = try
             prep = what == "loss gradient" ? DI.prepare_gradient(f, b, x0) : DI.prepare_jacobian(f, b, x0)
             g, t1, t = timed(() -> op(f, prep, b, x0))
             err = norm(Array(g) - ref) / norm(ref)
@@ -141,7 +141,7 @@ elseif part in ("C", "J")
     if part == "C"
         outer, cb, hb = ARGS[4], backend(ARGS[5]), backend(ARGS[6])
         gref = big ? Zygote.gradient(x -> dot(Float64.(w), fh(x)), xh)[1] : ForwardDiff.gradient(x -> dot(Float64.(w), fh(x)), xh)
-        res = try
+        local res = try
             settings = CalibrationSettings(; conditions_backend = cb, hessian_backend = hb)
             function grad()
                 start = start_for(outer)
@@ -157,7 +157,7 @@ elseif part in ("C", "J")
     else
         Jref = big ? Zygote.jacobian(fh, xh)[1] : ForwardDiff.jacobian(fh, xh)
         bname = ARGS[4]
-        res = try
+        local res = try
             function jac()
                 start = start_for(bname)
                 pstar(x) = parameters_at(x, start, mkt)

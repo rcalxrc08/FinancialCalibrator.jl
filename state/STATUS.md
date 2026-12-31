@@ -7,7 +7,7 @@ an agent reads first._ Updated: 2026-12-31
 quotes, the spot, the dividends and the rates, second derivatives included. Gone: `MarketData`, `CalibratedData`, `CalibrationProblem` with `init`, `solve!` and `with_market`, `sensitivities`, `calibrated_parameters`, `vol_errors`; `adapter` returns
 `(; und, rate, surface, vols, dates)`. The loss prices the surface of its quotes with `solve` on a plan for every method and does not name `AnalyticMethod`. Written: the code and the tests (steps 1 to 8 of the plan). It needs FinancialClosedForms 0.1.10
 (its #23, #14). The derivatives of a calibration no longer use ImplicitDifferentiation (D-039): GPU suite 70 of 70, `core` 287, `models_methods` 227.
-The small improvements of the polish are in (#131). Timed against 0.8.0 (D-037): calibrations 0.94 to 1.03. Next: the first call and the stages, Reactant and Float32, #85, the pull request, the release.
+The small improvements of the polish are in (#131). Timed against 0.8.0 (D-037): calibrations 0.94 to 1.03. The parameters, the loss and the volatilities are those of 0.8.0 bit for bit in 20 cases (`Float64`, `Float32`). GPU suite 70 of 70, Reactant 9 of 9 on the CPU and on CUDA. Pull request #135. Next: the benchmarks of the documentation (12 hours, ask the author first), the release (ask the author).
 
 **0.8.0 (2026-12-29, LocalRegistry), breaking.** Its notes:
 
