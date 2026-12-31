@@ -318,7 +318,7 @@ per_maturity(v, ranges) = [v[r] for r in ranges]
         quotes = copy(vols)
         price(q, v, constant) = q[1] * sigma(one_of(constant, v, q[end] .* v))
         in_scale = dot(ForwardDiff.gradient(sigma, vols), vols)
-        @testset "constant: $constant, $mode, $n inputs" for constant in (true, false), mode in (Enzyme.Reverse, Enzyme.Forward), n in 1:2
+        @testset "constant: $constant, $mode, $n inputs" for constant in (true, false), mode in (Enzyme.Reverse, Enzyme.Forward), n = 1:2
             in_quotes = constant ? 0.0 : in_scale
             exact = n == 1 ? [start.σ + in_quotes] : [start.σ, in_quotes]
             @test collect(first(Enzyme.gradient(Enzyme.set_runtime_activity(mode), Enzyme.Const(price), ones(n), Enzyme.Const(quotes), Enzyme.Const(constant)))) ≈ exact rtol = 1e-8

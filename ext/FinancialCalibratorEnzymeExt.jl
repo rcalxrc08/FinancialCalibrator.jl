@@ -47,7 +47,7 @@ end
 
 function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(solution_variables)}, ::Type{<:Annotation}, (derivatives, shadows), vols::Annotation{<:AbstractVector}, numbers::Annotation{<:AbstractVector}, calibration::Annotation{<:Calibration})
     shadows === nothing && return (nothing, nothing, nothing)
-    for i in 1:width(config)
+    for i = 1:width(config)
         dy = direction(shadows, i)
         dvols, dnumbers = solution_cotangents(derivatives, dy)
         dvols === nothing || (direction(vols.dval, i) .+= dvols)
