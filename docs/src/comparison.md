@@ -27,8 +27,8 @@
   American options, Greeks with ForwardDiff, implied volatility calibration.
 
 FinancialCalibrator.jl differentiates through the calibration itself (implicit function theorem): the sensitivity of
-any contract priced with the calibrated model to every quote is one gradient, with ForwardDiff, Zygote, Mooncake or
-Enzyme, with the smiles priced on the CPU or on CUDA arrays.
+any contract priced with the calibrated model to every quote is one gradient, with ForwardDiff, Mooncake or
+Enzyme, and with Zygote where the contract is not priced by simulation. The smiles are priced on the CPU or on CUDA arrays.
 
 ## Which of them differentiate the calibration
 

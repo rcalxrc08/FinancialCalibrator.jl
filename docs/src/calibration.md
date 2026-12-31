@@ -284,7 +284,7 @@ a function of them has a derivative of zero.
 
 ### Which package to differentiate with
 
-- **Many inputs, few outputs: a reverse mode.** The gradient of one number in all the quotes of a surface, with Zygote, Mooncake or Enzyme, runs one calibration, however many the quotes are.
+- **Many inputs, few outputs: a reverse mode.** The gradient of one number in all the quotes of a surface, with Zygote, Mooncake or Enzyme, runs one calibration, however many the quotes are. Zygote does not differentiate a Monte Carlo simulation: for an exotic priced by one, Mooncake or Enzyme.
 - **Few inputs, or second derivatives: ForwardDiff.** It runs one calibration for each chunk of up to 12 inputs, so start it from `res.model`. It is the only one with second derivatives.
 
 The first case is the same function under another backend, here through [DifferentiationInterface.jl](https://github.com/JuliaDiff/DifferentiationInterface.jl):
