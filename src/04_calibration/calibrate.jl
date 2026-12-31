@@ -33,7 +33,9 @@ end
 unresolved_simplex(state) = false
 function unresolved_simplex(state::Optim.NelderMeadState)
     best = first(state.simplex)
-    return all(x -> maximum(abs.(x .- best) ./ (1 .+ abs.(best))) <= sqrt(eps(eltype(best))), state.simplex)
+    tolerance = sqrt(eps(eltype(best)))
+    # a NaN fails the comparison: not resolved
+    return all(x -> all(i -> abs(x[i] - best[i]) / (1 + abs(best[i])) <= tolerance, eachindex(x, best)), state.simplex)
 end
 # Whether the first stage ended as it should. Its own callback, that of the default options, is a stop at the rounding, not a failure.
 stage_converged(result, options) = Optim.converged(result) || options === DEFAULT_OPTIONS && result.stopped_by.callback
@@ -157,7 +159,8 @@ end
 # run time)
 function normal_equations(errors::F, prep, backend, x, e) where {F}
     J = beside_residuals(DI.jacobian(errors, prep, backend, x), e)
-    return J, Array(transpose(J) * J), Array(transpose(J) * e)
+    # convert, not Array, which copies the products of the CPU too
+    return J, convert(Array, transpose(J) * J), convert(Array, transpose(J) * e)
 end
 # The Jacobian where the residuals live: a reverse backend builds the one of residuals on the device on the host, as x
 beside_residuals(J, e) = J
@@ -184,9 +187,10 @@ end
 function polish_step(A, S, damping, g)
     H = A + S
     factors = cholesky(Symmetric(H + damping); check = false)
-    issuccess(factors) || (H = A)
-    δ = issuccess(factors) ? -(factors \ g) : -((A + damping) \ g)
-    return δ, H, -(dot(g, δ) + dot(δ, H * δ) / 2)
+    positive = issuccess(factors)
+    positive || (H = A)
+    δ = positive ? -(factors \ g) : -((A + damping) \ g)
+    return δ, H, -(dot(g, δ) + dot(δ, H, δ) / 2)
 end
 # S ≈ Σ eᵢ ∇²eᵢ, the part of the Hessian of the loss that JᵀJ leaves out, from the last step δ: y = J(x + δ)ᵀe - J(x)ᵀe, both with
 # the residuals e at x + δ, is S δ to first order, and needs no other pricing. A symmetric update of rank one, as the secant
@@ -194,11 +198,11 @@ end
 # constant factor, 0.18 for Variance Gamma and 0.37 for Heston on DAX, 7 and 13 Jacobians; with it 4 and 6 (D-024).
 # Forgotten where it exceeds JᵀJ along the step: Gauss-Newton would diverge there, so y is the noise of a finite difference Jacobian.
 function residual_curvature(S, A, y, δ)
-    abs(dot(y, δ)) < dot(δ, A * δ) || return zero(S)
+    abs(dot(y, δ)) < dot(δ, A, δ) || return zero(S)
     w = y - S * δ
     curvature = dot(w, δ)
     abs(curvature) > sqrt(eps(eltype(S))) * norm(w) * norm(δ) || return S
-    return S + w * transpose(w) / curvature
+    return S .+ w .* transpose(w) ./ curvature
 end
 
 # Whether a step from the residuals e to e_new is accepted, with g = Jᵀe the gradient at the current point and g_new that
@@ -216,7 +220,8 @@ end
 # the decrease that the next step promises has not halved: a few steps, down to the noise of the gradient.
 function step_accepted(e, e_new, g, g_new, phase)
     S = sum(abs2, e)
-    change = sum((e_new .- e) .* (e_new .+ e))
+    # lazy: no vector on the CPU, one reduction on the device, and still a pairwise sum
+    change = sum(Broadcast.instantiate(Broadcast.broadcasted((a, b) -> (b - a) * (b + a), e, e_new)))
     phase === nothing && change < 0 && return true, phase
     start = phase === nothing ? S : phase
     accepted = S + change <= (1 + sqrt(eps(typeof(S)))) * start && norm(g_new) < norm(g) / 2
@@ -271,7 +276,8 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
     for _ = 1:iterations
         # a Jacobian that is not finite (an overflow in the derivatives of the pricer) gives no direction: stop here
         all(isfinite, A) && all(isfinite, g) || break
-        D = Diagonal(max.(diag(A), eps(T) * maximum(diag(A))))
+        d = diag(A)
+        D = Diagonal(max.(d, eps(T) * maximum(d)))
         # the rounding floor of the loss, against which promised is compared: the decrease that the quadratic model promises
         floor_of_loss = sqrt(eps(T)) * sum(abs2, e) / 2
         # Next to the solution the damping only delays the steps below, by one to three Jacobians on DAX: no damping where the
@@ -301,7 +307,7 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
         end
         valid = e_new !== nothing && all(isfinite, e_new)
         # the gradient at the trial point with the Jacobian at x
-        g_frozen = valid ? Array(transpose(J) * e_new) : g
+        g_frozen = valid ? convert(Array, transpose(J) * e_new) : g
         accepted, phase = valid ? step_accepted(e, e_new, g, g_frozen + S * δ, phase) : (false, phase)
         if accepted
             x, x_trial, e, μ = x_trial, x, e_new, max(μ / 3, undamped)
@@ -312,7 +318,8 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
             equations = normal_equations_or_nothing(errors, prep, backend, x, e)
             equations === nothing && break
             J, A, g = equations
-            S = residual_curvature(S, A, g - g_frozen, T.(δ))
+            # μ is a Float64 by default, and so is then the step of a Float32 x: S keeps its type
+            S = residual_curvature(S, A, g - g_frozen, convert(Vector{T}, δ))
             phase === nothing || (μ = min(μ, undamped))
         else
             # no step decreases the loss: the rounding floor of the volatilities. A larger μ only shortens the step, so
