@@ -79,8 +79,9 @@ DifferentiationInterface.gradient(exotic, AutoEnzyme(; mode = Enzyme.Reverse), v
 ```
 
 The derivatives come from the solution, by the implicit function theorem: the optimizer is not differentiated. Only `res.model` carries them, the diagnostics are plain numbers (their
-derivatives are zero). The strikes and the maturities have none: an error for dual numbers. For the many quotes of a surface use a reverse mode; ForwardDiff calibrates once for each chunk of
-directions, so start it from the solution. ForwardDiff gives second derivatives too.
+derivatives are zero). The strikes and the maturities have none: an error for dual numbers. Start a differentiated calibration from the solution. ForwardDiff calibrates once for each chunk
+of inputs, so give it all the inputs in one, `ForwardDiff.Chunk{length(vols)}()`; it gives second derivatives too. For many quotes and a price by simulation a reverse mode is faster
+and needs less memory.
 
 # Arguments
 - `model`: the model; its parameters are the start of the search, and have no derivatives.

@@ -29,7 +29,7 @@ The volatility errors of a model at the quotes, for its parameters, and the loss
   other exception propagates.
 - The `try` of `loss` stays out of what Zygote and Mooncake differentiate: `loss_value` is the loss without it, and the
   rules of `loss` (the `rrule` in `loss.jl`, the Mooncake one in `ext/`) run the `try` around its reverse pass (#40).
-  Change the three together. A numerical failure is thrown only if it is one of the derivatives alone (`priceable`, #42), decided in the
+  The `rrule` states its types (`LossPullback`, `value::R`): without them the gradient of Zygote is not inferred. Change the three together. A numerical failure is thrown only if it is one of the derivatives alone (`priceable`, #42), decided in the
   arithmetic that failed: dual numbers again with zero partials, not plain floats, which round differently (#98); a failure on
   plain floats, and of the forward pass of a reverse rule, is one of the values (`Inf`); on a `NaN` the plain values decide. In
   `loss` that check stays after the `try`, never in the `catch` (Enzyme runtime activity).

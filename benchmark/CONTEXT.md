@@ -9,6 +9,7 @@ The suite that AirspeedVelocity.jl compares on every pull request (D-026), and t
 | `benchmarks.jl` | `SUITE[model][task]`: whole calibrations on DAX, the loss and its gradients (ForwardDiff, Mooncake), the sensitivities (ForwardDiff, Zygote), for four models each on its method |
 | `Project.toml` | the environment of the suite, without CUDA nor Enzyme: every pull request installs it |
 | `home_page.jl` | writes `docs/src/assets/benchmarks.toml`: method settings, optimizers, pricing engines, scaling with the strikes on the host and the device (home page and `docs/src/backends.md`) |
+| `similar_packages.jl` | Heston on the market of the QuantLibAAD sample (#65, linked by `docs/src/comparison.md`): the calibration, its derivatives, and every quote moved in turn. By hand, one process for each setting |
 | `backends/bench.jl` | every AD backend: one case per process, with its scenario, arrays, part (A loss/Jacobian, B `calibrate`, C gradient through `calibrate`, J its Jacobian) and backends, from its header |
 | `backends/stages.jl` | the chain from the market data to an exotic cut into stages, one model and one backend per process: which stage costs what with each backend ("From the market to an exotic" in `docs/src/backends.md`) |
 | `backends/run_all.sh` | the list of cases of every table of `docs/src/backends.md`, each in a fresh process with a 3000 s timeout; skips cases whose log already has a result |

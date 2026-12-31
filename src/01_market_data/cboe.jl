@@ -164,5 +164,5 @@ function cboe_raw_market_data(chain, root, r, moneyness)
     end
     isempty(rates) && throw(ArgumentError("no expiry of root $root has a quote with moneyness from $(moneyness[1]) to $(moneyness[2])"))
     spot = [Dict("referenceDate" => ref, "value" => S0)]
-    return RawMarketData(refDate, JSON.json(spot), JSON.json(rates), JSON.json(dividends), JSON.json(vols), CBOE_BASIS)
+    return RawMarketData(JSON.json(spot), JSON.json(rates), JSON.json(dividends), JSON.json(vols), CBOE_BASIS)
 end

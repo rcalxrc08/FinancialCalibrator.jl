@@ -9,10 +9,9 @@ the result into the arguments of [`calibrate`](@ref).
 """
 function retriever(calId::CalibrationID, ::IOFileInputStrategy)
     (; underlying, refDate, currency) = calId
-    refDay = parse_ref_date(refDate)   # first: a malformed date fails here, not as a missing file
     # the files of data/json are named <kind><underlying or currency><refDate>.json, e.g. SpotDax22Aug2016.json
     read_json(kind, name) = read(joinpath(DATA_DIR, kind * name * refDate * ".json"), String)
-    return RawMarketData(refDay, read_json("Spot", underlying), read_json("Rf", currency), read_json("ImplDiv", underlying), read_json("Volatility", underlying))
+    return RawMarketData(read_json("Spot", underlying), read_json("Rf", currency), read_json("ImplDiv", underlying), read_json("Volatility", underlying))
 end
 
 # The reference date of a CalibrationID, `22Aug2016`: the format of the names of the data files, and the one the CBOE

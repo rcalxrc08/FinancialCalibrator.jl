@@ -5,7 +5,6 @@
         id = CalibrationID("Dax", "22Aug2016", "EUR")
         raw = retriever(id, IOFileInputStrategy())
         @test raw isa RawMarketData
-        @test raw.refDate == Date(2016, 8, 22)
         # the same id by keywords or with a Date; swapped or malformed arguments fail at once (#6)
         @test CalibrationID(currency = "EUR", underlying = "Dax", refDate = "22Aug2016") == id
         @test CalibrationID("Dax", Date(2016, 8, 22), "EUR") == id
@@ -278,6 +277,19 @@
                 @test sum(abs2, e) ≈ T(0.01) rtol = sqrt(eps(T)) / 64
                 @test jacobians <= 12
             end
+        end
+
+        # A calibration that starts from its solution, as in every derivative, polishes once: the sizes of CosMethod(1e-6), short after a step of 1e-8, grow without a second polish (#137). Counted by the
+        # parametrization: the losses, their gradients and the Jacobians.
+        @testset "From the solution" begin
+            progress("From the solution")
+            heston = HestonProcess(0.25, 0.25, 0.0, 1.0, -0.5, 0.05)
+            solution = calibrate_to(market, heston, CosMethod(1e-6))
+            settings, evaluations = counting_settings(heston)
+            again = calibrate_to(market, solution.model, CosMethod(1e-6), settings)
+            @test evaluations[] <= 16 # 23 with two polishes
+            @test again.diagnostics.loss ≈ solution.diagnostics.loss rtol = 1e-8 # the sizes were chosen at another start: the prices are within 1e-6
+            @test parameters(again.model) ≈ parameters(solution.model) rtol = 1e-6
         end
 
         # The polish tries no rejected step twice: from these starts of Kou it went through the same few steps in turn until its 100

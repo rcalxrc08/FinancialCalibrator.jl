@@ -29,11 +29,10 @@ CalibrationID(; underlying::AbstractString, refDate::Union{AbstractString, Date}
 # curves and the surface with the same basis that built them (#28). 1 (30/360 SIA) for the files of data/json, 3
 # (ACT/365) for the CBOE chains.
 struct RawMarketData
-    refDate::Date
     SpotString::String
     RfString::String
     ImplDivString::String
     VolatString::String
     basis::Int
-    RawMarketData(refDate, SpotStringIn, RfStringIn, ImplDivStringIn, VolatStringIn, basis::Integer = 1) = new(refDate, SpotStringIn, RfStringIn, ImplDivStringIn, VolatStringIn, basis)
+    RawMarketData(SpotStringIn, RfStringIn, ImplDivStringIn, VolatStringIn, basis::Integer = 1) = new(SpotStringIn, RfStringIn, ImplDivStringIn, VolatStringIn, basis)
 end
