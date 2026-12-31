@@ -16,7 +16,8 @@ heston_variables = Parametrization(x -> [exp(x[1]), exp(x[2]), zero(x[1]), exp(x
                                    p -> [log(p.σ), log(p.σ₀), log(p.κ), atanh(p.ρ), log(p.θ)])
 ```
 
-`to_params` must be generic in the number type of `x`: the calibration differentiates through it.
+`to_params` must be generic in the number type of `x`: the calibration differentiates through it. To differentiate `calibrate` with Enzyme, return an `SVector` (StaticArrays.jl) in place
+of a small literal `[...]`, which can crash the process ([EnzymeAD/Enzyme.jl#3698](https://github.com/EnzymeAD/Enzyme.jl/issues/3698)); the default parametrizations do.
 """
 struct Parametrization{F, G}
     to_params::F
@@ -52,18 +53,20 @@ derivative), so it is not calibrated. Any other model searches over its paramete
 The starting point must satisfy the constraints strictly: a parameter on the boundary has no finite variable.
 """
 default_parametrization(::FinancialMonteCarlo.BaseProcess) = Parametrization()
+# The parameters are an SVector, never a literal [...]: Julia allocates such a small array inline, and Enzyme lets the garbage collector see its shadow before the length and the address of the data are
+# written (EnzymeAD/Enzyme.jl#3698). The gradient of an exotic through a Heston calibration crashed the process, now and then (D-042).
 default_parametrization(::FinancialMonteCarlo.BlackScholesProcess) = Parametrization(x -> exp.(x), p -> [log(p.σ)])
-default_parametrization(::FinancialMonteCarlo.MertonProcess) = Parametrization(x -> [exp(x[1]), exp(x[2]), x[3], exp(x[4])], p -> [log(p.σ), log(p.λ), p.μ_jump, log(p.σ_jump)])
-default_parametrization(::FinancialMonteCarlo.KouProcess) = Parametrization(x -> [exp(x[1]), exp(x[2]), inv(1 + exp(-x[3])), 1 + exp(x[4]), exp(x[5])], p -> [log(p.σ), log(p.λ), log(p.p / (1 - p.p)), log(p.λ₊ - 1), log(p.λ₋)])
+default_parametrization(::FinancialMonteCarlo.MertonProcess) = Parametrization(x -> SVector(exp(x[1]), exp(x[2]), x[3], exp(x[4])), p -> [log(p.σ), log(p.λ), p.μ_jump, log(p.σ_jump)])
+default_parametrization(::FinancialMonteCarlo.KouProcess) = Parametrization(x -> SVector(exp(x[1]), exp(x[2]), inv(1 + exp(-x[3])), 1 + exp(x[4]), exp(x[5])), p -> [log(p.σ), log(p.λ), log(p.p / (1 - p.p)), log(p.λ₊ - 1), log(p.λ₋)])
 
 # Variance Gamma and NIG: θ below the bound that σ and κ set, 1/κ - σ²/2 (VG) or (1/κ - σ²)/2 (NIG)
 vg_theta_bound(σ, κ) = inv(κ) - σ^2 / 2
 nig_theta_bound(σ, κ) = (inv(κ) - σ^2) / 2
-bounded_theta(bound) = Parametrization(x -> [exp(x[1]), bound(exp(x[1]), exp(x[3])) - exp(x[2]), exp(x[3])], p -> [log(p.σ), log(bound(p.σ, p.κ) - p.θ), log(p.κ)])
+bounded_theta(bound) = Parametrization(x -> SVector(exp(x[1]), bound(exp(x[1]), exp(x[3])) - exp(x[2]), exp(x[3])), p -> [log(p.σ), log(bound(p.σ, p.κ) - p.θ), log(p.κ)])
 default_parametrization(::FinancialMonteCarlo.VarianceGammaProcess) = bounded_theta(vg_theta_bound)
 default_parametrization(::FinancialMonteCarlo.NormalInverseGaussianProcess) = bounded_theta(nig_theta_bound)
 
-default_parametrization(::FinancialMonteCarlo.HestonProcess) = Parametrization(x -> [exp(x[1]), exp(x[2]), zero(x[1]), exp(x[3]), tanh(x[4]), exp(x[5])], p -> [log(p.σ), log(p.σ₀), log(p.κ), atanh(p.ρ), log(p.θ)])
+default_parametrization(::FinancialMonteCarlo.HestonProcess) = Parametrization(x -> SVector(exp(x[1]), exp(x[2]), zero(x[1]), exp(x[3]), tanh(x[4]), exp(x[5])), p -> [log(p.σ), log(p.σ₀), log(p.κ), atanh(p.ρ), log(p.θ)])
 
 # Mixtures: n positive volatilities, then n - 1 weights that are positive and sum to less than one (the last weight is
 # what is left), as a softmax with the remainder as one more class.

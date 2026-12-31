@@ -622,3 +622,13 @@ were set at the same time.
   to 996, with a lower median loss. The end points are as good or better.
 - **Rejected:** 1e-5 and 1e-6 (the same for Variance Gamma, more evaluations for NIG and the mixture); 8 eps(T) for both types (`Float64`: Kou 1370 to 1466 evaluations, the mixture 956 to 1222).
 - **Status:** active, refines D-023
+
+## D-042 (2026-12-31, #142) The parameters of the default parametrizations are an `SVector`, not a small literal `[...]`
+
+- **Decision:** `to_params` of Merton, Kou, Variance Gamma, NIG and Heston returns an `SVector`. A new dependency, StaticArrays, which FinancialMonteCarlo loads already.
+- **Why:** Julia allocates `[a, b, c]` inline and writes its length and the address of its data after the allocation. In reverse mode Enzyme allocates the shadow, shows it to the garbage collector, and allocates again before those two are written
+  (EnzymeAD/Enzyme.jl#3698, reported for forward mode, open; 0.13.244, Julia 1.13.5). A collection at that moment reads what the memory held before: the process ended with a segmentation fault or "GC error (probable corruption)" in the
+  reverse gradient of an exotic through a Heston calibration, once in four runs of the test suite on aarch64.
+- **Checked:** on aarch64, with a thread that collects all the time and random words in the freed memory: 3 processes of 3 crashed with the literal, 0 of 3 with the `SVector` (348 gradients). On x86 the gap is in the generated code too, no crash was seen in 179 gradients.
+- **Consequences:** the `rrule` of the loss gives the gradient the type of `zero(params)`: `similar` of an `SVector` is mutable. A parametrization of a user that returns a small literal still has the problem with Enzyme: the docstring says so.
+- **Status:** active, until Enzyme#3698 is closed

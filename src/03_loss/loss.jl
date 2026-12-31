@@ -181,7 +181,7 @@ function ChainRulesCore.rrule(config::ChainRulesCore.RuleConfig{>:ChainRulesCore
     catch e
         failed_loss(R, e, params, model, cache), nothing
     end
-    return value::R, LossPullback{typeof(params), typeof(similar(params))}(params, value_pullback)
+    return value::R, LossPullback{typeof(params), typeof(zero(params))}(params, value_pullback)
 end
 
 # The exceptions that mean "these parameters cannot be priced", not a bug: a price that is not positive or has no implied
