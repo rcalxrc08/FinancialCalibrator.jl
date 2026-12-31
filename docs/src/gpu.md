@@ -1,6 +1,6 @@
 # Use Float32 or a GPU
 
-Stay with `Float64` on the CPU for the quotes of one underlying. Try `Float32` when you have a thousand quotes or more and four digits are enough. A GPU helps when you have thousands of strikes for each maturity and a fast card.
+Stay with `Float64` on the CPU for the quotes of one underlying. Try `Float32` when you have a thousand quotes or more and four digits are enough. A GPU can help when you have thousands of strikes for each maturity and a fast card.
 
 ![The time of a calibration on the CPU and on a GPU, in Float64 and Float32, for a small and a large surface](assets/figures/gpu-time-light.svg)![The time of a calibration on the CPU and on a GPU, in Float64 and Float32, for a small and a large surface](assets/figures/gpu-time-dark.svg)
 

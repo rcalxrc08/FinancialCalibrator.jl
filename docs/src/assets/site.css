@@ -734,14 +734,6 @@ html:root .content > ul:has(> li > a[href^="#"] > code) {
   }
 
   /* a table of two columns as a list: the second under the first */
-  html:root .content table:has(th:nth-child(2):last-child) thead {
-    display: block;
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 
   html:root .content table:has(th:nth-child(2):last-child) :is(tbody, tr, td) {
     display: block;
@@ -750,6 +742,16 @@ html:root .content > ul:has(> li > a[href^="#"] > code) {
   html:root .content table:has(th:nth-child(2):last-child) tr {
     padding: 10px 12px;
     border-bottom: 1px solid var(--border);
+  }
+
+  /* the headers, a row of the body in the pages of Documenter: for a screen reader only */
+  html:root .content table tr:has(> th:nth-child(2):last-child) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   html:root .content table:has(th:nth-child(2):last-child) tr:last-child {
