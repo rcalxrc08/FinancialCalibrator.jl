@@ -11,12 +11,27 @@ the package builds on.</p>
 </div>
 ```
 
-## Optimization and implicit differentiation
+## Optimization
 
+- D. C. Liu and J. Nocedal, *On the Limited Memory BFGS Method for Large Scale Optimization*, Mathematical Programming
+  45, 503–528, 1989. The default first stage.
+- J. J. Moré and D. J. Thuente, *Line Search Algorithms with Guaranteed Sufficient Decrease*, ACM Transactions on
+  Mathematical Software 20(3), 286–307, 1994. Its line search.
+- J. A. Nelder and R. Mead, *A Simplex Method for Function Minimization*, The Computer Journal 7(4), 308–313, 1965. The
+  first stage without derivatives.
 - K. Levenberg, *A Method for the Solution of Certain Non-Linear Problems in Least Squares*, Quarterly of Applied
   Mathematics 2(2), 164–168, 1944.
 - D. W. Marquardt, *An Algorithm for Least-Squares Estimation of Nonlinear Parameters*, Journal of the Society for
   Industrial and Applied Mathematics 11(2), 431–441, 1963. The damping scaled by the diagonal of ``J^\top J``.
+- J. E. Dennis, D. M. Gay and R. E. Welsch, *An Adaptive Nonlinear Least-Squares Algorithm*, ACM Transactions on
+  Mathematical Software 7(3), 348–368, 1981. The curvature of the residuals, learnt from the steps.
+
+## Implicit function theorem
+
+- U. Dini, *Analisi infinitesimale*, lectures at the University of Pisa, academic year 1877–78 (first given in 1876–77),
+  pages 180–195; printed as *Lezioni di analisi infinitesimale*, volume 1, Fratelli Nistri, Pisa, 1907, pages
+  197–241. The implicit function theorem for functions of several variables, known as Dini's theorem in Italy.
+- S. G. Krantz and H. R. Parks, *The Implicit Function Theorem: History, Theory, and Applications*, Birkhäuser, 2002.
 - M. Blondel, Q. Berthet, M. Cuturi, R. Frostig, S. Hoyer, F. Llinares-López, F. Pedregosa and J.-P. Vert, *Efficient
   and Modular Implicit Differentiation*, Advances in Neural Information Processing Systems 35, 2022. Derivatives of the
   solution of an optimization problem from its optimality conditions.

@@ -191,8 +191,8 @@ maturities up to two years see it weakly.
 
 ## Sensitivity of the calibrated parameters to the quotes
 
-How do the calibrated parameters ``x^*`` move when a quote moves? The implicit function theorem gives the derivatives
-of the calibration without differentiating the optimizer. At the optimum the gradient of the loss vanishes,
+How do the calibrated parameters ``x^*`` move when a quote moves? The implicit function theorem
+([Dini's theorem](references.md#Implicit-function-theorem)) gives the derivatives of the calibration without differentiating the optimizer. At the optimum the gradient of the loss vanishes,
 
 ```math
 g(x^*, v) = \partial_x L(x^*, v) = J^\top e(x^*) = 0,
