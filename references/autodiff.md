@@ -6,29 +6,19 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   on fixed paths: right for smooth payoffs, biased for barriers and binaries (the knock-out is not differentiated).
 - Timings (VG/Lewis, 15 quotes, `docs/src/backends.md`): a gradient through `calibrate` costs one calibration and the implicit derivatives, ~8 ms. ForwardDiff through `calibrate` calibrates once for each chunk of
   inputs (all on plain numbers, D-038): a reverse backend for the gradient in many quotes, and keep the default chunk otherwise. Not one chunk for all the inputs:
-  since ImplicitDifferentiation 0.9.5 (its #238) a chunk is one batched pushforward of the conditions, and
-  DifferentiationInterface's ForwardDiff duals for B tangents cost ~B² and compile for minutes past B ≈ 30 (`Dual.(x,
-  tx...)`, a broadcast with one argument per tangent: 100 tangents 77 ms and 234 s to compile, 12 tangents 7 μs;
-  DI 0.7.22, 2026-12-10). On the DAX mixture with 99 quotes in one chunk: 88 ms, against 7.5 ms. Reported as
-  DifferentiationInterface#1102 (and a batch cap asked on ImplicitDifferentiation#238): recheck with their new releases.
+  every direction goes through the pricings that the caller has after the calibration, and ForwardDiff's cost and compilation grow with the chunk.
   First calls after a
   calibration are compilation (ForwardDiff 14 s, Zygote 29 s, Mooncake 30 s, Enzyme 80-90 s; Mooncake as inner `x` is
   reverse over forward through the pricer: ~140 s, 4x slower at run time). On the MX150 the device is launch-bound on
   DAX (a loss 7-9 ms whatever the precision): Float32 pays only on large smiles (2000 strikes, Cos 4096: 6.7 ms vs 14 ms). Benchmark each backend in a fresh process: in one process later cases reuse compiled code.
 - Enzyme through `calibrate` (#20, #21, #129): `ext/FinancialCalibratorEnzymeExt.jl` (weak dep EnzymeCore) gives `solution_variables` forward, augmented primal and
-  reverse rules that build the implicit function as plain Julia code and delegate to ImplicitDifferentiation's own
-  Enzyme rules with `Const(implicit)`, keeping only `y` of `(y, z)`, and with the return activity of `(y, z)`, not that of
-  `y` (`implicit_activity`: ImplicitDifferentiation ≥ 0.9.5 builds its returns from that activity's type, #235; passing
-  the activity of `y` failed with `Cannot convert Tuple{...} to Vector`). Enzyme must never trace the construction: even
-  marked `inactive`, the struct went on its tape (a tape type mismatch on the host, an LLVM assertion in
-  `createCacheForScope` on GPU quotes). Those rules check the type of the shadow against the result, so the solver must
+  reverse rules, the products of `SolutionDerivatives` (D-039): plain Julia code on the values, which Enzyme never traces. A rule checks the type of the shadow against the result, so the solution must
   be inferred: `levenberg_marquardt` prepares its Jacobian once and writes the trial point into a copy of `x` (an
-  unprepared `DI.jacobian` picks ForwardDiff's chunk at run time, which made everything `Any`); test "Inferred" of `test/core.jl`, no type assertion there. Tested in `test/models_methods.jl` and `test/gpu.jl`
-  (reverse on the device compiles for about 18 minutes, then 2.3 s on BS/Cos DAX).
-- **Runtime activity and constant inputs** (2026-12-29, ImplicitDifferentiation 0.9.5, Enzyme 0.13.242): with `set_runtime_activity` an input that is constant only at run time comes to a rule with itself as its shadow. The
-  rules of ImplicitDifferentiation do not check for it (JuliaDecisionFocusedLearning/ImplicitDifferentiation.jl#247), so 0.7 had a wrong derivative in forward mode, without an error, and in reverse
-  mode the adjoint was added to the array of the caller (20 on the spot of the DAX). The extension checks (`constant_market`) before it calls them; `test/models_methods.jl` has the case in both modes.
-- Enzyme as an inner backend of the implicit function (`conditions_backend`, `implicit_backends.x`/`.y`, #41 group 2):
+  unprepared `DI.jacobian` picks ForwardDiff's chunk at run time, which made everything `Any`); test "Inferred" of `test/core.jl`, no type assertion there. Tested in `test/models_methods.jl` and `test/gpu.jl`.
+- **Runtime activity and constant inputs** (2026-12-29, Enzyme 0.13.242): with `set_runtime_activity` an input that is constant only at run time comes to a rule with itself as its shadow. Taken for a derivative it gives a wrong number in
+  forward mode, without an error, and in reverse mode the adjoint is added to the array of the caller (20 on the spot of the DAX, in 0.7: the rules of ImplicitDifferentiation, its #247). The extension checks (`constant_market`);
+  `test/models_methods.jl` has the case in both modes.
+- Enzyme as an inner backend of the implicit function (`conditions_backend`, `hessian_backend`, #41 group 2; `x` and `y` below are the two of `implicit_backends`, until 0.8.0):
   next to ForwardDiff it needs no runtime activity since FinancialToolbox 0.8.7 (rcalxrc08/FinancialToolbox.jl#108: no
   identity call returns the constant strikes into the tuple of a broadcast of duals) and #61. Since D-036 the conditions are a line in `x` and `y`: as `x` a backend differentiates
   one matrix-vector product, and the roles of `y` and of the conditions meet only once, in the Hessian that the solver keeps. With Enzyme's forward mode for the conditions that Hessian was wrong on a closed form
@@ -183,7 +173,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   `Base.return_types(Zygote.pullback, Tuple{typeof(f), ...})`: no `Any` inside. Scripts were in the session scratchpad.
 - **Through `calibrate`** (#129, D-038, 2026-12-30; Julia 1.13.4, Zygote 0.7.25, Mooncake 0.5.83, Enzyme 0.13.243). Every package meets two functions: `calibrate_values`, a constant, and `solution_variables`, which has a
   rule for each. The calibration that the first returns is an argument of the second, a constant too (`inactive_type`, `NoTangent`). The rules of Enzyme join the quotes and the other numbers inside, on plain arrays, and apply
-  those of ImplicitDifferentiation to the joined vector with shadows of their own; a constant argument, or one that is constant at run time (`constant_market`), gets none. The Zygote and the Mooncake rule share
+  the products of `SolutionDerivatives` to the shadows of each; a constant argument, or one that is constant at run time (`constant_market`), gets none. The Zygote and the Mooncake rule share
   `solution_and_pullback`. `curve_numbers` is a comprehension that converts each entry: Zygote rejects the mutation of a typed one.
   The diagnostics of the result are constants beside the active model, which Enzyme refuses in the result of a function that is not inlined (a call from a script with global variables; aarch64): `volatilities_beside` has a rule with zeros
   as the shadow of the volatilities. The tuple is built field by field from the `Calibration`: a `merge` starts from the constant tuple and is refused too. Test "Enzyme from a script".

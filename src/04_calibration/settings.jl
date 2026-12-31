@@ -1,5 +1,5 @@
 """
-    CalibrationSettings(; optimizer, options, parametrization, autodiff, polish_backend, conditions_backend, implicit_backends)
+    CalibrationSettings(; optimizer, options, parametrization, autodiff, polish_backend, conditions_backend, hessian_backend)
 
 How [`calibrate`](@ref) works: its last argument, optional, which many calibrations can share. Each setting has a default.
 
@@ -11,23 +11,23 @@ How [`calibrate`](@ref) works: its last argument, optional, which many calibrati
 - `autodiff`: the backend (ADTypes) of the gradients of `optimizer`.
 - `polish_backend`: that of the Jacobian of the refinement.
 - `conditions_backend`: that of the gradient of the loss in the optimality conditions, for the derivatives of the calibration.
-- `implicit_backends = (x = ..., y = ...)`: how these conditions are differentiated in the market (`x`) and in the variables of the search (`y`).
+- `hessian_backend`: that of the derivative of this gradient, the Hessian of the loss at the solution.
 
 The backends are ForwardDiff when it is loaded and finite differences otherwise: a calibration has few parameters. With finite differences the derivatives of a calibration are
 approximate, to 1e-2 or better where the parameters are hard to tell apart: load ForwardDiff for them. They are those inside of `calibrate`; the package that
 differentiates `calibrate` itself is chosen by its caller.
 """
-struct CalibrationSettings{optimizerType <: Optim.AbstractOptimizer, optionsType <: Optim.Options, parametrizationType <: Union{Nothing, Parametrization}, autodiffType <: ADTypes.AbstractADType, polishType <: ADTypes.AbstractADType, conditionsType <: ADTypes.AbstractADType, implicitType <: NamedTuple{(:x, :y)}}
+struct CalibrationSettings{optimizerType <: Optim.AbstractOptimizer, optionsType <: Optim.Options, parametrizationType <: Union{Nothing, Parametrization}, autodiffType <: ADTypes.AbstractADType, polishType <: ADTypes.AbstractADType, conditionsType <: ADTypes.AbstractADType, hessianType <: ADTypes.AbstractADType}
     optimizer::optimizerType
     options::optionsType
     parametrization::parametrizationType
     autodiff::autodiffType
     polish_backend::polishType
     conditions_backend::conditionsType
-    implicit_backends::implicitType
+    hessian_backend::hessianType
 end
-function CalibrationSettings(; optimizer::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, options::Optim.Options = DEFAULT_OPTIONS, parametrization::Union{Nothing, Parametrization} = nothing, autodiff::ADTypes.AbstractADType = default_backend(), polish_backend::ADTypes.AbstractADType = default_backend(), conditions_backend::ADTypes.AbstractADType = default_backend(), implicit_backends::NamedTuple{(:x, :y)} = (x = default_backend(), y = default_backend()))
-    return CalibrationSettings(optimizer, options, parametrization, autodiff, polish_backend, conditions_backend, implicit_backends)
+function CalibrationSettings(; optimizer::Optim.AbstractOptimizer = DEFAULT_OPTIMIZER, options::Optim.Options = DEFAULT_OPTIONS, parametrization::Union{Nothing, Parametrization} = nothing, autodiff::ADTypes.AbstractADType = default_backend(), polish_backend::ADTypes.AbstractADType = default_backend(), conditions_backend::ADTypes.AbstractADType = default_backend(), hessian_backend::ADTypes.AbstractADType = default_backend())
+    return CalibrationSettings(optimizer, options, parametrization, autodiff, polish_backend, conditions_backend, hessian_backend)
 end
 parametrization_or_default(::Nothing, model) = default_parametrization(model)
 parametrization_or_default(parametrization::Parametrization, model) = parametrization

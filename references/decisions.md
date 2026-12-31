@@ -557,7 +557,7 @@ were set at the same time.
 - **Consequences:** no backend of the caller differentiates a pricing in `calibrated_parameters`, so they all cost about the same, compile less, and a second derivative of the same calibration costs a linear system. A value at other inputs
   computes H and B whether they are used or not: a few percent of its calibration. The conditions no longer choose between g₀ and a new gradient (`reuse_gradient`, `dual_variables`: gone).
 - **Rejected:** `sensitivities` through the ChainRules rule of the implicit function, one Hessian for each call: right, but the same matrix again for each exotic, and nothing for who differentiates `calibrated_parameters` with ForwardDiff.
-- **Status:** active, extends D-010
+- **Status:** one Hessian for each solution: active; the conditions and ImplicitDifferentiation: replaced by D-039
 
 ## D-037 (2026-12-30, #129) One pricing path for every method: the surface on the plan
 
@@ -572,8 +572,8 @@ were set at the same time.
 ## D-038 (2026-12-30, #129) `calibrate` is one differentiable function of the quotes, the underlying and the rate
 
 - **Decision:** `calibrate(model, und, rate, method, surface, vols, settings)` runs the calibration on the values of its arguments (`calibrate_values`, in the list of constants), and one function carries the
-  derivatives, `solution_variables(vols, numbers, calibration, conditions_backend, implicit_backends)`: the quotes, then the spot and the dividend and rate of each maturity (`curve_numbers`). It has a method for dual
-  numbers, a ChainRules rule (Zygote), Enzyme rules in both modes and a Mooncake rule; all apply the implicit function of D-010 and D-036. The model alone carries derivatives, the diagnostics are plain numbers.
+  derivatives, `solution_variables(vols, numbers, calibration)`: the quotes, then the spot and the dividend and rate of each maturity (`curve_numbers`). It has a method for dual
+  numbers, a ChainRules rule (Zygote), Enzyme rules in both modes and a Mooncake rule; all apply the implicit function theorem (D-039). The model alone carries derivatives, the diagnostics are plain numbers.
 - **Why:** a user differentiates a price through the calibration as through any other function, with no flat vector, no object to keep and no second function (`calibrated_parameters`, `sensitivities`).
 - **Two arguments** for the quotes and the other numbers, not one vector: either can be a constant, and Enzyme asks for runtime activity where a constant and a differentiated array are joined in one.
 - **Second order** (dual numbers of dual numbers): the linear conditions have first derivatives only, so `newton_variables` runs Newton's iteration on the gradient of the loss from the solution, with the Hessian kept: one
@@ -581,3 +581,14 @@ were set at the same time.
 - **Errors:** a dual strike or maturity, and a solution that cannot be priced, are an `ArgumentError`, not a zero derivative.
 - **Status:** active, replaces D-021, D-022 and D-034, and the part of D-035 on the calibration kept by the user
 
+## D-039 (2026-12-31, #129) The derivatives of a solution without ImplicitDifferentiation
+
+- **Decision:** `SolutionDerivatives` holds the factors of the Hessian H of the loss, the Jacobian J of the errors in the variables and the mixed derivatives M in the spot, the dividends and the rates. Every rule of
+  `solution_variables` is one of two products: `solution_tangent`, H⁻¹(Jᵀ dvols - M dnumbers), for ForwardDiff and Enzyme's forward mode, and `solution_cotangents`, (J w, -Mᵀ w) with w = H⁻ᵀ dy, for Zygote, Mooncake and Enzyme's reverse
+  mode. ImplicitDifferentiation is no dependency any more, and `implicit_backends = (x, y)` of the settings is one `hessian_backend` (its `y`).
+- **Why:** since D-036 H and the mixed derivatives are matrices of ours, and the library differentiated a linear function made of them to find them again. Its Enzyme rules needed two workarounds here (the activity of a tuple, and inputs constant at
+  run time, ImplicitDifferentiation.jl#247), its ChainRules rule a config of our own for Mooncake, and `x` was a setting without a meaning for the user. The author's choice, 2026-12-31, on the condition that code and performance gain.
+- **Only what is asked:** J is computed for a derivative in the quotes, M for one in the other numbers, where the package says so (ForwardDiff by the number type, Enzyme by the activity). Zygote and Mooncake ask for both.
+- **Time** (idle i7-8550U, Julia 1.13.4, 99 quotes of the DAX, from the solution, with the library → without): the gradient in the quotes of the first parameter of Black–Scholes 6.0 → 3.1 ms with ForwardDiff, 0.95 → 0.73 with Zygote, 0.78 → 0.57
+  with Mooncake, 0.99 → 0.77 with Enzyme in reverse mode; Heston with `CosMethod(1e-6)` 248 → 181, 22.8 → 21.8, 22.8 → 22.0, 26.6 → 25.7. The first calls with ForwardDiff, the quotes and then the spot: 11.9 → 9.2 s and 88 → 72 s.
+- **Status:** active, replaces the implicit function of D-010, D-025 (its warning stays, in `solution_hessian`) and D-036

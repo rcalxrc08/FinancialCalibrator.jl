@@ -9,7 +9,7 @@ The public API (#129):
 ```julia
 (; und, rate, surface, vols, dates) = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()), Float64; min_vega = 1e-3)
 res = calibrate(model, und, rate, method, surface, vols, settings = CalibrationSettings())   # res.model, res.diagnostics.(loss, volatilities, converged, iterations)
-CalibrationSettings(; optimizer, options, parametrization, autodiff, polish_backend, conditions_backend, implicit_backends)
+CalibrationSettings(; optimizer, options, parametrization, autodiff, polish_backend, conditions_backend, hessian_backend)
 surface, vols = reliable_quotes(und, rate, surface, vols; min_vega = 1e-3)                    # without the quotes that cannot be priced accurately; adapter does it
 vols = implied_vols(und, rate, surface, prices)                                               # quotes given as prices
 Parametrization(to_params, from_params), default_parametrization(model)                       # the variables of the search: x -> model parameters, and its inverse
