@@ -74,6 +74,8 @@ function gradient_stage(stage, what, f, x)
     stage in stages || return
     for (b, note) in ((backend, ""), (backend_ra, "runtime activity"))
         b === nothing && continue
+        # one chunk of all the inputs where the function calibrates: ForwardDiff calls it once for each chunk (#136)
+        bname == "FD" && stage in (7, 9) && (b = AutoForwardDiff(; chunksize = length(x)))
         try
             value = best(() -> f(x))
             first_ = @elapsed g = DI.gradient(f, b, x)

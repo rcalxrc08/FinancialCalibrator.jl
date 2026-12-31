@@ -29,7 +29,7 @@ The optimizer, then the Levenberg–Marquardt polish that makes the end point st
   polish (`errors_and_change`, D-028; at most `MAX_RESIZES` runs of the first stage more, #55, and `MAX_POLISHES` polishes, until a polish stays where the sizes were checked; the
   iterations of the result count every run).
 - A calibration may start next to its solution (from `res.model`, on the quotes of the next day): the polish must
-  converge from there too, on its own (the steps at the rounding floor, D-023).
+  converge from there too, on its own (the steps at the rounding floor, D-023). From the solution itself it runs once, also where the sizes grow after it (`NO_SECOND_POLISH`, D-040).
 
 ## Outputs
 

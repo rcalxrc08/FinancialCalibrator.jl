@@ -49,7 +49,6 @@ end
     id = CalibrationID("SPX", "12Nov2026", "USD")
     raw = retriever(id, CboeInputStrategy(rate = RATE, dir = dir))
     @test raw isa RawMarketData
-    @test raw.refDate == Date(2026, 11, 12)
     (; und, rate, surface, vols, dates) = adapter(raw)
     by_maturity(values, K) = (last_of = cumsum(length.(K)); [values[(last_of[i]-length(K[i])+1):last_of[i]] for i in eachindex(K)])
     at_maturities(curve, T) = [FinancialMonteCarlo.integral(curve, t) / t for t in T]
@@ -96,14 +95,14 @@ end
     curve = "[" * join(["""{"referenceDate":"$ref","maturityDate":"$d","value":0.01}""" for d in dates], ",") * "]"
     # the volatility of maturity i and moneyness m is i / 10 + m / 100
     vols = "[" * join(["""{"referenceDate":"$ref","maturityDate":"$d","pointValue":$m,"pointType":"MONEYNESS","value":$(i / 10 + m / 100)}""" for (i, d) in enumerate(dates) for m in (0.9, 1.0, 1.1)], ",") * "]"
-    market = adapter(RawMarketData(Date(2020), spot, curve, curve, vols))
+    market = adapter(RawMarketData(spot, curve, curve, vols))
     @test market.dates == Date.(dates[2:end])
     @test market.vols ≈ [i / 10 + m / 100 for m in (0.9, 1.0, 1.1), i = 2:5][:]
     # a surface that is not a grid (#25): every maturity keeps the moneyness points it is quoted at, in any order, and
     # one left without a point within the thresholds (0.7 to 2) is dropped
     moneyness = Dict(dates[2] => (1.1, 0.9), dates[3] => (0.8, 0.9, 1.0, 1.2, 1.5), dates[4] => (2.5,), dates[5] => (0.5, 1.0))
     ragged = "[" * join(["""{"referenceDate":"$ref","maturityDate":"$d","pointValue":$m,"pointType":"MONEYNESS","value":$(i / 10 + m / 100)}""" for (i, d) in enumerate(dates) for m in get(moneyness, d, ())], ",") * "]"
-    market = adapter(RawMarketData(Date(2020), spot, curve, curve, ragged))
+    market = adapter(RawMarketData(spot, curve, curve, ragged))
     @test market.dates == Date.(dates[[2, 3, 5]])
     @test collect.(market.surface.K) ≈ [[90.0, 110.0], [80.0, 90.0, 100.0, 120.0, 150.0], [100.0]]
     @test market.vols ≈ [0.209, 0.211, 0.308, 0.309, 0.31, 0.312, 0.315, 0.51]

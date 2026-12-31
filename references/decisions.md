@@ -567,11 +567,10 @@ were set at the same time.
   a maturity at a time on the grids of the plan, and a new method gains the same without a change here.
 - **Consequences:** the flat rate and dividend of each maturity come from the curves of the plan at each loss, once per maturity. `with_market_numbers` gives the plan curves through the numbers of every maturity, so the derivatives in
   the market pass through `with_market`. The sizes from a tolerance are widened on the whole surface (`widen!(plan, surface)`).
-- **Cost** (DAX, idle PC, minimum of 3 rounds of fresh processes, 2026-12-31, against 0.8.0; with FinancialClosedForms 0.1.11 and FinancialMonteCarlo 0.13.3, whose reverse rules for Zygote were written for this): calibrations 0.94 to 1.03,
-  the loss 0.97 to 1.05, its gradient with ForwardDiff 0.98 to 1.04. With the reverse backends 0.98 to 1.04 for Variance Gamma and Heston, except Enzyme on Heston, 1.13, whose time for the same code changes by as much between runs. On the closed
-  forms Zygote 1.03 (Black–Scholes) to 1.14, Mooncake 1.06 to 1.13, Enzyme 1.00 to 1.04: at most 15 μs a gradient. The allocation profile of the loss shows the arrays that `pricer` makes for a surface at each loss: the copies of the strikes and
-  of the flags, the rate and the dividend of each maturity, and these with the maturities spread over the quotes (22 allocations against 15 in 0.8.0 for Black–Scholes). The author agreed to 10% on the closed forms; above it are Zygote on
-  the mixtures and Mooncake on Black–Scholes and the mixture, not the default backend inside of `calibrate`, ForwardDiff.
+- **Cost** (DAX, idle PC, minimum of 2 rounds of fresh processes, 2026-12-31, against 0.8.0; with FinancialClosedForms 0.1.12 and FinancialMonteCarlo 0.13.4): calibrations 0.93 to 1.05, the gradient of the loss with ForwardDiff 0.90 to 1.09, with
+  Zygote 0.69 (mixture), 0.73, 0.89 and 0.96 (Heston), with Mooncake 0.87 to 1.06. With the versions before those Zygote took up to 1.26 on the closed forms. The causes: a branch between two large formulas, which Zygote records without types, a rule of the loss that hid its
+  types (`LossPullback`), and the partials of the curves, four arrays for each maturity (rcalxrc08/FinancialClosedForms.jl#27). `pricer` makes some arrays for a surface at each loss, the copies of the strikes and of the flags and the numbers of the maturities spread
+  over the quotes: 22 allocations against 15 in 0.8.0 for Black–Scholes, in the same time.
 - **Status:** active, replaces D-033
 
 ## D-038 (2026-12-30, #129) `calibrate` is one differentiable function of the quotes, the underlying and the rate
@@ -597,3 +596,29 @@ were set at the same time.
 - **Time** (idle i7-8550U, Julia 1.13.4, 99 quotes of the DAX, from the solution, with the library → without): the gradient in the quotes of the first parameter of Black–Scholes 6.0 → 3.1 ms with ForwardDiff, 0.95 → 0.73 with Zygote, 0.78 → 0.57
   with Mooncake, 0.99 → 0.77 with Enzyme in reverse mode; Heston with `CosMethod(1e-6)` 248 → 181, 22.8 → 21.8, 22.8 → 22.0, 26.6 → 25.7. The first calls with ForwardDiff, the quotes and then the spot: 11.9 → 9.2 s and 88 → 72 s.
 - **Status:** active, replaces the implicit function of D-010, D-025 (its warning stays, in `solution_hessian`) and D-036
+
+## D-040 (2026-12-31, #137) No second polish next to the sizes checked last
+
+- **Decision:** where the polish moved the variables by less than 1e-6 (`NO_SECOND_POLISH`, relative) and the sizes of the plan grow in the check after it, the errors are computed again at the new sizes and the calibration ends, unless
+  the loss changed by more than the tolerance of the first stage (D-028). The polish ends at a relative step of 1e-12, as before.
+- **Why:** the sizes chosen at the start are the exact ones, short after a step of 3e-8, larger than the 1.5e-8 below which nothing is checked. They grow by the margin of FinancialFFT (its D-032), which moves the optimum of Heston on DAX by 1e-7, and
+  the whole polish ran again to follow it. Every derivative through `calibrate` contains such a calibration (D-038). A growth is still made and priced, so the loss and the volatilities of the result are those of sizes that meet the tolerance.
+- **Measured** (DAX, 99 quotes, `CosMethod(1e-6)`), evaluations with dual numbers from the solution, and once more from there: Heston 8 and 8 to 5 and 2, Merton 10 and 11 to 5 and 2, NIG 7 and 4 to 4 and 2, NIG with `LewisMethod(1e-6)` 5 and 2,
+  Kou 2 and 2 as before.
+- **What stays:** two calibrations that choose their sizes at different starts end with parameters that differ by 1e-7 and losses that differ by up to 1e-8 (relative), within the tolerance of the prices, as before.
+- **Rejected:** a polish that ends at a step of 1e-7: the derivatives of Variance Gamma lose the agreement of 1e-9 with the implicit function theorem. A polish that ends
+  where the ratio of its last two steps says that less than 1e-12 is left: 2 evaluations of 30 fewer for Variance Gamma, with an error of 4e-9 in its parameters, and none fewer for the others. A margin for the first sizes
+  (FinancialFFT.jl#209, closed): as few evaluations, but a plan at its first parameters would no longer have the prices of `pricer`. A start that is
+  already a solution skipping the optimizer (one Jacobian first, and the polish alone where its undamped step is short and promises less than the rounding of the loss): the same count of evaluations in `Float64`, where the optimizer stops at once,
+  and in `Float32` from half as many to twice as many (Heston 24 to 16, NIG once 16 to 35), for thirty lines and one Jacobian more in every other calibration.
+- **Status:** active, refines D-028
+
+## D-041 (2026-12-31) In `Float32` the undamped steps of the polish have a damping of 3e-5, not sqrt(eps)
+
+- **Decision:** `smallest_damping(T) = min(sqrt(eps(T)), 3e-5)`, relative to the diagonal of JᵀJ: 1.5e-8 in `Float64` as before, 3e-5 in `Float32` in place of 3.5e-4.
+- **Why:** one evaluation is 1.1 to 2 times faster in `Float32`, but Variance Gamma and NIG took more of them, from nearly every start, and whole calibrations were slower than in `Float64`. The optimizer stops earlier there, at the rounding of the loss, and leaves
+  the way along the flat valley to the polish. The flattest curvature of Variance Gamma on DAX is 2.4e-5 of the largest one: with a damping of 3.5e-4 every step left 93% of the error, for 25 steps.
+- **Measured** (DAX, evaluations of the errors, plain and with dual numbers, `Float32`): over 16 starts Variance Gamma 897 to 686, NIG 1487 to 1111; over 10 other starts 437 to 397 and 880 to 753, Merton 812 to 870, Kou and Heston as before; the shifted mixture 917
+  to 996, with a lower median loss. The end points are as good or better.
+- **Rejected:** 1e-5 and 1e-6 (the same for Variance Gamma, more evaluations for NIG and the mixture); 8 eps(T) for both types (`Float64`: Kou 1370 to 1466 evaluations, the mixture 956 to 1222).
+- **Status:** active, refines D-023

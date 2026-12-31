@@ -39,6 +39,8 @@ function unresolved_simplex(state::Optim.NelderMeadState)
 end
 # Whether the first stage ended as it should. Its own callback, that of the default options, is a stop at the rounding, not a failure.
 stage_converged(result, options) = Optim.converged(result) || options === DEFAULT_OPTIONS && result.stopped_by.callback
+# No second polish where the first one moved the variables by less than this, relative to them: a calibration from its own solution moves them by 1e-8 to 1e-7 (D-040).
+const NO_SECOND_POLISH = 1e-6
 # At most this many restarts of the optimizer from an optimum where the sizes chosen from a tolerance were widened.
 const MAX_RESIZES = 3
 # And at most this many polishes after sizes widened there without another run of the optimizer (D-028). They end on their own, after 2 to 4 for
@@ -97,9 +99,12 @@ function optimal_variables_and_errors(model, parametrization, loss_data, setting
         sized_at = x
         x, e = levenberg_marquardt_and_errors(errors, x, e; backend = fixed_chunk_backend(polish_backend, model, x))
         # a polish that stays where the sizes were checked last leaves nothing to check: another growth there is only a rounding
-        norm(x - sized_at) <= sqrt(eps(eltype(x))) * (1 + norm(x)) && break
+        moved = norm(x - sized_at) / (1 + norm(x))
+        moved <= sqrt(eps(eltype(x))) && break
         resizes < MAX_RESIZES && polishes < MAX_POLISHES && outgrown(x) || break
         e, search = errors_and_change(errors, x, e, stage_options.g_abstol)
+        # next to the sizes checked last the growth is their margin, and a second polish only follows the rounding of the prices (#137, D-040)
+        !search && moved <= NO_SECOND_POLISH && break
         search ? (resizes += 1) : (polishes += 1)
     end
     return x, e, result, iterations
@@ -250,6 +255,9 @@ end
 # inherited that, and `x = x + δ` made the variables `Any` from the first accepted step, so the result was `Any`.
 levenberg_marquardt(errors, x::AbstractVector{<:Real}; kwargs...) = first(levenberg_marquardt_and_errors(errors, x; kwargs...))
 
+# The damping of a step called undamped, relative to the diagonal of JᵀJ. In Float32 not sqrt(eps), 3.5e-4: the flattest direction of Variance Gamma on DAX has a curvature of 2.4e-5, and along it the polish
+# went on for 25 steps, each 7% shorter than the one before (D-041)
+smallest_damping(::Type{T}) where {T} = min(sqrt(eps(T)), T(3e-5))
 # The polish and the residuals at its end point.
 levenberg_marquardt_and_errors(errors, x::AbstractVector{<:Real}; kwargs...) = levenberg_marquardt_and_errors(errors, x, errors(x); kwargs...)
 # e: the residuals at x, already computed by the caller
@@ -272,7 +280,7 @@ function levenberg_marquardt_and_errors(errors, x::AbstractVector{T}, e; backend
     refused = false   # whether the undamped Gauss-Newton step from x has been rejected
     last_promised = T(Inf)   # in that phase
     resolution = sqrt(eps(T)) / 256   # the relative step that ends the gradient phase, 6e-11 in Float64
-    undamped = oftype(μ, sqrt(eps(T)))   # the damping of the steps at the rounding floor, in the type of μ (a Float64 by default, whatever T)
+    undamped = oftype(μ, smallest_damping(T))   # the damping of the steps at the rounding floor, in the type of μ (a Float64 by default, whatever T)
     for _ = 1:iterations
         # a Jacobian that is not finite (an overflow in the derivatives of the pricer) gives no direction: stop here
         all(isfinite, A) && all(isfinite, g) || break

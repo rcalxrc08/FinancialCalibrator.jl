@@ -5,9 +5,9 @@ an agent reads first._ Updated: 2026-12-31
 
 **In flight (2026-12-31), branch `one-calibrate`: 0.9.0, breaking, #129 (D-037, D-038, D-039).** `calibrate(model, und, rate, method, surface, vols, settings = CalibrationSettings())` with the arguments of FinancialMonteCarlo, differentiable in the
 quotes, the spot, the dividends and the rates, second derivatives included. Gone: `MarketData`, `CalibratedData`, `CalibrationProblem` with `init`, `solve!` and `with_market`, `sensitivities`, `calibrated_parameters`, `vol_errors`; `adapter` returns
-`(; und, rate, surface, vols, dates)`. The loss prices the surface of its quotes with `solve` on a plan for every method and does not name `AnalyticMethod`. Written: the code and the tests (steps 1 to 8 of the plan). It needs FinancialClosedForms 0.1.10
-(its #23, #14). The derivatives of a calibration no longer use ImplicitDifferentiation (D-039): GPU suite 70 of 70, `core` 287, `models_methods` 227.
-The small improvements of the polish are in (#131). Timed against 0.8.0 (D-037): calibrations 0.94 to 1.03. The parameters, the loss and the volatilities are those of 0.8.0 bit for bit in 20 cases (`Float64`, `Float32`). GPU suite 70 of 70, Reactant 9 of 9 on the CPU and on CUDA. Pull request #135. Next: the benchmarks of the documentation (12 hours, ask the author first), the release (ask the author).
+`(; und, rate, surface, vols, dates)`. The loss prices the surface of its quotes with `solve` on a plan for every method and does not name `AnalyticMethod`. Written: the code and the tests (steps 1 to 8 of the plan). It needs FinancialClosedForms 0.1.12
+(its #23, #14, #27) and FinancialMonteCarlo 0.13.4, for the gradients with Zygote. The derivatives of a calibration no longer use ImplicitDifferentiation (D-039): GPU suite 70 of 70, `core` 287, `models_methods` 227.
+The small improvements of the polish are in (#131). Timed against 0.8.0 (D-037): calibrations 0.94 to 1.03. The parameters, the loss and the volatilities are those of 0.8.0 bit for bit in 20 cases (`Float64`, `Float32`). GPU suite 70 of 70, Reactant 9 of 9 on the CPU and on CUDA. No second polish next to the sizes checked last (#137, D-040); a smaller damping in `Float32` (D-041). Pull request #135. Next: the benchmarks of the documentation (12 hours, ask the author first), the release (ask the author).
 
 **0.8.0 (2026-12-29, LocalRegistry), breaking.** Its notes:
 

@@ -5,8 +5,10 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
 - Monte Carlo prices through FinancialMonteCarlo reseed at every call, so their AD gradient is the pathwise derivative
   on fixed paths: right for smooth payoffs, biased for barriers and binaries (the knock-out is not differentiated).
 - Timings (VG/Lewis, 15 quotes, `docs/src/backends.md`): a gradient through `calibrate` costs one calibration and the implicit derivatives, ~8 ms. ForwardDiff through `calibrate` calibrates once for each chunk of
-  inputs (all on plain numbers, D-038): a reverse backend for the gradient in many quotes, and keep the default chunk otherwise. Not one chunk for all the inputs:
-  every direction goes through the pricings that the caller has after the calibration, and ForwardDiff's cost and compilation grow with the chunk.
+  inputs (all on plain numbers, D-038), as every forward mode does: one chunk for all the inputs, `ForwardDiff.Chunk{length(x)}()`, is 2 to 11 times faster (#136). The advice against it was for 0.8, where
+  ImplicitDifferentiation pushed all the directions through DifferentiationInterface (its #1102) and the solution was kept between the chunks. A long simulation after the calibration carries every direction:
+  there one chunk gains about 20%, and Mooncake is 8 to 11 times faster than it (Black–Scholes, 99 and 118 inputs, 10,000 paths, 50 steps). It also needs paths × (steps + 1) × (inputs + 1) numbers: 0.5 GB there, 4.8 GB
+  with 50,000 paths and 100 steps.
   First calls after a
   calibration are compilation (ForwardDiff 14 s, Zygote 29 s, Mooncake 30 s, Enzyme 80-90 s; Mooncake as inner `x` is
   reverse over forward through the pricer: ~140 s, 4x slower at run time). On the MX150 the device is launch-bound on
@@ -64,7 +66,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   cannot differentiate a `catch` (Zygote "pop_exception" where it runs, Mooncake rejects the `try` in reverse mode), so
   `loss(::Type{R}, ...)` has rules that run the `try` themselves around the reverse pass of `loss_value` (the loss
   without it), `Inf` with a zero gradient on a `numerical_failure` (#40, fixed 2026-11-20): a ChainRules `rrule` with a
-  `RuleConfig` (`rrule_via_ad`) for Zygote, and a Mooncake `rrule!!` in the extension (`@from_rrule` passes no config)
+  `RuleConfig` (`rrule_via_ad`) for Zygote, which says the types of its value and of its gradient itself (`LossPullback`: Zygote does not infer the `rrule_via_ad` of a rule that it runs, and all around it was dynamic), and a Mooncake `rrule!!` in the extension (`@from_rrule` passes no config)
   around a rule of `loss_value` taken from a pool per signature (#41, 2026-12-08): `build_rrule` caches the code but
   returns a copy whose inner `LazyDerivedRule`s start unbuilt and whose stacks start empty, so a rule built at every call
   compiled its inner rules again each time (opaque closures, 60% of the Mooncake gradient of the Heston/Cos loss). A rule

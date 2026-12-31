@@ -163,18 +163,25 @@ end
 # Zygote cannot differentiate a catch (pop_exception, #40), so its rule runs the try itself, around the forward pass of
 # the loss without it; where that throws a numerical failure the loss is Inf with a zero gradient, as ForwardDiff and
 # Enzyme give through the try. The Mooncake extension has the same rule (Mooncake.@from_rrule passes no RuleConfig).
+# Julia does not infer the `rrule_via_ad` of a rule that Zygote runs, and everything around it was dynamic too: 8% of the gradient of a Black–Scholes loss (FinancialClosedForms#27).
+# So the types are said here: the value is an R, the pullback is one dynamic call, and the gradient has the type of an array like the parameters. The model and the cache have no
+# derivative: every parameter comes from `params`, and the errors read the cache through constants.
+struct LossPullback{P <: AbstractVector, G <: AbstractVector}
+    params::P
+    pullback::Any
+end
+function (back::LossPullback{P, G})(Δ) where {P, G}
+    # zero(params), not ZeroTangent(): Zygote turns that into `nothing`, which DifferentiationInterface returns as is
+    dparams = isnothing(back.pullback) ? zero(back.params) : ChainRulesCore.unthunk(back.pullback(Δ)[3])
+    return NoTangent(), NoTangent(), convert(G, dparams)::G, NoTangent(), NoTangent()
+end
 function ChainRulesCore.rrule(config::ChainRulesCore.RuleConfig{>:ChainRulesCore.HasReverseMode}, ::typeof(loss), ::Type{R}, params, model, cache) where {R}
     value, value_pullback = try
         ChainRulesCore.rrule_via_ad(config, loss_value, R, params, model, cache)
     catch e
         failed_loss(R, e, params, model, cache), nothing
     end
-    function loss_pullback(Δ)
-        # zero(params), not ZeroTangent(): Zygote turns that into `nothing`, which DifferentiationInterface returns as is
-        isnothing(value_pullback) && return (NoTangent(), NoTangent(), zero(params), NoTangent(), NoTangent())
-        return (NoTangent(), Base.tail(value_pullback(Δ))...)
-    end
-    return value, loss_pullback
+    return value::R, LossPullback{typeof(params), typeof(similar(params))}(params, value_pullback)
 end
 
 # The exceptions that mean "these parameters cannot be priced", not a bug: a price that is not positive or has no implied
