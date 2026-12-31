@@ -95,7 +95,7 @@ The quotes are flat, or a vector per maturity. No date is needed.
 | `calibrate(model, und, method, mkt, opt_method, opt_options)` | `CalibrationSettings(optimizer = NelderMead(), options = Optim.Options(iterations = 500))` |
 | `parametrization = …` | `CalibrationSettings(parametrization = default_parametrization(model))` |
 | `autodiff = …`, `polish_backend = …` | `CalibrationSettings(autodiff = AutoForwardDiff(), polish_backend = AutoForwardDiff())` |
-| `calibrated_parameters(c, x; conditions_backend, implicit_backends)` | `CalibrationSettings(conditions_backend = AutoForwardDiff(), implicit_backends = (x = AutoForwardDiff(), y = AutoForwardDiff()))` |
+| `calibrated_parameters(c, x; conditions_backend, implicit_backends)` | `CalibrationSettings(conditions_backend = AutoForwardDiff(), hessian_backend = AutoForwardDiff())` |
 | `min_vega = 1e-3` | `reliable_quotes(und, rate, surface, vols; min_vega = 1e-3)`, `adapter(raw; min_vega = 1e-3)` |
 | `polish = true` | always |
 | `verbose = true` | `res.diagnostics` |

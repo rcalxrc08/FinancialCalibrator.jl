@@ -176,7 +176,7 @@ Four derivatives are taken inside, each by an [ADTypes.jl](https://github.com/Sc
 | `autodiff` | the gradient of the loss, for an optimizer that uses it (`LBFGS()`, the default, `BFGS()`, …) |
 | `polish_backend` | the Jacobian ``J`` of the volatility errors, for Levenberg–Marquardt |
 | `conditions_backend` | the gradient ``g = \partial_p L`` whose zero defines the calibrated parameters |
-| `implicit_backends = (x = …, y = …)` | the derivatives of ``g`` in the market (`x`) and in the parameters (`y`) |
+| `hessian_backend` | the derivative of ``g``, the Hessian of the loss at the solution |
 
 What `autodiff` changes, on a whole calibration with `LBFGS()`, measured with version 0.8.0 on 2026-12-30:
 
@@ -189,15 +189,10 @@ What `autodiff` changes, on a whole calibration with `LBFGS()`, measured with ve
 | Zygote | 6.4 ms | 0.28 s | 0.21 s |
 | none, with `NelderMead()` | 5.1 ms | 0.18 s | 0.34 s |
 
-Leave `polish_backend` to ForwardDiff: a reverse backend builds the Jacobian one quote at a time, tens to hundreds of times slower. The one setting that can pay is `implicit_backends.x`, on the device or with thousands of
-quotes, where a reverse backend needs one pass per parameter and forward mode one per quote:
+Leave `polish_backend` to ForwardDiff: a reverse backend builds the Jacobian one quote at a time, tens to hundreds of times slower.
 
-```julia
-backends = (x = DI.AutoMooncake(; config = nothing), y = DI.AutoForwardDiff())
-settings = CalibrationSettings(implicit_backends = backends)
-κ_with(v) = calibrate(solution, und, rate, method, surface, v, settings).model.κ
-Zygote.gradient(κ_with, vols)[1]
-```
+The backend that differentiates `calibrate` itself is not a setting: it is the one that you call. Whatever it is, the calibration gives it its derivatives from two matrices, the Hessian of the loss and the Jacobian ``J`` at the
+solution ([The sensitivity to the quotes](calibration.md#Sensitivity-of-the-calibrated-parameters-to-the-quotes)).
 
 !!! details "Why forward mode, and the cost of one gradient"
     ForwardDiff carries all the partial derivatives in one pass: each operation of the pricer works on 4 to 6 numbers instead of one, in registers, and nothing is stored. On DAX that costs 1.3 to 3.5 values of the loss.
@@ -221,7 +216,7 @@ Zygote.gradient(κ_with, vols)[1]
 
 !!! details "Enzyme inside: what works"
     As `autodiff` and `polish_backend` Enzyme works on every model, in both modes, without runtime activity. 
-    In `conditions_backend` and `implicit_backends` it differentiates through ForwardDiff's dual numbers, or the reverse. That works on Black–Scholes. On the lognormal mixture Enzyme in forward mode as `implicit_backends.y` asks for runtime activity. On Variance Gamma with `LewisMethod` and on Heston
+    In `conditions_backend` and `hessian_backend` it differentiates through ForwardDiff's dual numbers, or the reverse. That works on Black–Scholes. On the lognormal mixture Enzyme in forward mode as `hessian_backend` asks for runtime activity. On Variance Gamma with `LewisMethod` and on Heston
     with `CosMethod` it does not compile, because of the derivative of `ldexp` ([EnzymeAD/Enzyme.jl#4193](https://github.com/EnzymeAD/Enzyme.jl/issues/4193)). Enzyme over Enzyme stops at an assertion
     ([EnzymeAD/Enzyme.jl#4005](https://github.com/EnzymeAD/Enzyme.jl/issues/4005)).
 
@@ -280,8 +275,6 @@ How the cost of one loss grows with the strikes of a smile (Black–Scholes, `Co
 
 A smile of 12 strikes is far too small to occupy a GPU, and these numbers time the launch of its kernels: 2.5 to 4 ms per loss whatever the model and the method. One thread of this laptop stays ahead of its GPU up to 5000 strikes, and a
 faster GPU changes that. Consumer GPUs compute in `Float64` at a fraction of their `Float32` rate (1/32 here), so a large smile gains from `Float32`: one loss on 2000 strikes takes 2.7 ms in place of 9.5 ms (1.0 ms on the CPU, in `Float64`).
-
-With many quotes on the device set a reverse backend for the market, `CalibrationSettings(implicit_backends = (x = AutoZygote(), y = AutoForwardDiff()))`: on the 1929 quotes the gradient of ``w^\top p^*`` then takes 0.43 s, as on the CPU, in place of 3 s.
 
 ### Reactant (XLA)
 

@@ -206,9 +206,8 @@ and where ``\partial_x g`` is invertible
 ```
 
 since ``\partial_v g = -J^\top``.
-These are the rules that [`calibrate`](@ref) has for ForwardDiff, Zygote, Mooncake and Enzyme
-([ImplicitDifferentiation.jl](https://github.com/JuliaDecisionFocusedLearning/ImplicitDifferentiation.jl)
-builds them from the solver and the conditions ``g = 0``). So a derivative of the calibration is a derivative of a function that calls it. The
+These are the rules that [`calibrate`](@ref) has for ForwardDiff, Zygote, Mooncake and Enzyme: forward mode
+multiplies by ``H^{-1} J^\top``, reverse mode by its transpose, both with the factors of one Hessian. So a derivative of the calibration is a derivative of a function that calls it. The
 Jacobian ``\partial p^* / \partial v``, a row per parameter and a column per quote:
 
 ```@example calibration
