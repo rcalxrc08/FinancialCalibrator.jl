@@ -26,7 +26,7 @@ using FinancialClosedForms
 calibrate(BlackScholesProcess(0.2), und, rate, AnalyticMethod(), surface, vols).model
 ```
 
-A mixture suits smiles that are close to symmetric. The steep smiles of an equity index push the shift to a very large negative number, and the search does not converge: use a Lévy model or Heston there.
+A mixture suits smiles that are close to symmetric. On steep smiles, such as those of the DAX here, the shift runs to a very large negative number and the search does not converge. Use a Lévy model or Heston there.
 
 ## How long a calibration takes
 
@@ -53,14 +53,15 @@ A looser tolerance does not make a calibration faster. The loss becomes noisy, a
 Derivatives need more accuracy than parameters do. To check yours, compute them again with a tolerance ten times smaller. If they change, use the smaller one:
 
 ```@example methods
-fitted = calibrate(NormalInverseGaussianProcess(0.2, -0.03, 0.16), und, rate, CosMethod(1e-6), surface, vols).model
+start = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
+fitted = calibrate(start, und, rate, CosMethod(1e-6), surface, vols).model
 function sensitivities(method)
     σ_of(v) = calibrate(fitted, und, rate, method, surface, v).model.σ
     return ForwardDiff.gradient(σ_of, vols)
 end
 reference = sensitivities(CosMethod(1e-7))
 relative_change(method) = maximum(abs, sensitivities(method) .- reference) / maximum(abs, reference)
-(tolerance = relative_change(CosMethod(1e-6)), small_size = relative_change(CosMethod(256)))
+map(relative_change, (tolerance = CosMethod(1e-6), small_size = CosMethod(256)))
 ```
 
 ## Calibrate by simulation
@@ -69,12 +70,13 @@ Give a Monte Carlo configuration in place of the Fourier method. It uses the sam
 
 ```@example methods
 near = [0.9 * und.S0 .<= K .<= 1.1 * und.S0 for K in surface.K]
-near_surface = EuropeanOptionSurface(surface.T, [K[k] for (K, k) in zip(surface.K, near)], [c[k] for (c, k) in zip(surface.isCall, near)])
+near_strikes = [K[k] for (K, k) in zip(surface.K, near)]
+near_calls = [c[k] for (c, k) in zip(surface.isCall, near)]
+near_surface = EuropeanOptionSurface(surface.T, near_strikes, near_calls)
 near_vols = vols[reduce(vcat, near)]
 start = BlackScholesProcess(0.2)
-simulated = calibrate(start, und, rate, MonteCarloConfiguration(10_000, 10), near_surface, near_vols).model
-exact = calibrate(start, und, rate, CosMethod(1e-6), near_surface, near_vols).model
-(simulated = simulated.σ, exact = exact.σ)
+fit(method) = calibrate(start, und, rate, method, near_surface, near_vols).model.σ
+(simulated = fit(MonteCarloConfiguration(10_000, 10)), exact = fit(CosMethod(1e-6)))
 ```
 
 The estimators of [VibratoMonteCarlo.jl](https://github.com/rcalxrc08/VibratoMonteCarlo.jl) go in the same place.

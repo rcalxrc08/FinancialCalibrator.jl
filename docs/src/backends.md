@@ -1,6 +1,6 @@
 # Choose a differentiation package
 
-The choice depends on how many inputs you differentiate in, and on how the contract is priced:
+The choice depends on how many inputs you differentiate in, and on how the contract is priced.
 
 - **Few inputs, such as the spot, or second derivatives**: ForwardDiff
 - **The quotes of a whole surface, and a price by simulation**: Enzyme or Mooncake

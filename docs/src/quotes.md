@@ -36,7 +36,10 @@ nothing # hide
 Write one volatility for each option, as a vector for each maturity or as one long vector in the same order:
 
 ```@example quotes
-vols = [[0.24, 0.22, 0.20, 0.19, 0.19], [0.26, 0.23, 0.20, 0.19, 0.18], [0.28, 0.24, 0.21, 0.19, 0.18]]
+vols = [
+    [0.24, 0.22, 0.20, 0.19, 0.19],
+    [0.26, 0.23, 0.20, 0.19, 0.18],
+    [0.28, 0.24, 0.21, 0.19, 0.18]]
 start = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
 calibrate(start, und, rate, CosMethod(1e-6), surface, vols).model
 ```
@@ -46,7 +49,10 @@ calibrate(start, und, rate, CosMethod(1e-6), surface, vols).model
 [`implied_vols`](@ref) turns prices into volatilities, in the shape of the prices. It is differentiable, so you can also have sensitivities to the quoted prices.
 
 ```@example quotes
-prices = [[1.14, 2.15, 3.85, 1.96, 0.86], [0.84, 2.26, 5.35, 2.09, 0.51], [1.02, 3.00, 7.75, 2.94, 0.74]]
+prices = [
+    [1.14, 2.15, 3.85, 1.96, 0.86],
+    [0.84, 2.26, 5.35, 2.09, 0.51],
+    [1.02, 3.00, 7.75, 2.94, 0.74]]
 implied_vols(und, rate, surface, prices)[1]
 ```
 
@@ -55,7 +61,8 @@ implied_vols(und, rate, surface, prices)[1]
 Far from the money the price of an option hardly depends on its volatility. A small error of the pricing method then becomes a large error in volatility, and disturbs the calibration. [`reliable_quotes`](@ref) removes these quotes:
 
 ```@example quotes
-far = EuropeanOptionSurface([0.25], [[60.0, 90, 100, 110, 160]], [[false, false, true, true, true]])
+far_strikes, far_calls = [60.0, 90, 100, 110, 160], [false, false, true, true, true]
+far = EuropeanOptionSurface([0.25], [far_strikes], [far_calls])
 kept, kept_vols = reliable_quotes(und, rate, far, [0.30, 0.24, 0.20, 0.19, 0.25])
 kept.K[1]
 ```

@@ -6,7 +6,7 @@
 # Option model calibration that you can differentiate
 
 ```@raw html
-<p class="fc-lede">FinancialCalibrator.jl fits an option pricing model to implied volatility quotes. The fitted model is a differentiable function of those quotes. So one gradient gives the sensitivity of any contract, an exotic included, to each quote.</p>
+<p class="fc-lede">FinancialCalibrator.jl fits an option pricing model to implied volatility quotes. The fitted model is a differentiable function of those quotes. So one gradient gives the sensitivity of a contract, an exotic included, to each quote.</p>
 <nav class="fc-cta" aria-label="Start here">
 <a class="fc-btn fc-btn-primary" href="tutorial/">Read the tutorial</a>
 <a class="fc-btn" href="https://github.com/rcalxrc08/FinancialCalibrator.jl">View the source on GitHub</a>
@@ -28,7 +28,10 @@ raw = retriever(id, IOFileInputStrategy())
 # fit a model, from a starting point
 model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
 method = CosMethod(1e-6)
-fit(start, v) = calibrate(start, und, rate, method, surface, v).model
+function fit(start, v)
+    result = calibrate(start, und, rate, method, surface, v)
+    return result.model
+end
 fitted = fit(model, vols)
 
 # the price of an Asian call, as a function of the quotes
@@ -46,7 +49,7 @@ sensitivities = ForwardDiff.gradient(price, vols)
 <figure class="fc-pair-figure">
 <img src="assets/figures/hero-dark.svg" width="960" height="720" alt="The implied volatility surface of the fitted model, with a dot at each DAX quote. Most dots are amber; those at high strikes and short maturities are blue.">
 <img src="assets/figures/hero-light.svg" width="960" height="720" alt="The implied volatility surface of the fitted model, with a dot at each DAX quote. Most dots are amber; those at high strikes and short maturities are blue.">
-<figcaption>The surface is the fitted model. Each dot is a quote, and its size shows how much the price of the Asian call moves with that quote. <span class="fc-key"><i class="fc-dot is-up"></i>the price rises with the quote</span> <span class="fc-key"><i class="fc-dot is-down"></i>the price falls</span></figcaption>
+<figcaption>The surface is the fitted model. Each dot is a quote, and its size shows how much the price of the Asian call moves with that quote. The line from a dot to the surface is the error of the fit. <span class="fc-key"><i class="fc-dot is-up"></i>the price rises with the quote</span> <span class="fc-key"><i class="fc-dot is-down"></i>the price falls</span></figcaption>
 </figure>
 </div>
 </div>
@@ -126,6 +129,8 @@ It is, if you have quotes of European options on one underlying and you want:
 - the hedge of that contract in the quoted options
 
 It is not the package for interest rate curves, for models of several assets, or for local volatility. It does not define models either: they come from [FinancialMonteCarlo.jl](https://github.com/rcalxrc08/FinancialMonteCarlo.jl). [Similar packages](comparison.md) lists alternatives.
+
+The sensitivities of a simulated price have limits: for barriers, and for exotics in the Merton and Kou models, they are wrong. [Check the simulation first](exotics.md#Check-the-simulation-first) explains when to trust them.
 
 ## Where to go next
 

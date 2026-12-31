@@ -35,7 +35,7 @@ function surface_svg(theme, page, model_vols, strikes, maturities, vols)
     Y(t) = (t - first(maturities)) / (last(maturities) - first(maturities)) - 0.5
     Z(s) = 0.8 * (s - zlo) / (zhi - zlo)
     az, el = deg2rad(-38), deg2rad(26)
-    W, H, scale, cx, cy = 960, 720, 590, 430, 470
+    W, H, scale, cx, cy = 960, 720, 600, 445, 510
     function project(x, y, z)
         xr, yr = muladd(x, cos(az), -y * sin(az)), muladd(x, sin(az), y * cos(az))
         return (muladd(scale, xr, cx), muladd(-scale, muladd(z, cos(el), yr * sin(el)), cy), muladd(yr, cos(el), -z * sin(el)))

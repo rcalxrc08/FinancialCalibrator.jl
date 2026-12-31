@@ -41,7 +41,8 @@ maturities, strikes, is_call = surface.T, surface.K, surface.isCall
 curve(rates) = ZeroRate(ImpliedCurve(rates, maturities))
 rates = fill(0.01, length(maturities))
 und2, vols2 = Underlying(1.01 * und.S0, und.d), vols .+ 0.001   # another market
-model_vols(p) = implied_vols(und, rate, surface, pricer(with_parameters(model, p), und, rate, method, surface))
+model_prices(p) = pricer(with_parameters(model, p), und, rate, method, surface)
+model_vols(p) = implied_vols(und, rate, surface, model_prices(p))
 p = parameters(res.model)
 settings = CalibrationSettings()
 using FinancialCalibrator: Optim, NelderMead, AutoForwardDiff # hide

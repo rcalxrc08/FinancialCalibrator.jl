@@ -30,7 +30,7 @@ sensitivities = ForwardDiff.gradient(value, vols)
 (value = value(vols), parallel_move = sum(sensitivities))
 ```
 
-`sensitivities` has one number for each quote, in the order of `vols`: a hedge of the position in the quoted options. `parallel_move` is the sensitivity to a move of all of them together.
+`sensitivities` has one number for each quote, in the order of `vols`: the exposures to hedge with the quoted options. `parallel_move` is the sensitivity to a move of all of them together.
 
 ![The sensitivity of the position to each quote, by strike and maturity](assets/figures/exotics-position-light.svg)![The sensitivity of the position to each quote, by strike and maturity](assets/figures/exotics-position-dark.svg)
 
@@ -48,7 +48,8 @@ function value_at(S0)
     return pricer(model, moved, rate, mc, position)
 end
 with_fixed_model(S0) = pricer(fitted, Underlying(S0, dividends), rate, mc, position)
-(delta = ForwardDiff.derivative(value_at, und.S0), with_fixed_model = ForwardDiff.derivative(with_fixed_model, und.S0))
+delta(f) = ForwardDiff.derivative(f, und.S0)
+(calibrated_again = delta(value_at), fixed_model = delta(with_fixed_model))
 ```
 
 If you keep the model fixed, the delta is another number, as the second value shows.
@@ -76,7 +77,7 @@ of_parameters = ForwardDiff.jacobian(fit, vols)
 size(of_parameters)
 ```
 
-If you price many contracts with the same model, compute this matrix once. For each contract you then need the derivatives in the parameters only, and a product gives the sensitivities to the quotes:
+If you price many contracts with the same model, compute this matrix once. For each contract you then need the derivatives in the parameters only, and a product gives the sensitivities to the quotes. The result here is the largest difference from the gradient above:
 
 ```@example exotics
 price(p) = pricer(with_parameters(fitted, p), und, rate, mc, position)
@@ -105,7 +106,8 @@ The derivatives of the calibration are exact. Those of a simulated price are the
 ```@example exotics
 european = EuropeanOption(1.0, 10_500.0)
 function in_quotes(pricing)
-    f(v) = pricer(calibrate(fitted, und, rate, method, surface, v).model, und, rate, pricing, european)
+    refit(v) = calibrate(fitted, und, rate, method, surface, v).model
+    f(v) = pricer(refit(v), und, rate, pricing, european)
     return (price = f(vols), parallel_move = sum(ForwardDiff.gradient(f, vols)))
 end
 (fourier = in_quotes(method), simulation = in_quotes(mc))
@@ -114,9 +116,11 @@ end
 NIG passes with 50 time steps. Heston does not at the parameters of this market, where the variance often reaches zero:
 
 ```@example exotics
-heston = calibrate(HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04), und, rate, method, surface, vols).model
+start = HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04)
+heston = calibrate(start, und, rate, method, surface, vols).model
 heston_price(pricing) = pricer(heston, und, rate, pricing, european)
-(fourier = heston_price(method), simulation = heston_price(mc), more_steps = heston_price(MonteCarloConfiguration(20_000, 400)))
+more_steps = MonteCarloConfiguration(20_000, 400)
+map(heston_price, (fourier = method, simulation = mc, more_steps = more_steps))
 ```
 
 More time steps bring the simulation closer. Raise them until the two agree, for the derivatives too.
@@ -124,5 +128,5 @@ More time steps bring the simulation closer. Raise them until the two agree, for
 These cases need care:
 
 - **Barriers and binary options**: the derivative of a simulation misses the paths that cross the barrier or the strike. [VibratoMonteCarlo.jl](https://github.com/rcalxrc08/VibratoMonteCarlo.jl) has estimators for some of these payoffs.
-- **Merton and Kou**: the derivative in the intensity and in the probabilities of the jumps misses the change in the number of jumps. The sensitivities to the quotes contain it, so they are wrong too. Use a Fourier method for these models.
+- **Merton and Kou**: the derivative in the intensity and in the probabilities of the jumps misses the change in the number of jumps. The sensitivities to the quotes contain it, so they can be wrong by a large factor. For an exotic, take the sensitivities from another model.
 - **A check by moving a quote**: with NIG and Variance Gamma a small move changes the random numbers, and the difference of two simulations is mostly noise. Compare with a Fourier method instead, as above.

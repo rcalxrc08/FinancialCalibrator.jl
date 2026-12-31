@@ -5,7 +5,7 @@
 [![CI](https://github.com/rcalxrc08/FinancialCalibrator.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/rcalxrc08/FinancialCalibrator.jl/actions/workflows/CI.yml)
 [![Aqua](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
-FinancialCalibrator.jl fits an option pricing model (Lévy processes, Heston, lognormal mixtures) to implied volatility quotes. The fitted model is a differentiable function of the quotes, the spot, the dividends and the rates. So one gradient gives the sensitivity of any contract that you price with it, an exotic included, to each quote.
+FinancialCalibrator.jl fits an option pricing model (Lévy processes, Heston, lognormal mixtures) to implied volatility quotes. The fitted model is a differentiable function of the quotes, the spot, the dividends and the rates. So one gradient gives the sensitivity of a contract that you price with it, an exotic included, to each quote.
 
 **[Documentation](https://rcalxrc08.github.io/FinancialCalibrator.jl/)** · [Tutorial](https://rcalxrc08.github.io/FinancialCalibrator.jl/tutorial/) · [Move from 0.8 to 0.9](https://rcalxrc08.github.io/FinancialCalibrator.jl/migration/)
 
@@ -44,7 +44,7 @@ end
 ForwardDiff.gradient(price, vols)
 ```
 
-The derivatives come from the solution of the calibration, by the implicit function theorem. The optimizer is not differentiated.
+The derivatives come from the solution of the calibration, by the implicit function theorem. The optimizer is not differentiated. The sensitivities of a simulated price [have limits](https://rcalxrc08.github.io/FinancialCalibrator.jl/exotics/#Check-the-simulation-first), for barriers and for the Merton and Kou models.
 
 - **Other models and methods**: change the first argument, or the method (Fourier, closed form, Monte Carlo)
 - **Other differentiation packages**: Zygote, Mooncake and Enzyme differentiate `calibrate` too. For many quotes and a simulated price, [Enzyme or Mooncake is faster](https://rcalxrc08.github.io/FinancialCalibrator.jl/backends/)

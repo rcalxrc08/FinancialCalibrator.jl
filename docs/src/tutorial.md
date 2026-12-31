@@ -12,7 +12,7 @@ using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff
 id = CalibrationID("Dax", "22Aug2016", "EUR")
 raw = retriever(id, IOFileInputStrategy())
 (; und, rate, surface, vols) = adapter(raw)
-(spot = und.S0, quotes = length(vols), first_maturity = surface.T[1], last_maturity = surface.T[end])
+(spot = und.S0, quotes = length(vols), maturities = extrema(surface.T))
 ```
 
 These four values describe a market:
@@ -28,8 +28,10 @@ A calibration starts from a model with a first guess of its parameters. It also 
 
 ```@example tutorial
 method = CosMethod(1e-6)
-nig = calibrate(NormalInverseGaussianProcess(0.2, -0.03, 0.16), und, rate, method, surface, vols)
-heston = calibrate(HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04), und, rate, method, surface, vols)
+first_nig = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
+first_heston = HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04)
+nig = calibrate(first_nig, und, rate, method, surface, vols)
+heston = calibrate(first_heston, und, rate, method, surface, vols)
 nig.model
 ```
 
