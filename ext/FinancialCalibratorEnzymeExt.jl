@@ -2,7 +2,7 @@
 # SolutionDerivatives. The calibration gets no derivative, as in the ChainRules rule.
 module FinancialCalibratorEnzymeExt
 
-using FinancialCalibrator: FinancialCalibrator, Calibration, CalibrationSettings, SolutionDerivatives, check_differentiable, solution_cotangents, solution_tangent, solution_variables, volatilities_beside
+using FinancialCalibrator: FinancialCalibrator, Calibration, CalibrationSettings, check_differentiable, solution_cotangents, solution_derivatives, solution_tangent, solution_variables, volatilities_beside
 using EnzymeCore: Annotation, BatchDuplicated, Const, Duplicated, make_zero
 using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal, needs_shadow, width
 
@@ -26,7 +26,7 @@ direction(shadow, i) = shadow
 # With set_runtime_activity, market inputs that are constant only at run time come with themselves as their tangent or shadow: taken for a derivative, a wrong number in forward
 # mode, and in reverse mode the adjoint added to the market of the caller.
 constant_market(inputs::Annotation) = inputs isa Const || direction(inputs.dval, 1) === inputs.val
-derivatives_in(calibration, vols, numbers) = SolutionDerivatives(calibration, Val(!constant_market(vols)), Val(!constant_market(numbers)))
+derivatives_in(calibration, vols, numbers) = solution_derivatives(calibration, Val(!constant_market(vols)), Val(!constant_market(numbers)))
 
 function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(solution_variables)}, ::Type{<:Annotation}, vols::Annotation{<:AbstractVector}, numbers::Annotation{<:AbstractVector}, calibration::Annotation{<:Calibration})
     check_differentiable(calibration.val)

@@ -14,7 +14,7 @@ function solution_variables(vols::AbstractVector, numbers::AbstractVector, calib
     V = Vector{promote_type(T, eltype(calibration.variables))}
     levels == 1 || return convert(V, newton_variables(vols, numbers, calibration, levels))::V
     # the derivatives in what has dual numbers only
-    derivatives = SolutionDerivatives(calibration, Val(!(eltype(vols) <: PlainNumber)), Val(!(eltype(numbers) <: PlainNumber)))
+    derivatives = solution_derivatives(calibration, Val(!(eltype(vols) <: PlainNumber)), Val(!(eltype(numbers) <: PlainNumber)))
     (; loss_cache, variables) = calibration
     return convert(V, variables .+ solution_tangent(derivatives, vols .- loss_cache.vols, numbers .- market_numbers(loss_cache)))::V
 end
@@ -43,7 +43,7 @@ end
 # The solution, and the function from its cotangent to those of the quotes and of the other numbers, for the ChainRules and the Mooncake rules
 function solution_and_pullback(calibration)
     check_differentiable(calibration)
-    derivatives = SolutionDerivatives(calibration, Val(true), Val(true))
+    derivatives = solution_derivatives(calibration, Val(true), Val(true))
     return copy(calibration.variables), dy -> solution_cotangents(derivatives, dy)
 end
 
@@ -55,7 +55,7 @@ struct SolutionDerivatives{T, quotesType, numbersType}
     J::quotesType
     M::numbersType
 end
-SolutionDerivatives(calibration, in_quotes::Val, in_numbers::Val) = SolutionDerivatives(solution_hessian(calibration), errors_jacobian(calibration, in_quotes), numbers_columns(calibration, in_numbers))
+solution_derivatives(calibration, in_quotes::Val, in_numbers::Val) = SolutionDerivatives(solution_hessian(calibration), errors_jacobian(calibration, in_quotes), numbers_columns(calibration, in_numbers))
 
 errors_jacobian(calibration, ::Val{false}) = nothing
 function errors_jacobian(calibration, ::Val{true})
