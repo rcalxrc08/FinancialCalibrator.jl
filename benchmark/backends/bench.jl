@@ -64,6 +64,8 @@ function build(::Type{T}) where {T}
     # without the quotes that move the price too little, then the quotes of the known model
     surface, _ = reliable_quotes(und, rate, surface, fill(T(0.2), length(flatview(surface.K))))
     vols = implied_vols(und, rate, surface, flatview(pricer(truth, und, rate, method, surface)))
+    # again with the volatilities of the model: a quote without vega is the rounding of its price in Float32
+    surface, vols = reliable_quotes(und, rate, surface, vols)
     return method, truth, model, (; und, rate, surface, vols)
 end
 const method, truth, model, mkt_host = build(T)

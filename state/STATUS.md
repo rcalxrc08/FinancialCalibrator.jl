@@ -10,11 +10,11 @@ quotes, the spot, the dividends and the rates, second derivatives included. Gone
 - One pricing path for every method (D-037), the derivatives of a solution without ImplicitDifferentiation (D-039), no second polish next to the sizes checked last (#137, D-040), a smaller damping in `Float32` (D-041), an `SVector` from the default parametrizations,
   where Enzyme crashed the process now and then (#142, D-042).
 - Needs FinancialMonteCarlo 0.13.4 and FinancialClosedForms 0.1.12 (its #14, #23, #27).
-- Against 0.8.0: calibrations 0.92 to 1.00, with the derivatives in every market input 0.63 to 0.88 (ForwardDiff, one chunk). With ForwardDiff's default chunk 6.4 to 14: the documentation shows one chunk (#136).
+- Against 0.8.0: calibrations 0.92 to 1.00 (`NelderMead` in `Float32` and `Float64`, 99 and 1929 quotes: 0.98 to 1.00; `LBFGS` on Heston, 8 runs in alternation: 1.01), with the derivatives in every market input 0.63 to 0.88 (ForwardDiff, one chunk). With ForwardDiff's default chunk 6.4 to 14: the documentation shows one chunk (#136).
 - Tests: the CPU suite on x86 and aarch64, GPU 70 of 70 (MX150), Reactant 9 of 9 on the CPU and on CUDA.
-- The documentation is new (#138): `methods.md`, `backends.md` and `gpu.md` answer one question each. Of its four charts of times, the gradients are measured with 0.9.0, the other three still with 0.8.0.
+- The documentation is new (#138): `methods.md`, `backends.md` and `gpu.md` answer one question each. Its four charts of times are measured with 0.9.0 (2027-01-01). `benchmark/home_page.jl` takes the minimum of 15 runs, no more the median of 5, which moved by 30% and more; measure after a pause, not right after another heavy job.
 
-Next: the three charts again with 0.9.0, the timing against similar packages (#65), the full run of the benchmarks on a free night (#41).
+Next: the full run of the benchmarks on a free night (#41).
 
 **0.8.0 (2026-12-29, LocalRegistry), breaking.** Its notes:
 

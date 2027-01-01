@@ -14,6 +14,7 @@ The suite that AirspeedVelocity.jl compares on every pull request (D-026), and t
 | `backends/stages.jl` | the chain from the market data to an exotic cut into stages, one model and one backend per process: which stage costs what with each backend ("From the market to an exotic" in `docs/src/backends.md`) |
 | `backends/run_all.sh` | the list of cases of the full run (#41); the documentation shows a few of them, each in a fresh process with a 3000 s timeout; skips cases whose log already has a result |
 | `backends/Project.toml` | the environment of `backends/bench.jl` and of `home_page.jl`, with CUDA and every backend |
+| `backends/results/2027-01-01.txt` | the 8 `NelderMead` calibrations of the chart of `docs/src/gpu.md` with FinancialCalibrator 0.9.0, FinancialMonteCarlo 0.13.5, FinancialFFT 0.11.13, FinancialClosedForms 0.1.12; not a full run. The same day, 0.8.0 and 0.9.0 in alternation on the host cases: 0.98 to 1.00 |
 | `backends/results/2027-01-01-stages.txt` | stage 9 of `stages.jl` on Heston with 0.9.0, ForwardDiff with one chunk: the chart of the gradients in `docs/src/backends.md` |
 | `backends/results/2026-12-29-stages.txt` | `stages.jl` on Heston, before and after #125 and FinancialFFT#205 |
 | `backends/results/2026-11-20.txt` | the last full run (laptop i7-8550U, NVIDIA MX150, CUDA 6.5.1, Enzyme 0.13.221, FinancialMonteCarlo 0.9) |
