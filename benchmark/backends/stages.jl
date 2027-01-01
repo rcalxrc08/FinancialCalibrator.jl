@@ -16,7 +16,7 @@
 # A row: first call (compiles), time of an unprepared call, minimum prepared, bytes, the same for the value alone, error against
 # ForwardDiff. QUICK=1: few paths and repetitions, to check that the script works. One process for each model and backend, on an idle machine:
 #   for m in heston vg mixture; do for b in FD Zygote Mooncake EnzymeR EnzymeF; do julia ... stages.jl $m $b | grep "^RES\|^INFO"; done; done
-# The source of the table of docs/src/backends.md, "From the market to an exotic".
+# Stage 9 is the source of the chart of the gradients in docs/src/backends.md.
 using FinancialCalibrator, FinancialClosedForms, FinancialMonteCarlo, FinancialFFT, FinancialToolbox, LinearAlgebra, Printf
 import ForwardDiff
 import DifferentiationInterface as DI
