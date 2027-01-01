@@ -1,67 +1,72 @@
-# Enzyme rules for calibrated_variables, the implicit function of calibrated_parameters built and called. Enzyme cannot
-# trace the construction of the implicit function (implicit_calibration): even marked inactive, the struct it returns
-# (the calibration, on the GPU device pointers) goes on Enzyme's tape, which fails (a tape type mismatch on
-# the host when the solver was not inferred, an LLVM assertion with GPU quotes, #21). The rules below build it as plain
-# Julia code and hand it, annotated `Const`, to the Enzyme rules of ImplicitDifferentiation, which return the variables
-# and a byproduct: only the variables are kept. The other arguments (the calibration, backends, ...) get no
-# derivative, as in the ChainRules rule.
+# Enzyme rules of solution_variables, the variables of a calibration as a function of the quotes and of the other numbers of the market (#129, D-038): the products of
+# SolutionDerivatives. The calibration gets no derivative, as in the ChainRules rule.
 module FinancialCalibratorEnzymeExt
 
-using FinancialCalibrator: FinancialCalibrator, CalibrationSolver, calibrated_variables, CalibrationCache, implicit_calibration
-using EnzymeCore: Active, Annotation, BatchDuplicated, BatchDuplicatedNoNeed, Const, Duplicated, DuplicatedNoNeed
-using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal
+using FinancialCalibrator: FinancialCalibrator, Calibration, CalibrationSettings, check_differentiable, solution_cotangents, solution_derivatives, solution_tangent, solution_variables, volatilities_beside
+using EnzymeCore: Annotation, BatchDuplicated, Const, Duplicated, make_zero
+using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn, needs_primal, needs_shadow, width
 
-# the variables of (y, z) and of its shadows, for each return configuration of a forward rule
-variables_return(::FwdConfig{true, true, 1}, r) = Duplicated(first(r.val), first(r.dval))
-variables_return(::FwdConfig{true, true}, r) = BatchDuplicated(first(r.val), map(first, r.dval))
-variables_return(::FwdConfig{false, true, 1}, r) = first(r)
-variables_return(::FwdConfig{false, true}, r) = map(first, r)
-variables_return(::FwdConfig{true, false}, r) = first(r)
-variables_return(::FwdConfig{false, false}, r) = nothing
+# What a forward rule returns: the value, the shadows, both or neither. `shadow(i)` is that of the direction i.
+function forward_return(shadow::F, config::FwdConfig, value) where {F}
+    needs_shadow(config) || return needs_primal(config) ? value : nothing
+    W = width(config)
+    shadows = W == 1 ? shadow(1) : ntuple(shadow, Val(W))
+    needs_primal(config) || return shadows
+    return W == 1 ? Duplicated(value, shadows) : BatchDuplicated(value, shadows)
+end
+# The zero shadows of an augmented primal, one for each direction
+function zero_shadows(config::RevConfig, value)
+    needs_shadow(config) || return nothing
+    W = width(config)
+    return W == 1 ? make_zero(value) : ntuple(_ -> make_zero(value), Val(W))
+end
+direction(shadows::Tuple, i) = shadows[i]
+direction(shadow, i) = shadow
 
-# The return activity of the implicit function, whose output is (variables, byproduct), from the activity RT of the
-# variables: ImplicitDifferentiation ≥ 0.9.5 types its returns by eltype of the activity it is given
-# (ImplicitDifferentiation.jl#235), so it must be that of its own output, not of the variables alone.
-output_type(implicit) = output_type(implicit.solver)
-output_type(::CalibrationSolver{<:CalibrationCache{<:Any, X, Q}}) where {X, Q} = Tuple{X, Q}
-activity_of(::Type{<:Const}, T) = Const{T}
-activity_of(::Type{<:Duplicated}, T) = Duplicated{T}
-activity_of(::Type{<:DuplicatedNoNeed}, T) = DuplicatedNoNeed{T}
-activity_of(::Type{<:BatchDuplicated{<:Any, W}}, T) where {W} = BatchDuplicated{T, W}
-activity_of(::Type{<:BatchDuplicatedNoNeed{<:Any, W}}, T) where {W} = BatchDuplicatedNoNeed{T, W}
-implicit_activity(RT, implicit) = activity_of(RT, output_type(implicit))
+# With set_runtime_activity, market inputs that are constant only at run time come with themselves as their tangent or shadow: taken for a derivative, a wrong number in forward
+# mode, and in reverse mode the adjoint added to the market of the caller.
+constant_market(inputs::Annotation) = inputs isa Const || direction(inputs.dval, 1) === inputs.val
+derivatives_in(calibration, vols, numbers) = solution_derivatives(calibration, Val(!constant_market(vols)), Val(!constant_market(numbers)))
 
-# With set_runtime_activity, market inputs that are constant only at run time come with themselves as their tangent or shadow. The rules of
-# ImplicitDifferentiation take that for a derivative (ImplicitDifferentiation.jl#247): a wrong number in forward mode, and in reverse mode
-# the adjoint added to the market of the caller.
-constant_market(inputs::Annotation) = inputs isa Const || (inputs.dval isa Tuple ? first(inputs.dval) : inputs.dval) === inputs.val
-
-function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(calibrated_variables)}, RT::Type{<:Annotation}, inputs::Annotation, setup::Vararg{Annotation, N}) where {N}
-    implicit = implicit_calibration(map(a -> a.val, setup)...)
-    activity = implicit_activity(RT, implicit)
-    constant_market(inputs) && return variables_return(config, EnzymeRules.forward(config, Const(implicit), activity, Const(inputs.val)))
-    return variables_return(config, EnzymeRules.forward(config, Const(implicit), activity, inputs))
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(solution_variables)}, ::Type{<:Annotation}, vols::Annotation{<:AbstractVector}, numbers::Annotation{<:AbstractVector}, calibration::Annotation{<:Calibration})
+    check_differentiable(calibration.val)
+    y = copy(calibration.val.variables)
+    constant_market(vols) && constant_market(numbers) && return forward_return(_ -> zero(y), config, y)
+    derivatives = derivatives_in(calibration.val, vols, numbers)
+    tangent(x, i) = constant_market(x) ? nothing : direction(x.dval, i)
+    return forward_return(i -> solution_tangent(derivatives, tangent(vols, i), tangent(numbers, i))::typeof(y), config, y)
 end
 
-variables_shadow(::RevConfig{<:Any, true, 1}, shadow) = first(shadow)
-variables_shadow(::RevConfig{<:Any, true}, shadow) = map(first, shadow)
-variables_shadow(::RevConfig{<:Any, false}, shadow) = nothing
-
-function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(calibrated_variables)}, RT::Type{<:Annotation}, inputs::Annotation, setup::Vararg{Annotation, N}) where {N}
-    implicit = implicit_calibration(map(a -> a.val, setup)...)
-    # the shadows of the variables are those of ImplicitDifferentiation's rule: its reverse pass reads what Enzyme
-    # accumulates into them
-    r = EnzymeRules.augmented_primal(config, Const(implicit), implicit_activity(RT, implicit), inputs)
-    primal = needs_primal(config) ? first(r.primal) : nothing
-    return AugmentedReturn(primal, variables_shadow(config, r.shadow), (implicit, r.tape))
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(solution_variables)}, ::Type{<:Annotation}, vols::Annotation{<:AbstractVector}, numbers::Annotation{<:AbstractVector}, calibration::Annotation{<:Calibration})
+    check_differentiable(calibration.val)
+    y = copy(calibration.val.variables)
+    shadows = zero_shadows(config, y)
+    # the reverse pass reads what Enzyme accumulates into the shadows of the variables
+    return AugmentedReturn(needs_primal(config) ? y : nothing, shadows, (derivatives_in(calibration.val, vols, numbers), shadows))
 end
 
-function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(calibrated_variables)}, RT::Type{<:Annotation}, tape, inputs::Annotation, setup::Vararg{Annotation, N}) where {N}
-    implicit, implicit_tape = tape
-    constant_market(inputs) || EnzymeRules.reverse(config, Const(implicit), implicit_activity(RT, implicit), implicit_tape, inputs)
-    # no derivative for the setup; an active number (that of a setting) needs a zero
-    return (nothing, map(a -> a isa Active ? zero(a.val) : nothing, setup)...)
+function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(solution_variables)}, ::Type{<:Annotation}, (derivatives, shadows), vols::Annotation{<:AbstractVector}, numbers::Annotation{<:AbstractVector}, calibration::Annotation{<:Calibration})
+    shadows === nothing && return (nothing, nothing, nothing)
+    for i = 1:width(config)
+        dy = direction(shadows, i)
+        dvols, dnumbers = solution_cotangents(derivatives, dy)
+        dvols === nothing || (direction(vols.dval, i) .+= dvols)
+        dnumbers === nothing || (direction(numbers.dval, i) .+= dnumbers)
+        fill!(dy, false)
+    end
+    return (nothing, nothing, nothing)
 end
+
+# The volatilities of the diagnostics, constants in a result with derivatives: zeros of their own as shadow, which nothing reads back
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(volatilities_beside)}, ::Type{<:Annotation}, calibration::Annotation{<:Calibration}, y::Annotation)
+    v = calibration.val.diagnostics.volatilities
+    return forward_return(_ -> make_zero(v), config, v)
+end
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(volatilities_beside)}, ::Type{<:Annotation}, calibration::Annotation{<:Calibration}, y::Annotation)
+    v = calibration.val.diagnostics.volatilities
+    return AugmentedReturn(needs_primal(config) ? v : nothing, zero_shadows(config, v), nothing)
+end
+EnzymeRules.reverse(::RevConfig, ::Const{typeof(volatilities_beside)}, ::Type{<:Annotation}, tape, calibration::Annotation{<:Calibration}, y::Annotation) = (nothing, nothing)
 
 # The constants for differentiation of the package. The list, and what is left out of it here, is in src/03_loss/constants.jl. Until Enzyme 0.13.222 an
 # inactive call computed sqrt and inv of a ComplexF32 wrong (EnzymeAD/Enzyme.jl#4108, the Heston exponent in Float32, #41 group 7): priceable said
@@ -69,7 +74,8 @@ end
 for f in setdiff(FinancialCalibrator.CONSTANTS, FinancialCalibrator.NOT_ENZYME)
     @eval EnzymeRules.inactive(::$(typeof(f)), args...) = true
 end
-# a calibration, captured by the functions that differentiate it, is a constant
-EnzymeRules.inactive_type(::Type{<:CalibrationCache}) = true
+# a calibration that has run, and the settings of one, are constants
+EnzymeRules.inactive_type(::Type{<:Calibration}) = true
+EnzymeRules.inactive_type(::Type{<:CalibrationSettings}) = true
 
 end # module

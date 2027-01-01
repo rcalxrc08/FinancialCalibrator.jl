@@ -11,8 +11,7 @@ the details stay in the reference each entry points to.
 - **Why:** one source of truth for the forward; a pricing method of FinancialMonteCarlo's interface already reads them
   from the model.
 - **Consequences:** `adapter` returns `(underlying, mkt)`; rule in `CLAUDE.md`.
-- **Status:** superseded in part by D-007 (the underlying is an argument next to the model; `MarketData` still holds no
-  spot nor dividends)
+- **Status:** replaced in part by D-007 (the underlying is an argument next to the model) and D-038 (no `MarketData`: the rate is an argument too)
 
 ## D-002 (date not recorded; ChainRulesCore made hard in #39) No package that differentiates is a hard dependency
 
@@ -97,7 +96,7 @@ the details stay in the reference each entry points to.
   call, so it keeps the one-chunk advice of the docs.
 - **Consequences:** the solver is mutable state inside the implicit function, a constant for every back-end (Enzyme
   `Const`, Mooncake zero derivative of `implicit_calibration`, Zygote inside the rrule).
-- **Status:** active
+- **Status:** replaced by D-038: a calibration is differentiated at its own inputs, there is nothing to remember
 
 ## D-010 (2026-11-30, #49) Conditions linear in the quotes: B = -J₀ᵀ S without differentiating the pricing
 
@@ -185,7 +184,7 @@ were set at the same time.
   the numerical packages need them as references.
 - **Consequences:** a new closed form is a PR there; the kernel's own tests (Zygote pullback, gradients) moved with it,
   the calibration tests with `AnalyticMethod` stay here. Black and Scholes calls `blsprice` there (its D-003).
-  The dependency stays without the export: the loss of a closed form is `quote_prices` of that package (D-033).
+  Since D-037 it is no dependency of the package, only of its tests, benchmarks and docs.
 - **Status:** active
 
 ## D-014 (2026-12-08, #44) The closed-form loss on the host is one scalar loop over the quotes
@@ -222,7 +221,7 @@ were set at the same time.
   the `moneyness` of the CBOE strategies is a range, `(0.8, 1.2)` by default, and a CBOE surface has every listed strike
   in it (many more quotes than the 9-point grid). ArraysOfArrays is a direct dependency (it already was one of
   FinancialMonteCarlo). On DAX, a grid, the loss and the calibration are unchanged bit for bit.
-- **Status:** active
+- **Status:** replaced by D-038 for the type; the layout stays, that of FinancialMonteCarlo's surface
 
 ## D-016 (2026-12-08, #41, #54) What a backend sees of the loss: positional calls, reused Mooncake rules, priceable outside Enzyme, no identity on the quotes
 
@@ -298,7 +297,7 @@ were set at the same time.
   round trip), otherwise `refDate` plus the maturities in days of 365 (informational; the DAX dates on 30/360 come back
   shifted). The surface copies the maturities and strikes of `mkt` (FinancialMonteCarlo keeps the arrays it is given). Prices that cannot be inverted (a numerical price below the intrinsic
   value) throw, as `blsimpv` does: the model volatilities of a calibration are `CalibratedData.ModelVolatility`.
-- **Status:** active
+- **Status:** replaced by D-038: the surface is an argument of `calibrate`, the conversions are gone
 
 ## D-019 (2026-12-17, rcalxrc08/FinancialMonteCarlo.jl#117) `from_params` reads the parameters by name
 
@@ -341,7 +340,7 @@ were set at the same time.
 - **Consequences:** `with_market` returns a new calibration (the quotes in the loss depend on the market) and leaves the
   first one, whose result keeps its derivatives; only the start is updated by `solve!`. No `reinit!`: it is SciMLBase's, and a
   mutation that dual numbers and Zygote do not go through.
-- **Status:** active
+- **Status:** replaced by D-038: the next market is another call of `calibrate`, from `res.model`
 
 ## D-022 (2026-12-22, #75) The sensitivities come from the result, in every market input
 
@@ -357,7 +356,7 @@ were set at the same time.
   own dividend and rate only, so three directions, the spot, all the dividends, all the rates, give the 1 + 2m
   columns. The strikes are fixed: the spot column is at fixed strikes and fixed quoted volatilities. An `ArgumentError`
   without `polish = true` or with an `Inf` loss: the theorem needs the optimum.
-- **Status:** active, extends D-009 and D-010; the calibration instead of its result since D-035
+- **Status:** replaced by D-038; the inputs of the implicit function are still the quotes, the spot, a dividend and a rate per maturity
 
 ## D-023 (2026-12-22, #75) At the rounding floor the polish takes undamped steps
 
@@ -519,7 +518,7 @@ were set at the same time.
   mixture and little on the host. The gradient of the calibrated mixture on the device takes 155 → 173 ms (not explained yet).
 - **Consequences:** the prices differ from those of `pricer` by a few ulps. `cache.plan` is not used by the loss of a closed form, but for its method.
 - **Rejected:** the same in `pricer` for a surface of FinancialClosedForms (it would integrate the curves and spread them over the quotes at every call); one broadcast for the Fourier methods (their nodes depend on the maturity).
-- **Status:** active
+- **Status:** replaced by D-037
 
 ## D-034 (2026-12-28) The sensitivities by name, and of any price of the calibrated model
 
@@ -532,7 +531,7 @@ were set at the same time.
 - **Rejected:** a matrix with labelled axes (a dependency, and the tuples of the mixture have no name of their own); the gradient of the composition (same numbers, one direction per market input through the price: with 61 inputs and an Asian option by Monte Carlo
   0.53 against 0.23 s).
 - **Consequences:** `calibrated_parameters`, `market_inputs` and `split_market_inputs` stay for compositions and for the reverse backends. The curves reach `f` as implied curves, also where the market has a flat dividend.
-- **Status:** active
+- **Status:** replaced by D-038: a derivative of any function of `calibrate`, by the package of the user
 
 ## D-035 (2026-12-28, #97) The result is numbers, and the calibration keeps its own solution
 
@@ -544,7 +543,7 @@ were set at the same time.
   by the loss it keeps, `NaN` or `Inf`.
 - **Rejected:** a type of our own for the ragged vectors, or asking for accessors upstream: ArraysOfArrays 1.5, already the compat floor, has them.
 - **Consequences:** breaking (0.8): `res = calibrate(...); sensitivities(res)` becomes `calibration = init(CalibrationProblem(...)); res = solve!(calibration); sensitivities(calibration)`. `calibrate` is for who needs the numbers only.
-- **Status:** active, replaces the result of D-022 and D-034 by the calibration
+- **Status:** replaced by D-038; the result is still numbers, `model` and `diagnostics`
 
 ## D-036 (2026-12-29, #125) The conditions are linear in the variables too: one Hessian for each solution
 
@@ -558,4 +557,79 @@ were set at the same time.
 - **Consequences:** no backend of the caller differentiates a pricing in `calibrated_parameters`, so they all cost about the same, compile less, and a second derivative of the same calibration costs a linear system. A value at other inputs
   computes H and B whether they are used or not: a few percent of its calibration. The conditions no longer choose between g₀ and a new gradient (`reuse_gradient`, `dual_variables`: gone).
 - **Rejected:** `sensitivities` through the ChainRules rule of the implicit function, one Hessian for each call: right, but the same matrix again for each exotic, and nothing for who differentiates `calibrated_parameters` with ForwardDiff.
-- **Status:** active, extends D-010
+- **Status:** one Hessian for each solution: active; the conditions and ImplicitDifferentiation: replaced by D-039
+
+## D-037 (2026-12-30, #129) One pricing path for every method: the surface on the plan
+
+- **Decision:** the errors take their prices from `solve(with_model(plan, new_model), surface)`, whatever the method. The plan is `init(method, model, und, ZeroRate(mktData))`, with the curves of the market; `cache.surface` holds the options of
+  the quotes in the loss as a `EuropeanOptionSurface`. `prices_in_loss`, `all_active_prices` and `prices_on`, which chose by the method, are gone, and FinancialClosedForms is no longer a dependency.
+- **Why:** the calibrator should not know the methods by name (the author's choice): how the quotes of a surface are priced together belongs to the method. FinancialClosedForms prices a surface in one broadcast (its D-011, #23), FinancialFFT
+  a maturity at a time on the grids of the plan, and a new method gains the same without a change here.
+- **Consequences:** the flat rate and dividend of each maturity come from the curves of the plan at each loss, once per maturity. `with_market_numbers` gives the plan curves through the numbers of every maturity, so the derivatives in
+  the market pass through `with_market`. The sizes from a tolerance are widened on the whole surface (`widen!(plan, surface)`).
+- **Cost** (`benchmark/benchmarks.jl`, DAX, idle PC, minimum of 3 alternating rounds of fresh processes, 2026-12-31, against 0.8.0, both with FinancialClosedForms 0.1.12 and FinancialMonteCarlo 0.13.4; Black–Scholes, Merton, Variance Gamma, Heston):
+  calibrations 0.92 to 1.00, the loss 1.01 to 1.06, its gradient with ForwardDiff 0.94 to 1.00 and with Mooncake 0.89 to 1.00; a calibration from the solution with the derivatives in every market input 0.63 to 0.88 with ForwardDiff in one chunk and 0.69 to 0.94
+  with Zygote (one parameter); with ForwardDiff's default chunk 6.4 to 14 times slower (#136). An earlier run of 2 rounds had the gradient of the loss with Zygote at 0.69 (mixture), 0.73, 0.89 and 0.96 (Heston). With the versions before those Zygote took up to 1.26 on the closed forms. The causes: a branch between two large formulas, which Zygote records without types, a rule of the loss that hid its
+  types (`LossPullback`), and the partials of the curves, four arrays for each maturity (rcalxrc08/FinancialClosedForms.jl#27). `pricer` makes some arrays for a surface at each loss, the copies of the strikes and of the flags and the numbers of the maturities spread
+  over the quotes: 22 allocations against 15 in 0.8.0 for Black–Scholes, in the same time.
+- **Status:** active, replaces D-033
+
+## D-038 (2026-12-30, #129) `calibrate` is one differentiable function of the quotes, the underlying and the rate
+
+- **Decision:** `calibrate(model, und, rate, method, surface, vols, settings)` runs the calibration on the values of its arguments (`calibrate_values`, in the list of constants), and one function carries the
+  derivatives, `solution_variables(vols, numbers, calibration)`: the quotes, then the spot and the dividend and rate of each maturity (`curve_numbers`). It has a method for dual
+  numbers, a ChainRules rule (Zygote), Enzyme rules in both modes and a Mooncake rule; all apply the implicit function theorem (D-039). The model alone carries derivatives, the diagnostics are plain numbers.
+- **Why:** a user differentiates a price through the calibration as through any other function, with no flat vector, no object to keep and no second function (`calibrated_parameters`, `sensitivities`).
+- **Two arguments** for the quotes and the other numbers, not one vector: either can be a constant, and Enzyme asks for runtime activity where a constant and a differentiated array are joined in one.
+- **Second order** (dual numbers of dual numbers): the linear conditions have first derivatives only, so `newton_variables` runs Newton's iteration on the gradient of the loss from the solution, with the Hessian kept: one
+  iteration for each level. ForwardDiff alone.
+- **Errors:** a dual strike or maturity, and a solution that cannot be priced, are an `ArgumentError`, not a zero derivative.
+- **Status:** active, replaces D-021, D-022 and D-034, and the part of D-035 on the calibration kept by the user
+
+## D-039 (2026-12-31, #129) The derivatives of a solution without ImplicitDifferentiation
+
+- **Decision:** `SolutionDerivatives` holds the factors of the Hessian H of the loss, the Jacobian J of the errors in the variables and the mixed derivatives M in the spot, the dividends and the rates. Every rule of
+  `solution_variables` is one of two products: `solution_tangent`, H⁻¹(Jᵀ dvols - M dnumbers), for ForwardDiff and Enzyme's forward mode, and `solution_cotangents`, (J w, -Mᵀ w) with w = H⁻ᵀ dy, for Zygote, Mooncake and Enzyme's reverse
+  mode. ImplicitDifferentiation is no dependency any more, and `implicit_backends = (x, y)` of the settings is one `hessian_backend` (its `y`).
+- **Why:** since D-036 H and the mixed derivatives are matrices of ours, and the library differentiated a linear function made of them to find them again. Its Enzyme rules needed two workarounds here (the activity of a tuple, and inputs constant at
+  run time, ImplicitDifferentiation.jl#247), its ChainRules rule a config of our own for Mooncake, and `x` was a setting without a meaning for the user. The author's choice, 2026-12-31, on the condition that code and performance gain.
+- **Only what is asked:** J is computed for a derivative in the quotes, M for one in the other numbers, where the package says so (ForwardDiff by the number type, Enzyme by the activity). Zygote and Mooncake ask for both.
+- **Time** (idle i7-8550U, Julia 1.13.4, 99 quotes of the DAX, from the solution, with the library → without): the gradient in the quotes of the first parameter of Black–Scholes 6.0 → 3.1 ms with ForwardDiff, 0.95 → 0.73 with Zygote, 0.78 → 0.57
+  with Mooncake, 0.99 → 0.77 with Enzyme in reverse mode; Heston with `CosMethod(1e-6)` 248 → 181, 22.8 → 21.8, 22.8 → 22.0, 26.6 → 25.7. The first calls with ForwardDiff, the quotes and then the spot: 11.9 → 9.2 s and 88 → 72 s.
+- **Status:** active, replaces the implicit function of D-010, D-025 (its warning stays, in `solution_hessian`) and D-036
+
+## D-040 (2026-12-31, #137) No second polish next to the sizes checked last
+
+- **Decision:** where the polish moved the variables by less than 1e-6 (`NO_SECOND_POLISH`, relative) and the sizes of the plan grow in the check after it, the errors are computed again at the new sizes and the calibration ends, unless
+  the loss changed by more than the tolerance of the first stage (D-028). The polish ends at a relative step of 1e-12, as before.
+- **Why:** the sizes chosen at the start are the exact ones, short after a step of 3e-8, larger than the 1.5e-8 below which nothing is checked. They grow by the margin of FinancialFFT (its D-032), which moves the optimum of Heston on DAX by 1e-7, and
+  the whole polish ran again to follow it. Every derivative through `calibrate` contains such a calibration (D-038). A growth is still made and priced, so the loss and the volatilities of the result are those of sizes that meet the tolerance.
+- **Measured** (DAX, 99 quotes, `CosMethod(1e-6)`), evaluations with dual numbers from the solution, and once more from there: Heston 8 and 8 to 5 and 2, Merton 10 and 11 to 5 and 2, NIG 7 and 4 to 4 and 2, NIG with `LewisMethod(1e-6)` 5 and 2,
+  Kou 2 and 2 as before.
+- **What stays:** two calibrations that choose their sizes at different starts end with parameters that differ by 1e-7 and losses that differ by up to 1e-8 (relative), within the tolerance of the prices, as before.
+- **Rejected:** a polish that ends at a step of 1e-7: the derivatives of Variance Gamma lose the agreement of 1e-9 with the implicit function theorem. A polish that ends
+  where the ratio of its last two steps says that less than 1e-12 is left: 2 evaluations of 30 fewer for Variance Gamma, with an error of 4e-9 in its parameters, and none fewer for the others. A margin for the first sizes
+  (FinancialFFT.jl#209, closed): as few evaluations, but a plan at its first parameters would no longer have the prices of `pricer`. A start that is
+  already a solution skipping the optimizer (one Jacobian first, and the polish alone where its undamped step is short and promises less than the rounding of the loss): the same count of evaluations in `Float64`, where the optimizer stops at once,
+  and in `Float32` from half as many to twice as many (Heston 24 to 16, NIG once 16 to 35), for thirty lines and one Jacobian more in every other calibration.
+- **Status:** active, refines D-028
+
+## D-041 (2026-12-31) In `Float32` the undamped steps of the polish have a damping of 3e-5, not sqrt(eps)
+
+- **Decision:** `smallest_damping(T) = min(sqrt(eps(T)), 3e-5)`, relative to the diagonal of JᵀJ: 1.5e-8 in `Float64` as before, 3e-5 in `Float32` in place of 3.5e-4.
+- **Why:** one evaluation is 1.1 to 2 times faster in `Float32`, but Variance Gamma and NIG took more of them, from nearly every start, and whole calibrations were slower than in `Float64`. The optimizer stops earlier there, at the rounding of the loss, and leaves
+  the way along the flat valley to the polish. The flattest curvature of Variance Gamma on DAX is 2.4e-5 of the largest one: with a damping of 3.5e-4 every step left 93% of the error, for 25 steps.
+- **Measured** (DAX, evaluations of the errors, plain and with dual numbers, `Float32`): over 16 starts Variance Gamma 897 to 686, NIG 1487 to 1111; over 10 other starts 437 to 397 and 880 to 753, Merton 812 to 870, Kou and Heston as before; the shifted mixture 917
+  to 996, with a lower median loss. The end points are as good or better.
+- **Rejected:** 1e-5 and 1e-6 (the same for Variance Gamma, more evaluations for NIG and the mixture); 8 eps(T) for both types (`Float64`: Kou 1370 to 1466 evaluations, the mixture 956 to 1222).
+- **Status:** active, refines D-023
+
+## D-042 (2026-12-31, #142) The parameters of the default parametrizations are an `SVector`, not a small literal `[...]`
+
+- **Decision:** `to_params` of Merton, Kou, Variance Gamma, NIG and Heston returns an `SVector`. A new dependency, StaticArrays, which FinancialMonteCarlo loads already.
+- **Why:** Julia allocates `[a, b, c]` inline and writes its length and the address of its data after the allocation. In reverse mode Enzyme allocates the shadow, shows it to the garbage collector, and allocates again before those two are written
+  (EnzymeAD/Enzyme.jl#3698, reported for forward mode, open; 0.13.244, Julia 1.13.5). A collection at that moment reads what the memory held before: the process ended with a segmentation fault or "GC error (probable corruption)" in the
+  reverse gradient of an exotic through a Heston calibration, once in four runs of the test suite on aarch64.
+- **Checked:** on aarch64, with a thread that collects all the time and random words in the freed memory: 3 processes of 3 crashed with the literal, 0 of 3 with the `SVector` (348 gradients). On x86 the gap is in the generated code too, no crash was seen in 179 gradients.
+- **Consequences:** the `rrule` of the loss gives the gradient the type of `zero(params)`: `similar` of an `SVector` is mutable. A parametrization of a user that returns a small literal still has the problem with Enzyme: the docstring says so.
+- **Status:** active, until Enzyme#3698 is closed

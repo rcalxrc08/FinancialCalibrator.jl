@@ -4,6 +4,7 @@ using Test
 using Dates
 using JSON
 using FinancialCalibrator
+using FinancialMonteCarlo
 using FinancialToolbox
 
 const FC = FinancialCalibrator
@@ -48,29 +49,31 @@ end
     id = CalibrationID("SPX", "12Nov2026", "USD")
     raw = retriever(id, CboeInputStrategy(rate = RATE, dir = dir))
     @test raw isa RawMarketData
-    @test raw.refDate == Date(2026, 11, 12)
-    und, mkt = adapter(raw)
+    (; und, rate, surface, vols, dates) = adapter(raw)
+    by_maturity(values, K) = (last_of = cumsum(length.(K)); [values[(last_of[i]-length(K[i])+1):last_of[i]] for i in eachindex(K)])
+    at_maturities(curve, T) = [FinancialMonteCarlo.integral(curve, t) / t for t in T]
     @test und.S0 == S0
     # the adapter keeps the maturities between 0.1 and 5 years: four of the six expiries
-    @test mkt.MaturityDates == Date.(["2027-03-19", "2027-06-17", "2027-12-17", "2028-12-15"])
+    @test dates == Date.(["2027-03-19", "2027-06-17", "2027-12-17", "2028-12-15"])
     # every expiry keeps its listed strikes within the moneyness range, 0.8 to 1.2 (#25): nothing is interpolated
-    @test mkt.Strikes[1] ≈ 4500.0:50.0:5600.0
-    @test all(K ≈ 4000.0:100.0:6000.0 for K in mkt.Strikes[2:end])
-    @test all(mkt.ZeroRates .≈ RATE)
+    @test surface.K[1] ≈ 4500.0:50.0:5600.0
+    @test all(K ≈ 4000.0:100.0:6000.0 for K in surface.K[2:end])
+    @test all(at_maturities(rate.r, surface.T) .≈ RATE)
     # put–call parity on the mid prices recovers the forward, and the dividend yield
-    @test all(FC.implied_dividend(und, t) ≈ DIVIDEND for t in mkt.TimeToMaturity)
+    @test all(at_maturities(und.d, surface.T) .≈ DIVIDEND)
     # the times are ACT/365, as the quotes (#28): the forward rebuilt from the adapted rate and dividend curves is the
     # parity forward of the chain
     @test raw.basis == 3
-    @test mkt.TimeToMaturity ≈ [yearfrac(Date(2026, 11, 12), d, 3) for d in mkt.MaturityDates]
-    rebuilt = [S0 * exp((r - FC.implied_dividend(und, t)) * t) for (r, t) in zip(mkt.ZeroRates, mkt.TimeToMaturity)]
-    @test rebuilt ≈ [S0 * exp((RATE - DIVIDEND) * Dates.value(d - Date(2026, 11, 12)) / 365) for d in mkt.MaturityDates] rtol = 1e-12
+    @test surface.T ≈ [yearfrac(Date(2026, 11, 12), d, 3) for d in dates]
+    rebuilt = [S0 * exp(FinancialMonteCarlo.integral(rate.r, t) - FinancialMonteCarlo.integral(und.d, t)) for t in surface.T]
+    @test rebuilt ≈ [S0 * exp((RATE - DIVIDEND) * Dates.value(d - Date(2026, 11, 12)) / 365) for d in dates] rtol = 1e-12
     # the volatilities of the CBOE at the listed strikes: the skew itself, out of the money puts below the forward and calls
     # above it giving the same volatility
-    @test all(mkt.Volatility[i] ≈ skew_vol.(mkt.Strikes[i], T) for (i, T) in enumerate(mkt.TimeToMaturity))
+    @test all(v ≈ skew_vol.(K, T) for (v, K, T) in zip(by_maturity(vols, surface.K), surface.K, surface.T))
+    @test all(surface.isCall[i] == (surface.K[i] .>= rebuilt[i]) for i in eachindex(rebuilt))
     # another range, or the extremes of a grid (the moneyness of the strategies before #25)
-    narrow = adapter(retriever(id, CboeInputStrategy(moneyness = (0.9, 1.1), dir = dir)))[2]
-    @test length.(narrow.Strikes) == [21, 11, 11, 11]
+    narrow = adapter(retriever(id, CboeInputStrategy(moneyness = (0.9, 1.1), dir = dir)))
+    @test length.(narrow.surface.K) == [21, 11, 11, 11]
     @test CboeInputStrategy(moneyness = 0.9:0.05:1.1).moneyness == (0.9, 1.1)
     @test_throws ArgumentError CboeInputStrategy(moneyness = (0.0, 1.1))
     # a root that is not in the chain; a range with no listed strike
@@ -92,16 +95,16 @@ end
     curve = "[" * join(["""{"referenceDate":"$ref","maturityDate":"$d","value":0.01}""" for d in dates], ",") * "]"
     # the volatility of maturity i and moneyness m is i / 10 + m / 100
     vols = "[" * join(["""{"referenceDate":"$ref","maturityDate":"$d","pointValue":$m,"pointType":"MONEYNESS","value":$(i / 10 + m / 100)}""" for (i, d) in enumerate(dates) for m in (0.9, 1.0, 1.1)], ",") * "]"
-    und, mkt = adapter(RawMarketData(Date(2020), spot, curve, curve, vols))
-    @test mkt.MaturityDates == Date.(dates[2:end])
-    @test all(mkt.Volatility[i-1] ≈ [i / 10 + m / 100 for m in (0.9, 1.0, 1.1)] for i = 2:5)
+    market = adapter(RawMarketData(spot, curve, curve, vols))
+    @test market.dates == Date.(dates[2:end])
+    @test market.vols ≈ [i / 10 + m / 100 for m in (0.9, 1.0, 1.1), i = 2:5][:]
     # a surface that is not a grid (#25): every maturity keeps the moneyness points it is quoted at, in any order, and
     # one left without a point within the thresholds (0.7 to 2) is dropped
     moneyness = Dict(dates[2] => (1.1, 0.9), dates[3] => (0.8, 0.9, 1.0, 1.2, 1.5), dates[4] => (2.5,), dates[5] => (0.5, 1.0))
     ragged = "[" * join(["""{"referenceDate":"$ref","maturityDate":"$d","pointValue":$m,"pointType":"MONEYNESS","value":$(i / 10 + m / 100)}""" for (i, d) in enumerate(dates) for m in get(moneyness, d, ())], ",") * "]"
-    und, mkt = adapter(RawMarketData(Date(2020), spot, curve, curve, ragged))
-    @test mkt.MaturityDates == Date.(dates[[2, 3, 5]])
-    @test mkt.Strikes ≈ [[90.0, 110.0], [80.0, 90.0, 100.0, 120.0, 150.0], [100.0]]
-    @test mkt.Volatility ≈ [[0.209, 0.211], [0.308, 0.309, 0.31, 0.312, 0.315], [0.51]]
-    @test mkt.ZeroRates ≈ fill(0.01, 3)
+    market = adapter(RawMarketData(spot, curve, curve, ragged))
+    @test market.dates == Date.(dates[[2, 3, 5]])
+    @test collect.(market.surface.K) ≈ [[90.0, 110.0], [80.0, 90.0, 100.0, 120.0, 150.0], [100.0]]
+    @test market.vols ≈ [0.209, 0.211, 0.308, 0.309, 0.31, 0.312, 0.315, 0.51]
+    @test [FinancialMonteCarlo.integral(market.rate.r, t) / t for t in market.surface.T] ≈ fill(0.01, 3)
 end

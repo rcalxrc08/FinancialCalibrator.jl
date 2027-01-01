@@ -4,35 +4,23 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
 
 - Monte Carlo prices through FinancialMonteCarlo reseed at every call, so their AD gradient is the pathwise derivative
   on fixed paths: right for smooth payoffs, biased for barriers and binaries (the knock-out is not differentiated).
-- Timings (VG/Lewis, 15 quotes, `docs/src/backends.md`): once compiled a gradient of `calibrated_parameters` costs about
-  one calibration (0.1-0.2 s: NelderMead 128 loss evaluations at 0.75 ms, then the polish); the implicit derivatives ~8 ms.
-  `calibrated_parameters(calibration, x)` calibrates nothing at the inputs of `calibration`, whatever ForwardDiff's chunk (its memo,
-  #48, D-035): keep the default chunk. Not one chunk for all the inputs:
-  since ImplicitDifferentiation 0.9.5 (its #238) a chunk is one batched pushforward of the conditions, and
-  DifferentiationInterface's ForwardDiff duals for B tangents cost ~B² and compile for minutes past B ≈ 30 (`Dual.(x,
-  tx...)`, a broadcast with one argument per tangent: 100 tangents 77 ms and 234 s to compile, 12 tangents 7 μs;
-  DI 0.7.22, 2026-12-10). On the DAX mixture with 99 quotes in one chunk: 88 ms, against 7.5 ms. Reported as
-  DifferentiationInterface#1102 (and a batch cap asked on ImplicitDifferentiation#238): recheck with their new releases.
+- Timings (VG/Lewis, 15 quotes, `docs/src/backends.md`): a gradient through `calibrate` costs one calibration and the implicit derivatives, ~8 ms. ForwardDiff through `calibrate` calibrates once for each chunk of
+  inputs (all on plain numbers, D-038), as every forward mode does: one chunk for all the inputs, `ForwardDiff.Chunk{length(x)}()`, is 2 to 11 times faster (#136). The advice against it was for 0.8, where
+  ImplicitDifferentiation pushed all the directions through DifferentiationInterface (its #1102) and the solution was kept between the chunks. A long simulation after the calibration carries every direction:
+  there one chunk gains about 20%, and Mooncake is 8 to 11 times faster than it (Black–Scholes, 99 and 118 inputs, 10,000 paths, 50 steps). It also needs paths × (steps + 1) × (inputs + 1) numbers: 0.5 GB there, 4.8 GB
+  with 50,000 paths and 100 steps.
   First calls after a
   calibration are compilation (ForwardDiff 14 s, Zygote 29 s, Mooncake 30 s, Enzyme 80-90 s; Mooncake as inner `x` is
   reverse over forward through the pricer: ~140 s, 4x slower at run time). On the MX150 the device is launch-bound on
   DAX (a loss 7-9 ms whatever the precision): Float32 pays only on large smiles (2000 strikes, Cos 4096: 6.7 ms vs 14 ms). Benchmark each backend in a fresh process: in one process later cases reuse compiled code.
-  Enzyme (#20, #21): `calibrated_parameters` calls `calibrated_variables(x, setup...)` (build the implicit function
-  and call it); `ext/FinancialCalibratorEnzymeExt.jl` (weak dep EnzymeCore) gives it forward, augmented primal and
-  reverse rules that build the implicit function as plain Julia code and delegate to ImplicitDifferentiation's own
-  Enzyme rules with `Const(implicit)`, keeping only `y` of `(y, z)`, and with the return activity of `(y, z)`, not that of
-  `y` (`implicit_activity`: ImplicitDifferentiation ≥ 0.9.5 builds its returns from that activity's type, #235; passing
-  the activity of `y` failed with `Cannot convert Tuple{...} to Vector`). Enzyme must never trace the construction: even
-  marked `inactive`, the struct went on its tape (a tape type mismatch on the host, an LLVM assertion in
-  `createCacheForScope` on GPU quotes). Those rules check the type of the shadow against the result, so the solver must
+- Enzyme through `calibrate` (#20, #21, #129): `ext/FinancialCalibratorEnzymeExt.jl` (weak dep EnzymeCore) gives `solution_variables` forward, augmented primal and
+  reverse rules, the products of `SolutionDerivatives` (D-039): plain Julia code on the values, which Enzyme never traces. A rule checks the type of the shadow against the result, so the solution must
   be inferred: `levenberg_marquardt` prepares its Jacobian once and writes the trial point into a copy of `x` (an
-  unprepared `DI.jacobian` picks ForwardDiff's chunk at run time, which made everything `Any`); `@inferred` test of
-  `optimal_variables` in `test/core.jl`, no type assertion. Tested in `test/models_methods.jl` and `test/gpu.jl`
-  (reverse on the device compiles for about 18 minutes, then 2.3 s on BS/Cos DAX).
-- **Runtime activity and the market** (2026-12-29, ImplicitDifferentiation 0.9.5, Enzyme 0.13.242): with `set_runtime_activity` an input that is constant only at run time comes to a rule with itself as its shadow. The
-  rules of ImplicitDifferentiation do not check for it (JuliaDecisionFocusedLearning/ImplicitDifferentiation.jl#247), so `calibrated_parameters(calibration, x)` had a wrong derivative in forward mode, without an error, and in reverse
-  mode the adjoint was added to the array of the caller (20 on the spot of the DAX). The extension checks (`constant_market`) before it calls them; `test/models_methods.jl` has the case in both modes.
-- Enzyme as an inner backend of the implicit function (`conditions_backend`, `implicit_backends.x`/`.y`, #41 group 2):
+  unprepared `DI.jacobian` picks ForwardDiff's chunk at run time, which made everything `Any`); test "Inferred" of `test/core.jl`, no type assertion there. Tested in `test/models_methods.jl` and `test/gpu.jl`.
+- **Runtime activity and constant inputs** (2026-12-29, Enzyme 0.13.242): with `set_runtime_activity` an input that is constant only at run time comes to a rule with itself as its shadow. Taken for a derivative it gives a wrong number in
+  forward mode, without an error, and in reverse mode the adjoint is added to the array of the caller (20 on the spot of the DAX, in 0.7: the rules of ImplicitDifferentiation, its #247). The extension checks (`constant_market`);
+  `test/models_methods.jl` has the case in both modes.
+- Enzyme as an inner backend of the implicit function (`conditions_backend`, `hessian_backend`, #41 group 2; `x` and `y` below are the two of `implicit_backends`, until 0.8.0):
   next to ForwardDiff it needs no runtime activity since FinancialToolbox 0.8.7 (rcalxrc08/FinancialToolbox.jl#108: no
   identity call returns the constant strikes into the tuple of a broadcast of duals) and #61. Since D-036 the conditions are a line in `x` and `y`: as `x` a backend differentiates
   one matrix-vector product, and the roles of `y` and of the conditions meet only once, in the Hessian that the solver keeps. With Enzyme's forward mode for the conditions that Hessian was wrong on a closed form
@@ -51,7 +39,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   Jacobian, whose chunk the caller chooses.
 - Benchmark of every combination, 2026-11-20 (`benchmark/backends/`, results in `benchmark/backends/results/2026-11-20.txt`, tables in
   `docs/src/backends.md` "Which backend"): inside, Enzyme forward is the fastest (up to a third less than ForwardDiff on
-  Lewis/Cos), reverse modes build the `vol_errors` Jacobian per quote (100-300x slower); outside, Zygote and Enzyme reverse
+  Lewis/Cos), reverse modes build the `quote_errors` Jacobian per quote (100-300x slower); outside, Zygote and Enzyme reverse
   tie with ForwardDiff on 99 quotes, ForwardDiff for the full Jacobian; the device pays from ~1000 quotes, Float32 only on
   the device (on the host slower than Float64). 43 failing combinations and one silently wrong gradient (Enzyme reverse,
   Heston loss in Float32, relative error 1) are explained in #41. The current numbers are those of the last run in `benchmark/CONTEXT.md`: since
@@ -63,22 +51,22 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   are named functions marked `ChainRulesCore.@non_differentiable` and called directly (`check_shift`, `α < 1` of the
   shifted mixture; `check_prices`; `check_surface_size`, the `size(vols)` checks), with the throw out of line (#43): an
   `@ignore_derivatives` block is a closure whose captures Zygote traces, ~11 μs each (FinancialMonteCarlo#80, #85).
-  The flat quotes and strikes of `MarketData` reach the loss through `quoted_volatilities` and `quoted_strike_values`,
-  also `@non_differentiable` (a derivative with respect to the quotes passes them as `vols`): otherwise Zygote projects
+  The flat quotes of the market reach the loss through `quoted_volatilities`,
+  also `@non_differentiable` (the implicit function has the derivatives in the quotes in closed form): otherwise Zygote projects
   a cotangent onto the `VectorOfVectors`, which on the device is an ArraysOfArrays kernel with a type argument that
   CUDA refuses (`test/gpu.jl`, Zygote gradient of the closed form, 2026-12-09).
   Since 2026-12-28 (#114, D-032) one list says what is a constant for Zygote, Enzyme and Mooncake (`src/03_loss/constants.jl`), and the errors read the cache through functions
   of that list: `cache.field` on the differentiated path costs Zygote a cotangent of the whole cache at every read. ForwardDiff and FiniteDiff do not read the marks.
-  Measured 2026-11-22 (DAX, shifted mixture of 3, `AnalyticMethod`, Zygote gradient of `sum(abs2, vol_errors)`,
+  Measured 2026-11-22 (DAX, shifted mixture of 3, `AnalyticMethod`, Zygote gradient of `sum(abs2, quote_errors)`,
   minimum, fresh processes interleaved): 1838 / 2211 μs with the blocks, 1504 / 1616 μs without; value and
-  ForwardDiff unchanged. Enzyme and Mooncake are indifferent to the pattern (FinancialMonteCarlo#85). Which backends differentiate `vol_errors` and `loss` (checked 2026-11-19, DAX, mixture with
+  ForwardDiff unchanged. Enzyme and Mooncake are indifferent to the pattern (FinancialMonteCarlo#85). Which backends differentiate `quote_errors` and `loss` (checked 2026-11-19, DAX, mixture with
   `AnalyticMethod` and VG with Lewis, against ForwardDiff, one process each): every backend both. Heston/Cos fails
   with Enzyme as `autodiff` of `calibrate` (#41, group 1; fixed by FinancialFFT 0.6.3, tested in `test/models_methods.jl`
   since 2026-12-08). Zygote and Mooncake
   cannot differentiate a `catch` (Zygote "pop_exception" where it runs, Mooncake rejects the `try` in reverse mode), so
   `loss(::Type{R}, ...)` has rules that run the `try` themselves around the reverse pass of `loss_value` (the loss
   without it), `Inf` with a zero gradient on a `numerical_failure` (#40, fixed 2026-11-20): a ChainRules `rrule` with a
-  `RuleConfig` (`rrule_via_ad`) for Zygote, and a Mooncake `rrule!!` in the extension (`@from_rrule` passes no config)
+  `RuleConfig` (`rrule_via_ad`) for Zygote, which says the types of its value and of its gradient itself (`LossPullback`: Zygote does not infer the `rrule_via_ad` of a rule that it runs, and all around it was dynamic), and a Mooncake `rrule!!` in the extension (`@from_rrule` passes no config)
   around a rule of `loss_value` taken from a pool per signature (#41, 2026-12-08): `build_rrule` caches the code but
   returns a copy whose inner `LazyDerivedRule`s start unbuilt and whose stacks start empty, so a rule built at every call
   compiled its inner rules again each time (opaque closures, 60% of the Mooncake gradient of the Heston/Cos loss). A rule
@@ -88,8 +76,8 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   (on master, unloaded: VG 48 → 12 ms, Heston 63.6 → 10.2 ms). The zero gradient is `zero(params)`: a
   `ZeroTangent` reaches DifferentiationInterface as `nothing`. Tested as `autodiff` of `calibrate` with `LBFGS()` on
   DAX in `test/models_methods.jl`. Mooncake forward mode (`AutoMooncakeForward`, probed 2026-12-08, Mooncake 0.5.74, host): `loss`
-  fails (`:the_exception` is not supported in forward mode, the `try`), `vol_errors` is exact but 2.5-4x slower than
-  ForwardDiff (SLNM, VG/Lewis, Heston/Cos on DAX, #41): not supported for now; `calibrated_parameters` would get it
+  fails (`:the_exception` is not supported in forward mode, the `try`), `quote_errors` is exact but 2.5-4x slower than
+  ForwardDiff (SLNM, VG/Lewis, Heston/Cos on DAX, #41): not supported for now; `calibrate` would get it
   from ImplicitDifferentiation#239. A numerical failure is `Inf` only where the values cannot be priced either
   (`priceable`, #42, in the number type that failed, #98): a failure of the derivatives alone propagates instead of passing as a zero gradient. `loss` runs
   that check after its `try`, not in the `catch`: arguments live into the `catch` made Enzyme ask for runtime activity
@@ -103,7 +91,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   bench). The dynamic call runs Julia's own compiled code: `priceable` is `true`, and `loss` throws the `DomainError` of
   the derivatives, as #42 intends (bench `heston host32 A EnzymeF/EnzymeR`: `FAIL DomainError` instead of `err 1e+00`).
   Enzyme 0.13.222 fixed #4108 (2026-12-18): `priceable` is plain `inactive` again, the compat floor is 0.13.222, and the
-  Float32 gradients match ForwardDiff within 5e-4 (reverse) and 6e-5 (forward) on DAX (test "Enzyme on Heston / Cos (#41)"). Zygote on `vol_errors` needed `analytic_prices` without `.=` into `similar`: one allocating broadcast through the
+  Float32 gradients match ForwardDiff within 5e-4 (reverse) and 6e-5 (forward) on DAX (test "Enzyme on Heston / Cos (#41)"). Zygote on `quote_errors` needed `analytic_prices` without `.=` into `similar`: one allocating broadcast through the
   isbits callable `PriceAs{PT}`, a closure over `PT` is not isbits and a GPU broadcast refuses it. On the device Zygote (0.7.18) differentiates the
   fields of a broadcast callable by rebuilding it with dual numbers: only fields typed by a bare, unbounded type parameter
   can hold them (`LognormalMixtureKernel` has one per field, its tuples included, and an outer constructor sets `N`), and
@@ -113,7 +101,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   the same prices with a field-less `MixturePrice{PT, N}` and the numbers of the kernel as broadcast arguments; device
   gradients match ForwardDiff on the host to 1e-14 (#41 group 3c). Not the default for every backend: Zygote's device
   broadcast infers its duals for at most 10 arguments (`Zygote.dualize`, 0.7.18), and a mixture of N components takes
-  2N + 6. Since Mooncake 0.5.74 (the compat floor) the Mooncake Jacobian of `vol_errors` on the device works: before, its output check
+  2N + 6. Since Mooncake 0.5.74 (the compat floor) the Mooncake Jacobian of `quote_errors` on the device works: before, its output check
   refused a `CuArray` (`ValueAndPullbackReturnTypeError` on the stream pointer of the array's memory,
   chalk-lab/Mooncake.jl#1485, #41 group 3d); and Mooncake differentiates `reduce(vcat, ...)` of `CuArray`s itself (the kernel
   launch of `_typed_vcat!` bitcast a `CuPtr`, chalk-lab/Mooncake.jl#1484). The extension's own rule for it, written
@@ -126,7 +114,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   Enzyme go through the `try` itself, Enzyme without runtime activity since FinancialMonteCarlo 0.9 (isbits `SVector` curves, FinancialMonteCarlo#79;
   with 0.8 any model built from active parameters on the `UnderlyingVec` of `adapter` needed `set_runtime_activity`). A
   closure annotated `Const` that captures the loss cache still makes Enzyme ask for runtime activity, on any underlying:
-  pass model, market data and cache as `Const` arguments. Table in `docs/src/backends.md`. Zygote on `vol_errors` is
+  pass model, market data and cache as `Const` arguments. Table in `docs/src/backends.md`. Zygote on `quote_errors` is
   correct but slow: with FinancialMonteCarlo 0.9 mixture 1.6 ms vs ForwardDiff 0.11 ms, BS/Lewis 16 vs 2.7 ms (0.8:
   7.7 ms on the mixture, of which `with_parameters` ~0.2 ms and the dividend-curve `integral` ~0.45 ms per maturity;
   0.9 gives both reverse rules, FinancialMonteCarlo#80: 11-19 μs and 4 μs). What remains on the mixture is mostly the
@@ -152,17 +140,17 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   Float64s, microseconds that are the harness's). Gradients identical for calls and puts.
 - **Enzyme and functions that return their argument** (#41, 2026-12-08). The flat quotes went through `flat_quotes`,
   the identity on a flat vector (#25). Enzyme compiled it as a call (`@inline` did not change that) that returns the
-  quotes, and when those are the constant data of the market (the default of `vol_errors`, in a closure over globals,
-  as in `benchmark/backends/` or a script) it could not prove the returned memory inactive: the `vol_errors` Jacobian on Lewis and
+  quotes, and when those are the constant data of the market (then the default of a keyword, in a closure over globals,
+  as in `benchmark/backends/` or a script) it could not prove the returned memory inactive: the `quote_errors` Jacobian on Lewis and
   Cos asked for runtime activity in both modes (the closed form, and every loss gradient, were fine). `quote_errors`
   and `half_squared_errors` now dispatch on the layout instead (D-016). Tested with module-level `const` data in
   `test/models_methods.jl`: the locals of a testset do not show it.
 - **Zygote and keyword arguments** (#41, 2026-12-08). Zygote differentiates the lowering of a keyword call. A keyword
-  typed by a `UnionAll` (`vols::AbstractMatrix{<:Number}`, the keyword of `vol_errors` before #25) builds the type at
+  typed by a `UnionAll` (`vols::AbstractMatrix{<:Number}`, the keyword of the former `vol_errors` before #25) builds the type at
   run time, a call with `DataType` arguments whose pullback Zygote generates again at every call (`_pullback_generator`,
   IRTools reflection): 60% of the Zygote gradient of the mixture's loss. A toy `f(x; v::AbstractVector{<:Number} = x)`:
   318 μs per gradient, `v::AbstractVector` 4.8 μs, positional `f(x, v)` 1 μs. The package differentiates
-  `quote_errors(params, model, method, mktData, cache, vols)` (positional); `vol_errors` is its keyword front end. No
+  `quote_errors(params, model, cache, vols)`, positional (up to 0.8 `vol_errors` was a keyword front end of it). No
   keyword on the differentiated path, and no `UnionAll`-typed keyword anywhere a backend may differentiate. With #54
   (the ChainRules rule of `half_squared_errors` for `AnalyticMethod{SerialMode}` sent Zygote to the broadcast form,
   `rrule_via_ad` on `half_squared_errors(nothing, ...)`), the Zygote loss gradient of the mixture went 1.66 → 0.93 ms on
@@ -185,3 +173,9 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   artifact, the package calls its functions unqualified). Indexing a `Vector` (`x[i]`) costs a dense zero array per access in the pullback
   (~20 μs for 8 accesses): pass scalars, tuples or structs to differentiated kernels. Check with
   `Base.return_types(Zygote.pullback, Tuple{typeof(f), ...})`: no `Any` inside. Scripts were in the session scratchpad.
+- **Through `calibrate`** (#129, D-038, 2026-12-30; Julia 1.13.4, Zygote 0.7.25, Mooncake 0.5.83, Enzyme 0.13.243). Every package meets two functions: `calibrate_values`, a constant, and `solution_variables`, which has a
+  rule for each. The calibration that the first returns is an argument of the second, a constant too (`inactive_type`, `NoTangent`). The rules of Enzyme join the quotes and the other numbers inside, on plain arrays, and apply
+  the products of `SolutionDerivatives` to the shadows of each; a constant argument, or one that is constant at run time (`constant_market`), gets none. The Zygote and the Mooncake rule share
+  `solution_and_pullback`. `curve_numbers` is a comprehension that converts each entry: Zygote rejects the mutation of a typed one.
+  The diagnostics of the result are constants beside the active model, which Enzyme refuses in the result of a function that is not inlined (a call from a script with global variables; aarch64): `volatilities_beside` has a rule with zeros
+  as the shadow of the volatilities. The tuple is built field by field from the `Calibration`: a `merge` starts from the constant tuple and is refused too. Test "Enzyme from a script".

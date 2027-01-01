@@ -1,46 +1,32 @@
-# A Mooncake rule for the solution of the implicit function of calibrated_parameters (FinancialCalibrator.implicit_variables). ImplicitDifferentiation gives a
-# ChainRules rrule for it, which takes a RuleConfig to choose the backends of the conditions; Mooncake's @from_rrule
-# calls rules without one, and converts tangents well only for simple types (the implicit function is a struct of
-# closures). calibrated_parameters always passes its backends, so the config is never used: a config without modes
-# reaches the rrule, and the rule below moves the tangents of the inputs between Mooncake and ChainRules.
-# Upstream: ImplicitDifferentiation#239 (open, 2026-12-08) adds Mooncake frule!!/rrule!! for an ImplicitFunction called
-# on an Array; when released, the host could drop this rule and gain Mooncake forward mode for calibrated_parameters.
-# Keep the rule for the device: #239 rejects inputs that are not an Array (a CuVector of quotes).
+# The Mooncake rules of FinancialCalibrator: that of solution_variables, what calibrate differentiates (#129, D-038), that of the loss, whose `try` Mooncake rejects, and the list of
+# constants. The first calls the pullback of the ChainRules rule: Mooncake's @from_rrule converts tangents well only for simple types.
 module FinancialCalibratorMooncakeExt
 
 using FinancialCalibrator
-using FinancialCalibrator: CalibrationCache
-using ChainRulesCore: ChainRulesCore, RuleConfig, NoForwardsMode, NoReverseMode, NoTangent, unthunk
-using ImplicitDifferentiation: ImplicitFunction
+using FinancialCalibrator: Calibration, CalibrationSettings
 using Mooncake: Mooncake, CoDual, NoRData, primal, tangent, zero_rdata, zero_fcodual, build_rrule, @is_primitive, @zero_derivative, DefaultCtx, ReverseMode
 
-# The constants for differentiation of the package. The list, and what is left out of it here, is in src/03_loss/constants.jl. Among them
-# implicit_calibration, which Mooncake would differentiate, failing on the copies of the quotes from the GPU (its result holds the model and the
-# market data, but the rule of implicit_variables gives it no cotangent), and loss_cache, which on the device copies the vega mask to the host with a
-# try/finally that Mooncake rejects (#41).
+# The constants for differentiation of the package. The list, and what is left out of it here, is in src/03_loss/constants.jl.
 for f in setdiff(FinancialCalibrator.CONSTANTS, FinancialCalibrator.NOT_MOONCAKE)
     @eval @zero_derivative DefaultCtx Tuple{$(typeof(f)), Vararg}
 end
-# A calibration, captured by the functions that differentiate it (#75), is a constant: no tangents for the
-# market data, the plan (a dictionary behind a lock, FFTW's pointers) and the options of Optim it holds.
-Mooncake.tangent_type(::Type{<:CalibrationCache}) = Mooncake.NoTangent
+# A calibration that has run, and the settings of one, are constants: no tangents for the plan (a dictionary behind a lock, FFTW's pointers) and the options of Optim that they hold.
+Mooncake.tangent_type(::Type{<:Calibration}) = Mooncake.NoTangent
+Mooncake.tangent_type(::Type{<:CalibrationSettings}) = Mooncake.NoTangent
 
-struct NoModesConfig <: RuleConfig{Union{NoForwardsMode, NoReverseMode}} end
+@is_primitive DefaultCtx ReverseMode Tuple{typeof(FinancialCalibrator.solution_variables), AbstractVector{<:Base.IEEEFloat}, AbstractVector{<:Base.IEEEFloat}, Calibration}
 
-@is_primitive DefaultCtx ReverseMode Tuple{typeof(FinancialCalibrator.implicit_variables), ImplicitFunction, AbstractVector{<:Base.IEEEFloat}}
-
-function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.implicit_variables)}, implicit::CoDual{<:ImplicitFunction}, inputs::CoDual{<:AbstractVector{<:Base.IEEEFloat}})
-    (y, z), pullback = ChainRulesCore.rrule(NoModesConfig(), primal(implicit), primal(inputs))
-    # the tangent of the variables, an array: Mooncake accumulates into it before calling the pullback
+function Mooncake.rrule!!(::CoDual{typeof(FinancialCalibrator.solution_variables)}, vols::CoDual{<:AbstractVector{<:Base.IEEEFloat}}, numbers::CoDual{<:AbstractVector{<:Base.IEEEFloat}}, calibration::CoDual{<:Calibration})
+    y, market_pullback = FinancialCalibrator.solution_and_pullback(primal(calibration))
+    # an array: Mooncake accumulates into it before calling the pullback
     ȳ = zero(y)
-    function implicit_variables_pullback(::NoRData)
-        dx = unthunk(pullback((ȳ, NoTangent()))[2])
-        tangent(inputs) .+= dx
-        # the implicit function holds numbers (the data of the calibration): its rdata is not NoRData, and it gets no
-        # cotangent, as in the rrule of ImplicitDifferentiation
-        return NoRData(), zero_rdata(primal(implicit)), NoRData()
+    function solution_variables_pullback(::NoRData)
+        dvols, dnumbers = market_pullback(ȳ)
+        tangent(vols) .+= dvols
+        tangent(numbers) .+= dnumbers
+        return NoRData(), NoRData(), NoRData(), NoRData()
     end
-    return CoDual(y, ȳ), implicit_variables_pullback
+    return CoDual(y, ȳ), solution_variables_pullback
 end
 
 # The loss: Mooncake rejects the try/catch of loss in reverse mode (#40), so this rule runs the try itself around the

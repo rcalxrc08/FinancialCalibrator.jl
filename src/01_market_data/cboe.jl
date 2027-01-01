@@ -49,7 +49,7 @@ different one gets a warning. With `dir`, the chain is also saved there, as [`cb
 
 ```julia
 id = CalibrationID("SPX", today(), "USD")
-und, mkt = adapter(retriever(id, CboeWebInputStrategy(dir = "market_data")))
+(; und, rate, surface, vols) = adapter(retriever(id, CboeWebInputStrategy(dir = "market_data")))
 ```
 """
 struct CboeWebInputStrategy{R <: Real, M <: Tuple{Real, Real}} <: InputType
@@ -84,7 +84,7 @@ Download the option chain of `underlying` from the CBOE delayed quotes (an index
 
 ```julia
 id = cboe_snapshot("SPX"; dir = "market_data")
-und, mkt = adapter(retriever(id, CboeInputStrategy(dir = "market_data")))
+(; und, rate, surface, vols) = adapter(retriever(id, CboeInputStrategy(dir = "market_data")))
 ```
 """
 function cboe_snapshot(underlying::AbstractString; index::Bool = true, currency::AbstractString = "USD", dir::AbstractString = pwd())
@@ -164,5 +164,5 @@ function cboe_raw_market_data(chain, root, r, moneyness)
     end
     isempty(rates) && throw(ArgumentError("no expiry of root $root has a quote with moneyness from $(moneyness[1]) to $(moneyness[2])"))
     spot = [Dict("referenceDate" => ref, "value" => S0)]
-    return RawMarketData(refDate, JSON.json(spot), JSON.json(rates), JSON.json(dividends), JSON.json(vols), CBOE_BASIS)
+    return RawMarketData(JSON.json(spot), JSON.json(rates), JSON.json(dividends), JSON.json(vols), CBOE_BASIS)
 end

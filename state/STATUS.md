@@ -1,7 +1,20 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2026-12-29
+an agent reads first._ Updated: 2027-01-01
+
+**0.9.0 (2027-01-01, LocalRegistry), breaking, #129, pull request #135 (D-037 to D-042).** `calibrate(model, und, rate, method, surface, vols, settings = CalibrationSettings())` with the arguments of FinancialMonteCarlo, differentiable in the
+quotes, the spot, the dividends and the rates, second derivatives included. Gone: `MarketData`, `CalibratedData`, `CalibrationProblem` with `init`, `solve!` and `with_market`, `sensitivities`, `calibrated_parameters`, `vol_errors`, the date of
+`RawMarketData`; `adapter` returns `(; und, rate, surface, vols, dates)`.
+
+- One pricing path for every method (D-037), the derivatives of a solution without ImplicitDifferentiation (D-039), no second polish next to the sizes checked last (#137, D-040), a smaller damping in `Float32` (D-041), an `SVector` from the default parametrizations,
+  where Enzyme crashed the process now and then (#142, D-042).
+- Needs FinancialMonteCarlo 0.13.4 and FinancialClosedForms 0.1.12 (its #14, #23, #27).
+- Against 0.8.0: calibrations 0.92 to 1.00, with the derivatives in every market input 0.63 to 0.88 (ForwardDiff, one chunk). With ForwardDiff's default chunk 6.4 to 14: the documentation shows one chunk (#136).
+- Tests: the CPU suite on x86 and aarch64, GPU 70 of 70 (MX150), Reactant 9 of 9 on the CPU and on CUDA.
+- The documentation is new (#138): `methods.md`, `backends.md` and `gpu.md` answer one question each. Of its four charts of times, the gradients are measured with 0.9.0, the other three still with 0.8.0.
+
+Next: the three charts again with 0.9.0, the timing against similar packages (#65), the full run of the benchmarks on a free night (#41).
 
 **0.8.0 (2026-12-29, LocalRegistry), breaking.** Its notes:
 

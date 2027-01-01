@@ -1,8 +1,8 @@
 # CLAUDE.md
 
 FinancialCalibrator.jl calibrates option pricing models (Lévy processes, Heston, shifted lognormal mixture, ...) to an
-implied volatility surface, and differentiates the calibrated parameters with respect to the quotes (implicit function
-theorem). Pricing is delegated to FinancialMonteCarlo's `pricer(model, zero_rate, method, payoff)` and to whatever
+implied volatility surface by one function, `calibrate(model, und, rate, method, surface, vols, settings)`, differentiable in the quotes and the
+market (implicit function theorem). Pricing is delegated to FinancialMonteCarlo's `pricer(model, zero_rate, method, payoff)` and to whatever
 method package the user loads (FinancialFFT, VibratoMonteCarlo); the optimizer is Optim. Goals, success criteria and
 non-goals: `references/mission.md`; why things are the way they are: `references/decisions.md`.
 
@@ -26,7 +26,8 @@ Map: `src/FinancialCalibrator.jl` includes the stages in order, `01_market_data`
 
 Rules for every change (details in `references/conventions.md` and `references/autodiff.md`):
 
-- Spot and dividends live in the `Underlying` passed next to the model (FinancialMonteCarlo 0.10, #72), never in `MarketData`.
+- The arguments of `calibrate` are those of `pricer` and the quotes (#129): spot and dividends live in the `Underlying`, the zero rate is an argument, the options a
+  `EuropeanOptionSurface` with their call flags, the quotes a plain array. No market type of our own in the public functions.
 - Generic floating point type: no `::Float64` nor Float64 literals on the pricing path; `Float32` must work.
 - Branches on the differentiated path are allowed (Zygote ≥ 0.7.19, D-006); as a select, `Bool *` or weights rather than
   `ifelse` on a scalar flag; validations are named functions marked `ChainRulesCore.@non_differentiable`, called

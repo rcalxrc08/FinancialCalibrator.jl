@@ -5,109 +5,50 @@
 [![CI](https://github.com/rcalxrc08/FinancialCalibrator.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/rcalxrc08/FinancialCalibrator.jl/actions/workflows/CI.yml)
 [![Aqua](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
-Calibration of option pricing models (Lévy processes, Heston, shifted lognormal mixture, ...) to implied volatility
-surfaces, with any pricing method of FinancialMonteCarlo's `pricer` interface, and differentiable: the calibrated
-parameters are a function of the quotes whose derivatives come from the implicit function theorem.
+FinancialCalibrator.jl fits an option pricing model (Lévy processes, Heston, lognormal mixtures) to implied volatility quotes. The fitted model is a differentiable function of the quotes, the spot, the dividends and the rates. So one gradient gives the sensitivity of a contract that you price with it, an exotic included, to each quote.
 
-## Installation
+**[Documentation](https://rcalxrc08.github.io/FinancialCalibrator.jl/)** · [Tutorial](https://rcalxrc08.github.io/FinancialCalibrator.jl/tutorial/) · [Move from 0.8 to 0.9](https://rcalxrc08.github.io/FinancialCalibrator.jl/migration/)
 
-The package is in a registry of its own, added once:
+## Install
 
-```julia
-] registry add https://github.com/rcalxrc08/LocalRegistry.git
-] add FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, FinancialClosedForms
+You need Julia 1.11 or later. The package is in a registry of its own, which you add once:
+
+```julia-repl
+pkg> registry add https://github.com/rcalxrc08/LocalRegistry.git
+pkg> add FinancialCalibrator FinancialMonteCarlo FinancialFFT ForwardDiff
 ```
 
-## Calibration
+## Calibrate, price, differentiate
 
 ```julia
-using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, FinancialClosedForms
-und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-model = NormalInverseGaussianProcess(0.2, -0.03, 0.16)  # spot and dividends come from the underlying, not from the quotes
+using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff
 
-# the pricing method decides how each smile is priced (the sample market data are in data/json/)
-calibrate(model, und, LewisMethod(400.0, 8001), mkt)         # any FinancialFFT method; sizes per model in the docs
-calibrate(ShiftedProcess(LogNormalMixture(...), α), und, AnalyticMethod(), mkt)  # closed form, FinancialClosedForms.jl
-```
+# the quotes: DAX options, 22 August 2016, in the package
+raw = retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy())
+(; und, rate, surface, vols) = adapter(raw)
 
-Spot and dividends are those of the `Underlying` passed next to the model. `calibrate(model, und, method, mkt, opt_method, opt_options;
-parametrization, autodiff, polish, polish_backend, min_vega, verbose)` accepts any Optim optimizer and `Optim.Options`,
-and polishes the result with Levenberg–Marquardt. The loss is half the sum of the squared implied volatility errors of
-the out of the money quotes whose vega is at least `min_vega * S0`.
+# fit a model, from a starting point
+start = NormalInverseGaussianProcess(0.2, -0.03, 0.16)
+method = CosMethod(1e-6)
+fitted = calibrate(start, und, rate, method, surface, vols).model
 
-The same calibration on the next market starts from the last solution:
-
-```julia
-calibration = init(CalibrationProblem(model, und, LewisMethod(400.0, 8001), mkt))
-res = solve!(calibration)                                               # what calibrate returns
-res2 = solve!(with_market(calibration, mkt2))                           # with_market(calibration, und2, mkt2) if the spot moved
-```
-
-## Market data from the CBOE
-
-```julia
-id = CalibrationID("SPX", today(), "USD")
-und, mkt = adapter(retriever(id, CboeWebInputStrategy(rate = 0.04, dir = "market_data")))  # downloaded (and saved)
-und, mkt = adapter(retriever(id, CboeInputStrategy(rate = 0.04, dir = "market_data")))     # the saved chain, offline
-```
-
-The forward and the dividends of every expiry are implied by put–call parity, and every expiry keeps the out of the
-money implied volatilities of its own listed strikes (within a moneyness range): `MarketData` holds a smile per maturity.
-
-## Sensitivities to the market
-
-```julia
-using ForwardDiff
-calibration = init(CalibrationProblem(model, und, LewisMethod(400.0, 8001), mkt))
-res = solve!(calibration)          # what calibrate returns: res.model is the calibrated model
-s = sensitivities(calibration)     # of every calibrated parameter, by name
-s.κ.vols[3]                        # to the quotes of the third maturity; also s.κ.spot, s.κ.dividends, s.κ.rates
-
-mc = MonteCarloConfiguration(100_000, 50)
-s = sensitivities(calibration) do model, und, rate      # of any price of the calibrated model
-    pricer(model, und, rate, mc, AsianFixedStrikeOption(1.0, 100.0))
+# the price of an Asian option, as a function of the quotes
+asian = AsianFixedStrikeOption(1.0, 10_500.0)
+mc = MonteCarloConfiguration(20_000, 50)
+function price(v)
+    model = calibrate(fitted, und, rate, method, surface, v).model
+    return pricer(model, und, rate, mc, asian)
 end
-s.value, s.vols, s.spot, s.dividends, s.rates
+
+# its sensitivity to each quote
+ForwardDiff.gradient(price, vols)
 ```
 
-`calibrated_parameters(calibration, market_inputs(und, mkt))` is the calibration as a function of the whole market, to compose with your own
-code: ForwardDiff, Zygote, Mooncake and Enzyme differentiate it. See the documentation.
+The derivatives come from the solution of the calibration, by the implicit function theorem. The optimizer is not differentiated. The sensitivities of a simulated price [have limits](https://rcalxrc08.github.io/FinancialCalibrator.jl/exotics/#Check-the-simulation-first), for barriers and for the Merton, Kou and Heston models.
 
-### GPU
+- **Other models and methods**: change the first argument, or the method (Fourier, closed form, Monte Carlo)
+- **Other differentiation packages**: Zygote, Mooncake and Enzyme differentiate `calibrate` too. For many quotes and a simulated price, [Enzyme or Mooncake is faster](https://rcalxrc08.github.io/FinancialCalibrator.jl/backends/)
+- **Your own quotes**: from volatilities, from prices, or [from the CBOE](https://rcalxrc08.github.io/FinancialCalibrator.jl/quotes/)
+- **`Float32` and GPU**: the [same call](https://rcalxrc08.github.io/FinancialCalibrator.jl/gpu/), with other arrays
 
-With CUDA.jl loaded, strikes and volatilities can live on the device; the smiles are then priced there, with every
-FinancialFFT method and `AnalyticMethod` (the execution mode of the method is moved to `CudaMode`):
-
-```julia
-using CUDA, Adapt
-calibrate(model, und, CosMethod(1024), adapt(CuArray, mkt))
-```
-
-The execution mode is part of the method: `CosMethod(1024; mode = CudaMode())`
-prices on the GPU with the market data on the host too.
-
-
-## Similar packages
-
-- [Open Source Risk Engine (ORE)](https://github.com/OpenSourceRisk/Engine): C++ with Python bindings, built on
-  QuantLib; exotics through a payoff scripting language and American Monte Carlo, sensitivities by bump and revalue
-  or adjoint AD, XVA, and an OpenCL/CUDA compute environment for the simulations.
-- [Derivatives Algorithms Library (DAL)](https://github.com/wegamekinglc/Derivatives-Algorithms-Lib): C++17 with
-  Python and Excel bindings; adjoint AD built in, a scripting language for exotic payoffs, curve and short-rate
-  calibration with adjoint Jacobians.
-- [finmath-lib](https://github.com/finmath/finmath-lib): Java; Monte Carlo models (LIBOR market model, Bermudans by
-  American Monte Carlo) with stochastic adjoint AD, conditional expectations included, and CUDA and OpenCL
-  extensions for the simulations.
-- [QuantLibAAD](https://github.com/auto-differentiation/QuantLib-Risks-Cpp) (formerly QuantLib-Risks): QuantLib
-  compiled with the XAD adjoint AD tool, for the sensitivities of QuantLib's pricing engines in C++ and Python.
-- [stochastic-rs](https://github.com/rust-dd/stochastic-rs): Rust with Python bindings; stochastic processes, pricers
-  with Greeks, volatility surface calibrators, simulations on CUDA and Metal.
-- [Hedgehog.jl](https://github.com/aleCombi/Hedgehog.jl): Julia, on SciML; Black–Scholes and Heston, European and
-  American options, Greeks with ForwardDiff, implied volatility calibration.
-
-FinancialCalibrator.jl differentiates through the calibration itself (implicit function theorem): the sensitivity of
-any contract priced with the calibrated model to every quote is one gradient, with ForwardDiff, Zygote, Mooncake or
-Enzyme, with the smiles priced on the CPU or on CUDA arrays.
-Of the packages above, only QuantLibAAD differentiates a least-squares smile calibration, as a sample program. On
-Heston and DAX it takes 0.61 s for the calibration plus the sensitivities, against 0.25 s here with `CosMethod(1024)`.
-The comparison and its caveats are in the documentation (Similar packages).
+The documentation also lists [similar packages](https://rcalxrc08.github.io/FinancialCalibrator.jl/comparison/) and explains [the mathematics](https://rcalxrc08.github.io/FinancialCalibrator.jl/mathematics/). To cite the package, use "Cite this repository" on GitHub.

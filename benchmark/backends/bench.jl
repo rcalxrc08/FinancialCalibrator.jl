@@ -6,12 +6,13 @@
 #             big  (Heston, CosMethod(1024), 4 maturities × 500 strikes)
 #   ARRAYS    dax64 (host, Float64, the DAX underlying with its dividend curve; not for big)
 #             host64 | host32 | dev64 | dev32  (flat dividend, so that the same data go to the GPU)
-#   PART      A <backend>                   gradient of loss and Jacobian of vol_errors in the variables
-#             B <autodiff> <polish> <opt>   calibrate(…, opt; autodiff, polish_backend), opt NM or LBFGS
-#             C <outer> <conditions> <x> <y> gradient of w' calibrated_parameters(calibration, x) in the market inputs
-#             J <backend>                   full Jacobian ∂p*/∂x, over the quotes, the spot, the dividends and the rates
+#   PART      A <backend>                   gradient of the loss and Jacobian of its errors in the variables
+#             B <autodiff> <polish> <opt>   calibrate with these CalibrationSettings, opt NM or LBFGS
+#             C <outer> <conditions> <hessian> gradient of w' p* through calibrate in the market inputs
+#             J <backend>                   full Jacobian ∂p*/∂x of the calibrated parameters in the market inputs
+# The market inputs x: on the host the quotes, the spot, the dividends and the rates; on the device the quotes.
 # Quotes are synthetic (a known model on the DAX strikes and maturities): a well-conditioned optimum.
-using FinancialCalibrator, FinancialClosedForms, FinancialMonteCarlo, FinancialFFT, Optim, LinearAlgebra, Printf, Dates
+using FinancialCalibrator, FinancialClosedForms, FinancialMonteCarlo, FinancialFFT, Optim, LinearAlgebra, Printf
 import ForwardDiff, Zygote, Mooncake, Enzyme
 import DifferentiationInterface as DI
 using ADTypes
@@ -26,18 +27,32 @@ const T = endswith(arrays, "32") ? Float32 : Float64
 backend(name) = name == "FD" ? AutoForwardDiff() : name == "Zygote" ? AutoZygote() : name == "Mooncake" ? AutoMooncake(; config = nothing) : name == "EnzymeR" ? AutoEnzyme(; mode = Enzyme.Reverse, function_annotation = Enzyme.Const) : name == "EnzymeF" ? AutoEnzyme(; mode = Enzyme.Forward, function_annotation = Enzyme.Const) : error(name)
 sync() = device ? CUDA.synchronize() : nothing
 
-const und_dax, mkt_dax = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
-const und = arrays == "dax64" ? und_dax : Underlying(T(und_dax.S0), T(FC.implied_dividend(und_dax, 1.0)))
-function build(::Type{T}, und) where {T}
-    grid = if scen == "vg15"
-        # the table of docs/src/backends.md: 3 maturities × 5 strikes around the spot, every quote in the loss
-        Ts = [0.5, 1.0, 2.0]
-        MarketData(T.(Ts), [Date(2016, 8, 22) + Day(round(Int, 365t)) for t in Ts], fill(T(0.0), 3), collect(range(T(0.8 * und.S0), T(1.2 * und.S0); length = 5)), fill(T(0.2), 3, 5))
+const market_dax = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+# the numbers of a curve at the maturities, and the underlying and the zero rate with them
+at_maturities(curve, T) = [FMC.integral(curve, t) / t for t in T]
+underlying(S0, dividends, T) = Underlying(S0, FMC.ImpliedCurve(dividends, T))
+zero_rate(rates, T) = ZeroRate(FMC.ImpliedCurve(rates, T))
+# the options out of the money, from the strikes of each maturity
+function options(und, rate, Ts, strikes)
+    forward(t) = und.S0 * exp(FMC.integral(rate.r, t) - FMC.integral(und.d, t))
+    return FMC.EuropeanOptionSurface(Ts, strikes, [k .>= forward(t) for (t, k) in zip(Ts, strikes)])
+end
+# (; und, rate, surface, vols) in the number type T, with the quotes of a known model
+function build(::Type{T}) where {T}
+    dax = market_dax
+    S0 = T(dax.und.S0)
+    und = arrays == "dax64" ? dax.und : Underlying(S0, T(FC.implied_dividend(dax.und, 1.0)))
+    rate, surface = if scen == "vg15"
+        # the table of docs/src/backends.md: 3 maturities × 5 strikes around the spot
+        r, Ts = ZeroRate(T(0)), T[0.5, 1.0, 2.0]
+        r, options(und, r, Ts, fill(collect(range(T(0.8) * S0, T(1.2) * S0; length = 5)), 3))
     elseif scen == "big"
-        Ts = [0.5, 1.0, 1.5, 2.0]
-        MarketData(T.(Ts), [Date(2016, 8, 22) + Day(round(Int, 365t)) for t in Ts], fill(T(0.0), 4), collect(range(T(0.6 * und.S0), T(1.6 * und.S0); length = 500)), fill(T(0.2), 4, 500))
+        r, Ts = ZeroRate(T(0)), T[0.5, 1.0, 1.5, 2.0]
+        r, options(und, r, Ts, fill(collect(range(T(0.6) * S0, T(1.6) * S0; length = 500)), 4))
     else
-        MarketData(T.(mkt_dax.TimeToMaturity), mkt_dax.MaturityDates, T.(mkt_dax.ZeroRates), [T.(K) for K in mkt_dax.Strikes], [T.(v) for v in mkt_dax.Volatility])
+        Ts = dax.surface.T
+        r = zero_rate(T.(at_maturities(dax.rate.r, Ts)), T.(Ts))
+        r, options(und, r, T.(Ts), [T.(k) for k in dax.surface.K])
     end
     method, truth, model = if scen == "slnm"
         AnalyticMethod(), ShiftedProcess(LogNormalMixture(T.((0.15, 0.3)), T.((0.6,))), T(0.1)), ShiftedProcess(LogNormalMixture(T.((0.2, 0.35)), T.((0.5,))), T(0.05))
@@ -46,18 +61,16 @@ function build(::Type{T}, und) where {T}
     else
         CosMethod(1024), HestonProcess(T(0.3), T(0.2), T(0), T(1.5), T(-0.6), T(0.04)), HestonProcess(T(0.25), T(0.25), T(0), T(1.0), T(-0.5), T(0.05))
     end
-    # the synthetic surface, built on the host
-    mkt = let c = FC.loss_cache(truth, und, method, grid), v = copy(flatview(grid.Volatility))
-        v[c.flat.positions] .= FC.vol_errors(FMC.parameter_vector(FMC.get_parameters(truth)), truth, method, grid, c; vols = zero(v))
-        MarketData(grid.TimeToMaturity, grid.MaturityDates, grid.ZeroRates, grid.Strikes, [v[FC.quote_range(grid, i)] for i in eachindex(grid.Volatility)])
-    end
-    return method, truth, model, mkt
+    # without the quotes that move the price too little, then the quotes of the known model
+    surface, _ = reliable_quotes(und, rate, surface, fill(T(0.2), length(flatview(surface.K))))
+    vols = implied_vols(und, rate, surface, flatview(pricer(truth, und, rate, method, surface)))
+    return method, truth, model, (; und, rate, surface, vols)
 end
-const method, truth, model, mkt_host = build(T, und)
-const mkt = device ? Adapt.adapt(CuArray, mkt_host) : mkt_host
+const method, truth, model, mkt_host = build(T)
+const mkt = device ? merge(mkt_host, (surface = Adapt.adapt(CuArray, mkt_host.surface), vols = CuArray(mkt_host.vols))) : mkt_host
 # the Float64 host problem with the same data, for the references of C and J
-const und64 = arrays == "dax64" ? und_dax : Underlying(Float64(und.S0), Float64(FC.implied_dividend(und, 1.0)))
-const methodh, _, modelh, mh = build(Float64, und64)
+const methodh, _, modelh, mh = T == Float64 ? (method, truth, model, mkt_host) : build(Float64)
+method_of(m) = m === mkt ? method : methodh
 fmt(t) = t < 1e-3 ? @sprintf("%.1f μs", 1e6t) : t < 1 ? @sprintf("%.2f ms", 1e3t) : @sprintf("%.2f s", t)
 function timed(f; n = 0)
     first_ = @elapsed (r = f(); sync())
@@ -69,19 +82,21 @@ end
 failmsg(e) = "FAIL " * replace(first(split(sprint(showerror, e), '\n')), '|' => '/')[1:min(end, 110)]
 const p = FC.default_parametrization(model)
 const x0 = p.from_params(FMC.get_parameters(model))
-const cache = FC.loss_cache(model, und, method, mkt)
-const nq = length(cache.flat.positions)
+params_of(m) = FMC.parameter_vector(FMC.get_parameters(m))
+calibrated(model, m, settings...) = calibrate(model, m.und, m.rate, method_of(m), m.surface, m.vols, settings...)
+const cache = FC.loss_cache(model, mkt.und, mkt.rate, method, FC.QuotedMarket(mkt.und, mkt.rate, mkt.surface, mkt.vols))
+const nq = length(mkt.vols)
 tag = "$scen | $arrays | $part | nq $nq"
 
 if part == "A"
     b = backend(ARGS[4])
-    L(x) = FC.loss(p.to_params(x), model, method, mkt, cache)
-    E(x) = FC.vol_errors(p.to_params(x), model, method, mkt, cache)
+    L(x) = FC.loss(p.to_params(x), model, cache)
+    E(x) = FC.quote_errors(p.to_params(x), model, cache, mkt.vols)
     gref = ForwardDiff.gradient(L, x0)
     Jref = Array(ForwardDiff.jacobian(E, x0))
     _, _, tv = timed(() -> L(x0))
-    for (what, f, ref, op) in (("loss gradient", L, gref, DI.gradient), ("vol_errors Jacobian", E, Jref, DI.jacobian))
-        res = try
+    for (what, f, ref, op) in (("loss gradient", L, gref, DI.gradient), ("errors Jacobian", E, Jref, DI.jacobian))
+        local res = try
             prep = what == "loss gradient" ? DI.prepare_gradient(f, b, x0) : DI.prepare_jacobian(f, b, x0)
             g, t1, t = timed(() -> op(f, prep, b, x0))
             err = norm(Array(g) - ref) / norm(ref)
@@ -95,34 +110,42 @@ elseif part == "B"
     a, pb = backend(ARGS[4]), backend(ARGS[5])
     opt = ARGS[6] == "NM" ? NelderMead() : LBFGS()
     res = try
-        cal, t1, t = timed(() -> calibrate(model, und, method, mkt, opt; autodiff = a, polish_backend = pb); n = 3)
-        perr = norm(cal.OptimalParam - FMC.parameter_vector(FMC.get_parameters(truth))) / norm(FMC.parameter_vector(FMC.get_parameters(truth)))
-        @sprintf("first %s | run %s | loss %.1e | param err %.0e", fmt(t1), fmt(t), cal.OptimalValue, perr)
+        cal, t1, t = timed(() -> calibrated(model, mkt, CalibrationSettings(; optimizer = opt, autodiff = a, polish_backend = pb)); n = 3)
+        perr = norm(params_of(cal.model) - params_of(truth)) / norm(params_of(truth))
+        @sprintf("first %s | run %s | loss %.1e | param err %.0e", fmt(t1), fmt(t), cal.diagnostics.loss, perr)
     catch e
         failmsg(e)
     end
     println("RES | $tag | autodiff ", ARGS[4], " polish ", ARGS[5], " ", ARGS[6], " | ", res)
 elseif part in ("C", "J")
-    v0 = market_inputs(und, mkt)
-    np = length(FMC.parameter_vector(FMC.get_parameters(model)))
+    np = length(params_of(model))
     w = T.(collect(1:np))
+    # the market inputs of a market, and the calibrated parameters as a function of them, starting from a model
+    inputs(m) = device ? m.vols : [m.vols; m.und.S0; at_maturities(m.und.d, m.surface.T); at_maturities(m.rate.r, m.surface.T)]
+    function parameters_at(x, start, m, settings...)
+        n, Ts = length(m.vols), m.surface.T
+        k = length(Ts)
+        und, rate, vols = device ? (m.und, m.rate, x) : (underlying(x[n+1], x[(n+2):(n+1+k)], Ts), zero_rate(x[(n+2+k):end], Ts), x[1:n])
+        return params_of(calibrate(start, und, rate, method_of(m), m.surface, vols, settings...).model)
+    end
+    v0 = inputs(mkt)
     # the reference, on the Float64 host problem: ForwardDiff outside (default chunk), Zygote on the big surface
-    xh = market_inputs(und64, mh)
-    solved(args...) = (calibration = init(CalibrationProblem(args...)); solve!(calibration); calibration)
-    calibrationh = solved(modelh, und64, methodh, mh)
-    fh(x) = calibrated_parameters(calibrationh, x)
+    xh = inputs(mh)
+    solutionh = calibrated(modelh, mh).model
+    fh(x) = parameters_at(x, solutionh, mh)
     big = scen == "big"
-    calibrate(model, und, method, mkt)   # one calibration: the first call below is the compilation of the derivatives
-    # each timing includes a calibration, as before 0.7 (#75), when calibrated_parameters calibrated inside. ForwardDiff with
-    # the default chunk: one chunk for all the inputs hits a cliff of DifferentiationInterface's batched pushforward with
-    # ImplicitDifferentiation 0.9.5 (2026-12-10: 8 → 88 ms on the mixture; 234 s to compile 100 tangents)
+    calibrated(model, mkt)   # one calibration: the first call below is the compilation of the derivatives
+    # Each timing includes the calibration from `model`. A reverse backend calibrates once; ForwardDiff once for each chunk of inputs, so it starts
+    # from the solution, calibrated first.
+    start_for(outer) = outer == "FD" ? calibrated(model, mkt).model : model
     if part == "C"
-        outer, cb, xb, yb = ARGS[4], backend(ARGS[5]), backend(ARGS[6]), backend(ARGS[7])
+        outer, cb, hb = ARGS[4], backend(ARGS[5]), backend(ARGS[6])
         gref = big ? Zygote.gradient(x -> dot(Float64.(w), fh(x)), xh)[1] : ForwardDiff.gradient(x -> dot(Float64.(w), fh(x)), xh)
-        res = try
+        local res = try
+            settings = CalibrationSettings(; conditions_backend = cb, hessian_backend = hb)
             function grad()
-                cal = solved(model, und, method, mkt)
-                f(x) = dot(w, calibrated_parameters(cal, x; conditions_backend = cb, implicit_backends = (x = xb, y = yb)))
+                start = start_for(outer)
+                f(x) = dot(w, parameters_at(x, start, mkt, settings))
                 return outer == "FD" ? ForwardDiff.gradient(f, v0) : DI.gradient(f, backend(outer), v0)
             end
             g, t1, t = timed(grad; n = 3)
@@ -130,14 +153,14 @@ elseif part in ("C", "J")
         catch e
             failmsg(e)
         end
-        println("RES | $tag | outer ", ARGS[4], " cond ", ARGS[5], " x ", ARGS[6], " y ", ARGS[7], " | ", res)
+        println("RES | $tag | outer ", ARGS[4], " cond ", ARGS[5], " hessian ", ARGS[6], " | ", res)
     else
         Jref = big ? Zygote.jacobian(fh, xh)[1] : ForwardDiff.jacobian(fh, xh)
         bname = ARGS[4]
-        res = try
+        local res = try
             function jac()
-                cal = solved(model, und, method, mkt)
-                pstar(x) = calibrated_parameters(cal, x)
+                start = start_for(bname)
+                pstar(x) = parameters_at(x, start, mkt)
                 return bname == "FD" ? ForwardDiff.jacobian(pstar, v0) : DI.jacobian(pstar, backend(bname), v0)
             end
             J, t1, t = timed(jac; n = 3)

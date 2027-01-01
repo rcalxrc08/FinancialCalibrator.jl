@@ -51,20 +51,32 @@ function general_adapter_strategy(SpotString::String, RfString::String, IdString
 end
 
 """
-    adapter(raw::RawMarketData, T = Float64) -> (underlying, mkt)
+    adapter(raw::RawMarketData, T = Float64; min_vega = 1e-3) -> (; und, rate, surface, vols, dates)
 
-Parse the raw market data. Returns the `Underlying` (spot and implied dividend curve over the maturities) and the
-`MarketData` (rates, and the strikes and volatilities of each maturity), both with floating point type `T`. Every
-maturity keeps the moneyness points it is quoted at: the surface does not need a quote at every maturity and moneyness
-(#25). The maturities between 0.1 and 5 years are kept, and in each the moneyness points between 0.7 and 2.
+Parse the raw market data into the arguments of [`calibrate`](@ref), in floating point type `T`:
+
+- `und`: the `Underlying`, spot and implied dividend curve;
+- `rate`: the `ZeroRate` curve;
+- `surface`: the options, a `FinancialMonteCarlo.EuropeanOptionSurface`, out of the money: calls at the strikes at or above the forward, puts below;
+- `vols`: their implied volatilities, flat in the order of `flatview(surface.K)`;
+- `dates`: the date of each maturity.
+
+```julia
+(; und, rate, surface, vols) = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+```
+
+Every maturity keeps the moneyness points it is quoted at. The maturities between 0.1 and 5 years are kept, in each the moneyness points between 0.7 and 2, and of these
+the quotes that [`reliable_quotes`](@ref) keeps with `min_vega`; zero keeps them all.
 """
-function adapter(jsonMktDataIN::RawMarketData, ::Type{T} = Float64) where {T <: AbstractFloat}
-    ####Input Adapter
-    adaptedData=general_adapter_strategy(jsonMktDataIN.SpotString, jsonMktDataIN.RfString, jsonMktDataIN.ImplDivString, jsonMktDataIN.VolatString, (0.1, 5.0), (0.7, 2.0), jsonMktDataIN.basis)
-    S0, TimeToMaturity, maturityDates, ZeroRates, ImpliedDividend, Strikes, Volatility = adaptedData
-
-    dividend_curve = FinancialMonteCarlo.ImpliedCurve(Vector{T}(ImpliedDividend), Vector{T}(TimeToMaturity))
-    underlying = FinancialMonteCarlo.Underlying(T(S0), dividend_curve)
-    mkt = MarketData(Vector{T}(TimeToMaturity), Vector{Date}(maturityDates), Vector{T}(ZeroRates), VectorOfVectors{T}(Strikes), VectorOfVectors{T}(Volatility))
-    return underlying, mkt
+function adapter(raw::RawMarketData, ::Type{T} = Float64; min_vega::Real = 1e-3) where {T <: AbstractFloat}
+    S0, times, maturity_dates, rates, dividends, strikes, vols = general_adapter_strategy(raw.SpotString, raw.RfString, raw.ImplDivString, raw.VolatString, (0.1, 5.0), (0.7, 2.0), raw.basis)
+    maturities = Vector{T}(times)
+    curve(values) = FinancialMonteCarlo.ImpliedCurve(Vector{T}(values), maturities)
+    und, rate = FinancialMonteCarlo.Underlying(T(S0), curve(dividends)), ZeroRate(curve(rates))
+    K = VectorOfVectors{T}(strikes)
+    is_call = VectorOfVectors([Vector{Bool}(out_of_the_money_calls(K[i], und.S0, zero_rate_to(rate, t), implied_dividend(und, t), t)) for (i, t) in enumerate(maturities)])
+    surface, kept_vols = reliable_quotes(und, rate, FinancialMonteCarlo.EuropeanOptionSurface(maturities, K, is_call), flat_values(VectorOfVectors{T}(vols)); min_vega = min_vega)
+    return (und = und, rate = rate, surface = surface, vols = kept_vols, dates = maturity_dates[indexin(surface.T, maturities)])
 end
+# The out of the money options of a smile: calls at the strikes at or above the forward, puts below
+out_of_the_money_calls(K, S0, r, d, t) = K .>= S0 * exp((r - d) * t)

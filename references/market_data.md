@@ -2,14 +2,12 @@
 
 _Stage 01 reference._ (Layer 3 reference: stable facts, loaded only when a stage CONTEXT.md lists it.)
 
-Files of `src/01_market_data/` (included in this order): `structs.jl` (input types, `MarketData`,
-`implied_dividend`), `retriever_calibration.jl` (reads `data/json/`; the reference date `22Aug2016` is parsed and written with `REF_DATE_FORMAT = dateformat"dduuuyyyy"`, shared with `cboe.jl`: `"dduyyyy"` formats the same string but cannot parse it, the month has no fixed width; `parse_ref_date` throws an `ArgumentError` naming the expected format, #12), `cboe.jl` (`CboeInputStrategy` from a file, `CboeWebInputStrategy` downloading the current chain, `cboe_snapshot`:
+Files of `src/01_market_data/` (included in this order): `structs.jl` (input types), `retriever_calibration.jl` (reads `data/json/`; the reference date `22Aug2016` is parsed and written with `REF_DATE_FORMAT = dateformat"dduuuyyyy"`, shared with `cboe.jl`: `"dduyyyy"` formats the same string but cannot parse it, the month has no fixed width; `parse_ref_date` throws an `ArgumentError` naming the expected format, #12), `cboe.jl` (`CboeInputStrategy` from a file, `CboeWebInputStrategy` downloading the current chain, `cboe_snapshot`:
 CBOE delayed quotes, #18), `adapter_calibration.jl` (parsing, returns
-`(underlying, mkt)`; the surface is filled in one pass over the JSON points, rates and dividends are interpolated
+`(; und, rate, surface, vols, dates)`; the surface is filled in one pass over the JSON points, rates and dividends are interpolated
 linearly in the year fraction, flat outside the nodes, by `interpolate_linear`: no interpolation package, Dierckx was
-dropped; its cubic spline oscillated up to 2.5 bp between the nodes of the DAX rate curve), `option_surface.jl` (#56,
-D-018: `ZeroRate(mkt)`, `EuropeanOptionSurface(mkt, und)`, `MarketData(surface, und, zero_rate; vols | prices,
-refDate | maturityDates)`, and `out_of_the_money_calls`, the call flags of the loss).
+dropped; its cubic spline oscillated up to 2.5 bp between the nodes of the DAX rate curve), `quoted_market.jl` (#129: `QuotedMarket`, internal, the plain numbers that
+stages 03 to 05 work on, the call flags included), `quotes.jl` (`reliable_quotes`, `implied_vols`).
 
 `src/01_market_data/cboe.jl`: `CboeWebInputStrategy` and `cboe_snapshot` download (`cboe_download`) `https://cdn.cboe.com/api/global/delayed_quotes/options/_SPX.json` with the
 `Downloads` stdlib (no HTTP.jl) and saves it (in `pwd()` by default: the package directory is read-only once installed) as `CboeOptions_<underlying><ddMonyyyy>.json`; `retriever(id,

@@ -7,11 +7,14 @@
 #
 # Every timing is the median of several runs after one run that compiles.
 using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff, Optim, Statistics, TOML, Dates
+const FC, FMC = FinancialCalibrator, FinancialMonteCarlo
 
 median_time(f; runs = 5) = (f(); median([@elapsed(f()) for _ = 1:runs]))
-rmse_bp(res) = 1e4 * sqrt(2 * res.OptimalValue / count(!isnan, flatview(res.ModelVolatility)))
+rmse_bp(res) = 1e4 * sqrt(2 * res.diagnostics.loss / length(res.diagnostics.volatilities))
+params_of(model) = FMC.parameter_vector(FMC.get_parameters(model))
 
-und, mkt = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+(; und, rate, surface, vols) = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()))
+cache_of(model, method) = FC.loss_cache(model, und, rate, method, FC.QuotedMarket(und, rate, surface, vols))
 
 models = ["Black–Scholes" => BlackScholesProcess(0.2), "Merton" => MertonProcess(0.2, 0.5, -0.1, 0.2), "Kou" => KouProcess(0.2, 0.5, 0.4, 10.0, 15.0), "Variance Gamma" => VarianceGammaProcess(0.2, -0.03, 0.16), "NIG" => NormalInverseGaussianProcess(0.2, -0.03, 0.16), "Heston" => HestonProcess(0.3, 0.2, 0.0, 1.0, -0.5, 0.04)]
 
@@ -41,16 +44,16 @@ method_name(m::CarrMadanMethod) = "CarrMadanMethod(400, 14)"
 recommended = Dict(name => CosMethod(name == "Variance Gamma" ? 1e-4 : 1e-6) for (name, _) in models)
 setting_rows = Dict{String, Any}[]
 for (name, model) in models
-    start = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
-    optimum = calibrate(model, und, recommended[name], mkt).OptimalParam
-    exact = [FinancialCalibrator.vol_errors(p, model, und, reference, mkt) for p in (start, optimum)]
+    start = params_of(model)
+    optimum = params_of(calibrate(model, und, rate, recommended[name], surface, vols).model)
+    exact = [FC.quote_errors(p, model, cache_of(FMC.with_parameters(model, p), reference), vols) for p in (start, optimum)]
     for method in settings
         # a tolerance that needs more than N_max nodes throws an ArgumentError: no error, no time
         caches = try
-            cache_at(p) = FinancialCalibrator.loss_cache(FinancialMonteCarlo.with_parameters(model, p), und, method, mkt)
+            cache_at(p) = cache_of(FMC.with_parameters(model, p), method)
             c = (cache_at(start), cache_at(optimum))
-            FinancialCalibrator.loss(start, model, method, mkt, c[1])
-            FinancialCalibrator.loss(optimum, model, method, mkt, c[2])
+            FC.loss(start, model, c[1])
+            FC.loss(optimum, model, c[2])
             c
         catch err
             err isa ArgumentError || rethrow()
@@ -64,13 +67,13 @@ for (name, model) in models
         # Inf where the method gives a price that is not positive (COS(128) at the Kou optimum)
         max_error(p, e, cache) =
             try
-                maximum(abs, FinancialCalibrator.vol_errors(p, model, method, mkt, cache) - e)
+                maximum(abs, FC.quote_errors(p, model, cache, vols) - e)
             catch err
                 err isa DomainError || rethrow()
                 Inf
             end
         err_start, err_optimum = [max_error(p, e, c) for (p, e, c) in zip((start, optimum), exact, caches)]
-        t_loss = median_time(() -> FinancialCalibrator.loss(start, model, method, mkt, caches[1]); runs = 20)
+        t_loss = median_time(() -> FC.loss(start, model, caches[1]); runs = 20)
         push!(setting_rows, Dict("model" => name, "method" => method_name(method), "max_vol_error_start" => err_start, "max_vol_error_optimum" => err_optimum, "loss_ms" => 1e3 * t_loss, "recommended" => method == recommended[name]))
         println(name, " ", method_name(method), ": ", round(err_start; sigdigits = 2), " / ", round(err_optimum; sigdigits = 2), ", ", round(1e3 * t_loss; digits = 2), " ms")
     end
@@ -82,9 +85,11 @@ optimizers = ["NelderMead" => NelderMead(), "LBFGS" => LBFGS(), "BFGS" => BFGS()
 optimizer_rows = Dict{String, Any}[]
 for (name, model) in models, (opt_name, opt) in optimizers
     method = recommended[name]
-    res = calibrate(model, und, method, mkt, opt)
-    t = median_time(() -> calibrate(model, und, method, mkt, opt))
-    push!(optimizer_rows, Dict("model" => name, "optimizer" => opt_name, "method" => method_name(method), "seconds" => t, "rmse_bp" => rmse_bp(res), "parameters" => res.OptimalParam))
+    settings = CalibrationSettings(optimizer = opt)
+    run() = calibrate(model, und, rate, method, surface, vols, settings)
+    res = run()
+    t = median_time(run)
+    push!(optimizer_rows, Dict("model" => name, "optimizer" => opt_name, "method" => method_name(method), "seconds" => t, "rmse_bp" => rmse_bp(res), "parameters" => params_of(res.model)))
     println(name, " ", opt_name, ": ", round(t; digits = 3), " s, ", round(rmse_bp(res); digits = 2), " bp")
 end
 
@@ -94,25 +99,27 @@ engines = ["CosMethod(512)" => CosMethod(512), "LewisMethod(200, 4001)" => Lewis
 engine_rows = Dict{String, Any}[]
 heston = last(models[end])
 for (name, method) in engines
-    cache = FinancialCalibrator.loss_cache(heston, und, method, mkt)
-    p = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(heston))
-    t_loss = median_time(() -> FinancialCalibrator.loss(p, heston, method, mkt, cache); runs = 50)
-    res = calibrate(heston, und, method, mkt)
-    t = median_time(() -> calibrate(heston, und, method, mkt))
+    cache = cache_of(heston, method)
+    p = params_of(heston)
+    t_loss = median_time(() -> FC.loss(p, heston, cache); runs = 50)
+    res = calibrate(heston, und, rate, method, surface, vols)
+    t = median_time(() -> calibrate(heston, und, rate, method, surface, vols))
     push!(engine_rows, Dict("engine" => name, "loss_ms" => 1e3 * t_loss, "calibration_seconds" => t, "rmse_bp" => rmse_bp(res)))
     println(name, ": loss ", round(1e3 * t_loss; digits = 2), " ms, calibration ", round(t; digits = 3), " s")
 end
 
 # 4. Scaling: one loss on a single smile of n strikes (Black–Scholes, CosMethod(4096)), on the host and on the device
-function smile_market(n, ::Type{T}) where {T}
+# (a loss of the plan and the quotes of the smile, whose arrays `on` moves)
+function smile_loss(n, ::Type{T}, on = identity) where {T}
     strikes = collect(range(T(60), T(160); length = n))
-    vols = permutedims(T(0.2) .+ T(0.1) .* (strikes ./ 100 .- 1) .^ 2)
-    return MarketData(T[1], [Date(2027)], T[0.01], strikes, vols)
+    quoted = on(T(0.2) .+ T(0.1) .* (strikes ./ 100 .- 1) .^ 2)
+    und, rate, model = Underlying(T(100), T(0)), ZeroRate(T(0.01)), BlackScholesProcess(T(0.2))
+    smile = on(FMC.EuropeanOptionSurface(T[1], [strikes], [strikes .>= T(100) * exp(T(0.01))]))
+    cache = FC.loss_cache(model, und, rate, CosMethod(4096), FC.QuotedMarket(und, rate, smile, quoted))
+    return () -> FC.loss(T[0.21], model, cache)
 end
 sizes = [12, 50, 200, 500, 1000, 2000, 5000]
-bs(T) = BlackScholesProcess(T(0.2))
-bs_und(T) = Underlying(T(100), T(0))
-host_ms(n, T) = (m = smile_market(n, T); c = FinancialCalibrator.loss_cache(bs(T), bs_und(T), CosMethod(4096), m; min_vega = 0); 1e3 * median_time(() -> FinancialCalibrator.loss(T[0.21], bs(T), CosMethod(4096), m, c); runs = 20))
+host_ms(n, T) = 1e3 * median_time(smile_loss(n, T); runs = 20)
 scaling = Dict{String, Any}("strikes" => sizes, "host_float64_ms" => [host_ms(n, Float64) for n in sizes])
 gpu = try
     @eval using CUDA, Adapt
@@ -122,9 +129,8 @@ catch
 end
 if gpu
     device_ms(n, T) = Base.invokelatest() do
-        m = Adapt.adapt(CUDA.CuArray, smile_market(n, T))
-        c = FinancialCalibrator.loss_cache(bs(T), bs_und(T), CosMethod(4096), m; min_vega = 0)
-        1e3 * median_time(() -> (FinancialCalibrator.loss(T[0.21], bs(T), CosMethod(4096), m, c); CUDA.synchronize()); runs = 20)
+        evaluate = smile_loss(n, T, x -> Adapt.adapt(CUDA.CuArray, x))
+        1e3 * median_time(() -> (evaluate(); CUDA.synchronize()); runs = 20)
     end
     scaling["device_float64_ms"] = [device_ms(n, Float64) for n in sizes]
     scaling["device_float32_ms"] = [device_ms(n, Float32) for n in sizes]

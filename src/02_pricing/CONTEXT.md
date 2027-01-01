@@ -1,12 +1,12 @@
 # Stage 02: pricing
 
-A model and a method price the smiles of the maturities, on one plan.
+A model and a method price the surface of the quotes, on one plan.
 
 ## Inputs
 
 | Load | Why |
 |:--|:--|
-| `pricer.jl` | `calibration_method(method, strikes)`: the method as given; the CUDA extension switches it to `CudaMode` for `CuArray` strikes. `calibration_plan`: the pricing plan of the loss (FinancialMonteCarlo's `init`), its sizes chosen at the start when they come from a tolerance; `widen_sizes!` widens them (D-020) |
+| `pricer.jl` | `calibration_method(method, strikes)`: the method as given; the CUDA extension switches it to `CudaMode` for `CuArray` strikes. `calibration_plan`: the pricing plan of the loss (FinancialMonteCarlo's `init`), its sizes chosen at the start, for the surface, when they come from a tolerance (`widen!`, D-020) |
 | `references/pricing.md` | what each file defines |
 | FinancialClosedForms.jl | `AnalyticMethod` and the closed forms (a package of their own since 0.5, #19, D-013): a new closed form goes there |
 
@@ -27,4 +27,4 @@ Run in a session of this project after a change here (`ex(q = false, ...)`; setu
 | Check | Expect |
 |:--|:--|
 | `bs = BlackScholesProcess(0.2, FinancialMonteCarlo.Underlying(100.0, 0.03))`; `smile = FinancialMonteCarlo.EuropeanOptionSmile(1.0, strikes, strikes .>= 100)` with `strikes = 40.0:10.0:250.0`; `@inferred pricer(bs, ZeroRate(0.01), AnalyticMethod(), smile)` | `Vector{Float64}`, equal to `blsprice.(...)` (max relative difference 0.0) |
-| with CUDA, Mooncake and the bench environment: `DI.gradient(q -> FC.loss(q, slnm, und, AnalyticMethod(), adapt(CuArray, mkt)), AutoMooncake(; config = nothing), ps)` on DAX, `slnm = ShiftedProcess(LogNormalMixture((0.2, 0.25, 0.3), (0.2, 0.3)), -0.1)` | ForwardDiff on the host to 1e-15 (1e-14 for Black–Scholes); `Base.get_extension(FinancialClosedForms, :FinancialClosedFormsCUDAMooncakeExt)` loaded (moved there, D-013) |
+| with CUDA, Mooncake and the bench environment: `calibrate` on DAX with `adapt(CuArray, surface)`, `CuArray(vols)` and `CalibrationSettings(autodiff = AutoMooncake(; config = nothing))`, `slnm = ShiftedProcess(LogNormalMixture((0.2, 0.25, 0.3), (0.2, 0.3)), -0.1)` | ForwardDiff on the host to 1e-15 (1e-14 for Black–Scholes); `Base.get_extension(FinancialClosedForms, :FinancialClosedFormsCUDAMooncakeExt)` loaded (moved there, D-013) |
