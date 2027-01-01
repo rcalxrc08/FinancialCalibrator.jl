@@ -1,61 +1,182 @@
-# The figures and the key numbers of the guides (calibration.md, exotics.md), included by figures.jl
-# after home.jl (so THEMES, VIZ, base_plot, save_themes, tile and tenor are in scope). The numbers are HTML tiles
-# returned by functions that a hidden @example block of each page calls with the variables of that page; the figures
-# are drawn from the @example blocks of the page, run in a module of their own (page_module).
-using LinearAlgebra
+# The figures of the guides, included by figures.jl after home.jl. The figures of results come from the variables of the @example
+# blocks of their page; those of times from the measurements, run by hand on the author's PC (benchmark/CONTEXT.md).
+using Dates, LinearAlgebra, TOML
 
-tiles(items...) = HTML("<div class=\"fc-stats\">" * join(items) * "</div>")
-sci(x) = (e = floor(Int, log10(abs(x))); @sprintf("%.1f×10<sup>%d</sup>", x / 10.0^e, e))
+# ---------- Tables of values as figures ----------
 
-# ---------- Calibration ----------
+seconds_text(t) = t < 0.01 ? @sprintf("%.1f ms", 1e3t) : t < 1 ? @sprintf("%.0f ms", 1e3t) : t < 10 ? @sprintf("%.1f s", t) : @sprintf("%.0f s", t)
 
-"The fit of the calibration of calibration.md, and how stationary its end point is: `model_volatilities` is a function of the variables of the search."
-function calibration_tiles(res, vols, model_volatilities, variables)
-    x = variables.from_params(get_parameters(res.model))
-    g = ForwardDiff.gradient(y -> sum(abs2, model_volatilities(y) .- vols) / 2, x)
-    e = res.diagnostics.volatilities .- vols
-    return tiles(tile(@sprintf("%.1f", 1e4 * sqrt(sum(abs2, e) / length(e))), " bp", "RMS volatility error, quotes moved by up to 1% in price"), tile(@sprintf("%.0f", 1e4 * maximum(abs, e)), " bp", "largest error, over $(length(e)) quotes"; tone = "is-amber"), tile(sci(norm(g)), "", "|∇L| at the end point: the refinement reaches a stationary point"; tone = "is-teal"), tile("$(length(x))", " variables", "searched, unconstrained; λ fixed at 0 by the parametrization"))
+"Horizontal bars with their value at the end: no axis, one colour, or one for each bar."
+function bars(theme, names, values; title, colors = theme.series[1], text_of = seconds_text, kwargs...)
+    n = length(names)
+    p = base_plot(theme; title, legend = false, grid = false, framestyle = :axes, xticks = false, xaxis = false, yticks = (1:n, names), yflip = true, ylims = (0.4, n + 0.6), xlims = (0, 1.3 * maximum(values)), tickfontsize = 10, kwargs...)
+    bar!(p, 1:n, values; orientation = :horizontal, bar_width = 0.5, color = colors, linewidth = 0)
+    for (i, x) in enumerate(values)
+        annotate!(p, muladd(0.02, maximum(values), x), i, text(text_of(x), 10, theme.text, :left))
+    end
+    return p
 end
 
-const VARIABLE_NAMES = ["log σ", "log σ₀", "log κ", "artanh ρ", "log θ"]
-function identifiability_figure(theme, F)
-    v = viz(theme)
-    common = (legend = false, ygrid = false, framestyle = :axes, yticks = (1:5, VARIABLE_NAMES), yflip = true, ylims = (0.4, 5.6))
-    a = base_plot(theme; title = "Singular values of J (log scale)", xscale = :log10, common..., yticks = (1:5, ["s₁", "s₂", "s₃", "s₄", "s₅"]), left_margin = 6Plots.mm)
-    bar!(a, 1:5, F.S; orientation = :horizontal, bar_width = 0.6, color = [k == 5 ? v.series[3] : v.series[1] for k = 1:5], linewidth = 0, fillrange = minimum(F.S) / 3)
-    w = F.V[:, end] .* sign(F.V[argmax(abs.(F.V[:, end])), end])
-    b = base_plot(theme; title = "Weakest direction (vector of s₅)", common..., xlims = (-1, 1))
-    bar!(b, 1:5, w; orientation = :horizontal, bar_width = 0.6, color = [x >= 0 ? v.series[3] : v.series[1] for x in w], linewidth = 0)
-    vline!(b, [0]; color = theme.axis, linewidth = 1)
-    return plot(a, b; layout = (1, 2), size = (960, 330), background_color = :transparent)
+"A value for each quote on the plane of the strikes and the maturities, blue below zero and amber above; blank where there is no quote."
+function quote_map(theme, surface, values; title)
+    strikes = sort(unique(reduce(vcat, surface.K)))
+    cells = fill(NaN, length(surface.T), length(strikes))
+    n = 0
+    for (i, K) in enumerate(surface.K), k in K
+        cells[i, searchsortedfirst(strikes, k)] = values[n += 1]
+    end
+    m = maximum(abs, values)
+    p = base_plot(theme; title, xlabel = "strike", ylabel = "maturity", grid = false, framestyle = :box, colorbar = false, size = (760, 400))
+    heatmap!(p, 1:length(strikes), 1:length(surface.T), cells; color = cgrad(collect(theme.diverging)), clims = (-m, m), xticks = (1:length(strikes), string.(round.(Int, strikes))), yticks = (1:length(surface.T), tenor.(surface.T)))
+    for i in axes(cells, 1), j in axes(cells, 2)
+        isnan(cells[i, j]) || annotate!(p, j, i, text(string(round(Int, cells[i, j])), 9, ink(theme, cells[i, j] / m)))
+    end
+    return p
+end
+# black or white, the one that reads on the colour of a cell, for a value between -1 and 1
+function ink(theme, u)
+    below, zero, above = theme.diverging
+    red, green, blue = hex_rgb(mix(zero, u < 0 ? below : above, abs(u)))
+    return muladd(0.3, red, muladd(0.59, green, 0.11 * blue)) > 125 ? "#10131c" : "#ffffff"
+end
+tenor(T) = T < 1 ? "$(round(Int, 12T)) months" : T == 1 ? "1 year" : isinteger(T) ? "$(Int(T)) years" : "$T years"
+
+# ---------- Results ----------
+
+const TUTORIAL = page_module("tutorial.md", "tutorial", :sensitivities)
+
+let page = from_page(TUTORIAL, :und, :rate, :method, :surface, :vols, :nig, :heston, :sensitivities)
+    (; und, surface, vols) = page
+    offsets = cumsum([0; length.(surface.K)])
+    shown = [findfirst(==(T), surface.T) for T in (0.25, 1.0, 4.0)]
+    strikes = collect(range(extrema(reduce(vcat, surface.K))...; length = 100))
+    lines = [Base.invokelatest(model_surface, page, result.model, strikes, surface.T[shown]) for result in (page.nig, page.heston)]
+    save_themes("tutorial-smiles") do theme
+        panels = map(enumerate(shown)) do (n, i)
+            # the lines only where the maturity has quotes
+            inside = first(surface.K[i]) .<= strikes .<= last(surface.K[i])
+            p = base_plot(theme; title = tenor(surface.T[i]), legend = n == 1 ? :topright : false, ylims = (0.12, 0.30), yticks = (0.15:0.05:0.30, n == 1 ? ["15%", "20%", "25%", "30%"] : fill("", 4)), xlims = extrema(strikes) .+ (-400, 400), xticks = [10_000, 14_000, 18_000], xlabel = n == 2 ? "strike" : "", ylabel = n == 1 ? "implied volatility" : "")
+            scatter!(p, surface.K[i], vols[(offsets[i]+1):offsets[i+1]]; color = theme.series[3], marker = MARKERS[1], markersize = 5, markerstrokecolor = theme.ring, markerstrokewidth = 1, label = "quotes")
+            for (k, name) in enumerate(("NIG", "Heston"))
+                plot!(p, strikes[inside], lines[k][n, inside]; color = theme.series[k], linewidth = 2, linestyle = (:solid, :dash)[k], label = name)
+            end
+            p
+        end
+        plot(panels...; layout = (1, 3), size = (860, 340), background_color = :transparent)
+    end
+    save_themes(theme -> quote_map(theme, surface, page.sensitivities; title = "Change of the price of the Asian option, for a change of one of each quote"), "tutorial-sensitivities")
+
+    # the loss over two parameters of Heston, the others at the solution
+    model = page.heston.model
+    p = get_parameters(model)
+    loss_at(κ, σ) = Base.invokelatest() do
+        try
+            moved = with_parameters(model, (; κ, σ))
+            sum(abs2, implied_vols(und, page.rate, surface, pricer(moved, und, page.rate, page.method, surface)) .- vols) / 2
+        catch e
+            e isa DomainError || rethrow()
+            NaN
+        end
+    end
+    κs, σs = exp.(range(log(p.κ / 5), log(p.κ * 3); length = 36)), exp.(range(log(p.σ / 3), log(p.σ * 2); length = 36))
+    L = [loss_at(κ, σ) for σ in σs, κ in κs]
+    save_themes("landscape") do theme
+        q = base_plot(theme; title = "Lines of equal loss for the Heston model, lower towards the solution", xlabel = "speed of mean reversion κ", ylabel = "volatility of the variance σ", xscale = :log10, yscale = :log10, xticks = ([2, 5, 10, 15], ["2", "5", "10", "15"]), yticks = ([0.5, 1, 2], ["0.5", "1", "2"]), framestyle = :box, legend = false, colorbar = false, grid = false)
+        contour!(q, κs, σs, log10.(L); levels = 18, color = cgrad(collect(theme.ramp)), linewidth = 1.4)
+        scatter!(q, [p.κ], [p.σ]; color = theme.series[3], markersize = 8, markerstrokecolor = theme.ring, markerstrokewidth = 1.5)
+        annotate!(q, 1.07 * p.κ, p.σ, text("solution", 10, theme.text, :left))
+        q
+    end
 end
 
-# ∂p*/∂v of the page: one heatmap per free parameter, maturity by strike
-function implicit_figure(theme, ∂p_∂v, maturities, strikes)
-    v = viz(theme)
-    names = ["σ", "σ₀", "λ", "κ", "ρ", "θ"]
-    panels = map([1, 2, 4, 5, 6]) do k
-        s = grid(∂p_∂v[k, :], length(maturities), length(strikes))
-        m = maximum(abs, s)
-        p = base_plot(theme; title = "∂$(names[k])*/∂v", titlefontsize = 11, framestyle = :box, grid = false, left_margin = 2Plots.mm, bottom_margin = 2Plots.mm)
-        heatmap!(p, 1:length(strikes), 1:length(maturities), s; color = cgrad(v.diverging), clims = (-m, m), xticks = ([1, 7, 13], string.(Int.(strikes[[1, 7, 13]]))), yticks = (1:length(maturities), string.(maturities)))
+let (; surface, sensitivities) = from_page(page_module("exotics.md", "exotics", :sensitivities), :surface, :sensitivities)
+    save_themes(theme -> quote_map(theme, surface, sensitivities; title = "Change of the value of the position, for a change of one of each quote"), "exotics-position")
+end
+
+let (; F) = from_page(page_module("calibration.md", "calibration", :F), :F)
+    names = ["σ", "σ₀", "κ", "ρ", "θ"]                      # the variables of default_parametrization, in its order
+    weakest = F.V[:, end] .* sign(F.V[argmax(abs.(F.V[:, end])), end])
+    save_themes("calibration-weakest") do theme
+        colors = [k == length(F.S) ? theme.series[3] : theme.series[1] for k in eachindex(F.S)]
+        a = bars(theme, ["first", "second", "third", "fourth", "last"], F.S; title = "Singular values", colors, text_of = x -> @sprintf("%.2g", x))
+        b = base_plot(theme; title = "Weights in the last combination", legend = false, grid = false, framestyle = :axes, xaxis = false, xticks = false, yticks = (1:5, names), yflip = true, ylims = (0.4, 5.6), xlims = (-1.35, 1.35), tickfontsize = 10)
+        bar!(b, 1:5, weakest; orientation = :horizontal, bar_width = 0.5, color = theme.series[3], linewidth = 0)
+        vline!(b, [0]; color = theme.axis, linewidth = 1)
+        for (i, w) in enumerate(weakest)
+            annotate!(b, w + (w < 0 ? -0.05 : 0.05), i, text(@sprintf("%.2f", w), 10, theme.text, w < 0 ? :right : :left))
+        end
+        plot(a, b; layout = (1, 2), size = (760, 290), background_color = :transparent)
+    end
+end
+
+# ---------- Times ----------
+
+# The version that the measurements below were run with: change it with them
+const MEASURED_VERSION = "0.8.0"
+const BENCH = TOML.parsefile(joinpath(@__DIR__, "src", "assets", "benchmarks.toml"))
+# the last result files of benchmark/backends, named by their date
+const RESULTS = joinpath(@__DIR__, "..", "benchmark", "backends", "results")
+const STAGES = last(sort(filter(endswith("-stages.txt"), readdir(RESULTS))))
+const BACKENDS = last(sort(filter(name -> endswith(name, ".txt") && !endswith(name, "-stages.txt"), readdir(RESULTS))))
+day(name) = Dates.format(Date(first(name, 10)), dateformat"d U yyyy")
+laptop() = replace(BENCH["cpu"], r"\((R|TM)\)| CPU.*" => "")
+measured_note(what, date, version = MEASURED_VERSION) = HTML("<p class=\"fc-machine\">$what Measured with version $version on $date, on a laptop ($(laptop())).</p>")
+measured_on() = measured_note("DAX quotes of 22 August 2016.", day(BENCH["measured"]))
+stages_measured_on() = measured_note("The time of the price contains one calibration, and so does that of each gradient.", day(STAGES), "0.9.0")
+backends_measured_on() = measured_note("Heston model, <code>NelderMead</code> optimizer. GPU: $(BENCH["scaling"]["device"]).", day(BACKENDS))
+
+# the times in seconds of the lines of a result file that have all of `parts`: the first call and the next ones, the last measurement of each
+const UNITS = Dict("ns" => 1e-9, "μs" => 1e-6, "ms" => 1e-3, "s" => 1.0)
+function measured(file, parts, key)
+    matching = filter(line -> startswith(line, "RES") && all(part -> occursin(part, line), parts) && occursin("| $key ", line), readlines(joinpath(RESULTS, file)))
+    isempty(matching) && error("$file has no line with $parts and $key")
+    value, unit = match(Regex("\\| $key ([\\d.]+) (\\S+)"), last(matching)).captures
+    return parse(Float64, value) * UNITS[unit]
+end
+
+save_themes("methods-time") do theme
+    rows = filter(row -> row["optimizer"] == "LBFGS", BENCH["optimizers"])
+    bars(theme, [row["model"] for row in rows], [row["seconds"] for row in rows]; title = "Time of a calibration to 99 quotes", size = (760, 300), left_margin = 8Plots.mm)
+end
+
+save_themes("methods-accuracy") do theme
+    # a tolerance is a float: CosMethod(1.0e-6), LewisMethod(0.0001)
+    is_tolerance(method) = occursin(r"\([\d.]+(e-\d+)?\)$", method) && occursin(".", method)
+    group(method) = is_tolerance(method) ? (startswith(method, "Cos") ? 1 : 2) : 3
+    labels = ("CosMethod, a tolerance", "LewisMethod, a tolerance", "any method, a fixed size")
+    colors = (theme.series[3], theme.series[1], theme.quiet)
+    rows = BENCH["settings"]
+    models = unique(row["model"] for row in rows)
+    # below 1e-10 every setting is exact for a calibration
+    error_of(row) = max(row["max_vol_error_start"], row["max_vol_error_optimum"])
+    panels = map(enumerate(models)) do (n, model)
+        p = base_plot(theme; title = model, xscale = :log10, yscale = :log10, xlims = (0.04, 40), ylims = (3e-11, 0.1), xticks = ([0.1, 1, 10], n > 3 ? ["0.1 ms", "1 ms", "10 ms"] : fill("", 3)), yticks = ([1e-10, 1e-7, 1e-4], n in (1, 4) ? ["≤ 1e-10", "1e-7", "1e-4"] : fill("", 3)), legend = false, left_margin = 2Plots.mm, bottom_margin = 1Plots.mm, framestyle = :box, xlabel = n == 5 ? "time of one evaluation of the loss" : "", ylabel = n in (1, 4) ? "error in volatility" : "")
+        for k in (3, 2, 1)
+            points = [(row["loss_ms"], max(error_of(row), 1e-10)) for row in rows if row["model"] == model && group(row["method"]) == k && isfinite(error_of(row)) && isfinite(row["loss_ms"])]
+            scatter!(p, points; color = colors[k], marker = MARKERS[k], markersize = k == 3 ? 5 : 7, markerstrokecolor = theme.ring, markerstrokewidth = 1, label = labels[k])
+        end
         p
     end
-    note = plot(; framestyle = :none, background_color = :transparent, grid = false, ticks = false)
-    annotate!(note, 0.05, 0.6, text("rows: maturity (years)\ncolumns: strike\n\namber: the parameter rises\nwith the quote; blue: it falls\n\neach panel has its own scale", 10, theme.muted, :left))
-    xlims!(note, 0, 1)
-    ylims!(note, 0, 1)
-    return plot(panels..., note; layout = (2, 3), size = (960, 560), background_color = :transparent)
+    legend = plot(; framestyle = :none, background_color = :transparent, legend = :top, legend_columns = 3, legendfontcolor = theme.text, legendfontsize = 10, foreground_color_legend = nothing, legend_background_color = :transparent, xlims = (0, 1), ylims = (0, 1))
+    foreach(k -> scatter!(legend, [-1], [-1]; color = colors[k], marker = MARKERS[k], markersize = 6, markerstrokewidth = 0, label = labels[k]), 1:3)
+    plot(legend, panels...; layout = @layout([a{0.08h}; grid(2, 3)]), size = (820, 520), background_color = :transparent)
 end
 
-# ---------- Exotics ----------
+save_themes("backends-time") do theme
+    packages = [("ForwardDiff", "FD"), ("Enzyme", "EnzymeR"), ("Mooncake", "Mooncake")]
+    stage = "chain, backend outside"
+    value = measured(STAGES, ["| FD |", stage], "value")
+    times = [measured(STAGES, ["| $id |", stage], "warm") for (_, id) in packages]
+    bars(theme, ["one price"; first.(packages)], [value; times]; title = "Time of one price, and of its gradient in 118 inputs", colors = [theme.quiet; fill(theme.series[1], 3)], size = (760, 240), left_margin = 8Plots.mm)
+end
 
-"The bucketed vega of the position of exotics.md."
-function exotic_tiles(∂V_∂v, maturities, strikes)
-    # one sensitivity per quote, maturity by maturity: on the grid of the page
-    g = grid(∂V_∂v, length(maturities), length(strikes))
-    i = argmax(abs.(g))
-    return tiles(tile("$(length(∂V_∂v))", " quotes", "sensitivities from one gradient, through Monte Carlo and the calibration"), tile(@sprintf("%.1f", sum(∂V_∂v)), "", "sensitivity to a parallel shift of the surface: the sum of the buckets"; tone = "is-teal"), tile(@sprintf("%.1f", g[i]), "", "largest bucket: the quote at T = $(maturities[i[1]]), K = $(Int(strikes[i[2]]))"; tone = "is-amber"))
+save_themes("gpu-time") do theme
+    places = [("CPU, Float64", "host64"), ("CPU, Float32", "host32"), ("GPU, Float64", "dev64"), ("GPU, Float32", "dev32")]
+    panels = map((("99 quotes", "heston", 99), ("1929 quotes", "big", 1929))) do (title, scenario, quotes)
+        times = [measured(BACKENDS, ["$scenario | $place | B | nq $quotes ", "autodiff FD polish FD NM"], "run") for (_, place) in places]
+        bars(theme, first.(places), times; title, colors = [t == minimum(times) ? theme.series[1] : theme.quiet for t in times])
+    end
+    plot(panels...; layout = (1, 2), size = (820, 260), background_color = :transparent, left_margin = 8Plots.mm)
 end
 
 # ---------- From 0.8 to 0.9 ----------
@@ -67,10 +188,4 @@ function run_tables(page, example)
         Base.include_string(example, code.captures[1], page)
     end
     return nothing
-end
-
-let calibration = CALIBRATION_PAGE
-    F, ∂p_∂v, maturities, strikes = Base.invokelatest(() -> (calibration.F, calibration.∂p_∂v, calibration.maturities, calibration.strikes))
-    save_themes(theme -> identifiability_figure(theme, F), "identifiability")
-    save_themes(theme -> implicit_figure(theme, ∂p_∂v, maturities, strikes), "implicit")
 end

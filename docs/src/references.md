@@ -1,15 +1,6 @@
-```@raw html
-<div class="fc-page-head fc-refs-page">
-<p class="fc-kicker"><span>Reference</span> Bibliography</p>
-```
-
 # References
 
-```@raw html
-<p class="fc-page-lede">The optimization, the implicit differentiation, the models and the Monte Carlo sensitivities
-the package builds on.</p>
-</div>
-```
+The sources of the optimization, of the implicit function theorem, of the models and of the Monte Carlo sensitivities. [The mathematics](mathematics.md) uses them.
 
 ## Optimization
 

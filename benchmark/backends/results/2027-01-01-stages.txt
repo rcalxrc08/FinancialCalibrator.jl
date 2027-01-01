@@ -1,0 +1,11 @@
+# stages.jl, heston, stage 9, 2027-01-01: laptop i7-8550U, Julia 1.13.4, idle. FinancialCalibrator 0.9.0 (branch one-calibrate), FinancialMonteCarlo 0.13.4, FinancialClosedForms 0.1.12, FinancialFFT 0.11.13.
+# ForwardDiff with one chunk for the 118 inputs
+# 2027-01-01 00:05
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | FD | 9 | chain, backend outside | first 84.71 s | unprepared 583.31 ms | warm 608.82 ms | bytes 497.861 MiB | value 16.69 ms | ratio 36.5 | err 2e-15 | 
+# 2027-01-01 00:09
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | Mooncake | 9 | chain, backend outside | first 212.77 s | unprepared 121.10 ms | warm 43.60 ms | bytes 50.045 MiB | value 17.31 ms | ratio 2.5 | err 7e-16 | 
+# 2027-01-01 00:14
+INFO | heston | maturity 1.0 | 11 strikes | 63 terms
+RES | heston | EnzymeR | 9 | chain, backend outside | first 200.59 s | unprepared 40.33 ms | warm 43.08 ms | bytes 30.866 MiB | value 16.55 ms | ratio 2.6 | err 9e-12 | 
