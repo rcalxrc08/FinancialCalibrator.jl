@@ -1,0 +1,8 @@
+RES | heston | host64 | B | nq 99 | autodiff FD polish FD NM | first 20.80 s | run 400.89 ms | loss 1.6e-26 | param err 5e-13
+RES | heston | host32 | B | nq 99 | autodiff FD polish FD NM | first 23.13 s | run 302.15 ms | loss 3.5e-09 | param err 5e-04
+RES | heston | dev64 | B | nq 99 | autodiff FD polish FD NM | first 58.47 s | run 831.03 ms | loss 1.8e-26 | param err 2e-12
+RES | heston | dev32 | B | nq 99 | autodiff FD polish FD NM | first 59.57 s | run 978.34 ms | loss 4.4e-09 | param err 5e-04
+RES | big | host64 | B | nq 1929 | autodiff FD polish FD NM | first 20.66 s | run 585.64 ms | loss 6.2e-25 | param err 2e-13
+RES | big | host32 | B | nq 1929 | autodiff FD polish FD NM | first 22.28 s | run 256.62 ms | loss 7.0e-08 | param err 7e-05
+RES | big | dev64 | B | nq 1929 | autodiff FD polish FD NM | first 55.35 s | run 723.27 ms | loss 5.1e-25 | param err 2e-12
+RES | big | dev32 | B | nq 1929 | autodiff FD polish FD NM | first 58.36 s | run 486.15 ms | loss 5.2e-08 | param err 1e-04

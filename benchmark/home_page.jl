@@ -5,11 +5,12 @@
 #   julia --project=benchmark/backends -e 'using Pkg; Pkg.instantiate()'
 #   julia --project=benchmark/backends benchmark/home_page.jl
 #
-# Every timing is the median of several runs after one run that compiles.
-using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff, Optim, Statistics, TOML, Dates
+# Every timing is the minimum of several runs after one run that compiles: on a laptop the median of a few runs moves by
+# 30% and more from one measurement to the next (2027-01-01).
+using FinancialCalibrator, FinancialMonteCarlo, FinancialFFT, ForwardDiff, Optim, TOML, Dates
 const FC, FMC = FinancialCalibrator, FinancialMonteCarlo
 
-median_time(f; runs = 5) = (f(); median([@elapsed(f()) for _ = 1:runs]))
+best_time(f; runs = 15) = (f(); minimum(@elapsed(f()) for _ = 1:runs))
 rmse_bp(res) = 1e4 * sqrt(2 * res.diagnostics.loss / length(res.diagnostics.volatilities))
 params_of(model) = FMC.parameter_vector(FMC.get_parameters(model))
 
@@ -73,7 +74,7 @@ for (name, model) in models
                 Inf
             end
         err_start, err_optimum = [max_error(p, e, c) for (p, e, c) in zip((start, optimum), exact, caches)]
-        t_loss = median_time(() -> FC.loss(start, model, caches[1]); runs = 20)
+        t_loss = best_time(() -> FC.loss(start, model, caches[1]); runs = 20)
         push!(setting_rows, Dict("model" => name, "method" => method_name(method), "max_vol_error_start" => err_start, "max_vol_error_optimum" => err_optimum, "loss_ms" => 1e3 * t_loss, "recommended" => method == recommended[name]))
         println(name, " ", method_name(method), ": ", round(err_start; sigdigits = 2), " / ", round(err_optimum; sigdigits = 2), ", ", round(1e3 * t_loss; digits = 2), " ms")
     end
@@ -88,7 +89,7 @@ for (name, model) in models, (opt_name, opt) in optimizers
     settings = CalibrationSettings(optimizer = opt)
     run() = calibrate(model, und, rate, method, surface, vols, settings)
     res = run()
-    t = median_time(run)
+    t = best_time(run)
     push!(optimizer_rows, Dict("model" => name, "optimizer" => opt_name, "method" => method_name(method), "seconds" => t, "rmse_bp" => rmse_bp(res), "parameters" => params_of(res.model)))
     println(name, " ", opt_name, ": ", round(t; digits = 3), " s, ", round(rmse_bp(res); digits = 2), " bp")
 end
@@ -101,9 +102,9 @@ heston = last(models[end])
 for (name, method) in engines
     cache = cache_of(heston, method)
     p = params_of(heston)
-    t_loss = median_time(() -> FC.loss(p, heston, cache); runs = 50)
+    t_loss = best_time(() -> FC.loss(p, heston, cache); runs = 50)
     res = calibrate(heston, und, rate, method, surface, vols)
-    t = median_time(() -> calibrate(heston, und, rate, method, surface, vols))
+    t = best_time(() -> calibrate(heston, und, rate, method, surface, vols))
     push!(engine_rows, Dict("engine" => name, "loss_ms" => 1e3 * t_loss, "calibration_seconds" => t, "rmse_bp" => rmse_bp(res)))
     println(name, ": loss ", round(1e3 * t_loss; digits = 2), " ms, calibration ", round(t; digits = 3), " s")
 end
@@ -119,7 +120,7 @@ function smile_loss(n, ::Type{T}, on = identity) where {T}
     return () -> FC.loss(T[0.21], model, cache)
 end
 sizes = [12, 50, 200, 500, 1000, 2000, 5000]
-host_ms(n, T) = 1e3 * median_time(smile_loss(n, T); runs = 20)
+host_ms(n, T) = 1e3 * best_time(smile_loss(n, T); runs = 20)
 scaling = Dict{String, Any}("strikes" => sizes, "host_float64_ms" => [host_ms(n, Float64) for n in sizes])
 gpu = try
     @eval using CUDA, Adapt
@@ -130,7 +131,7 @@ end
 if gpu
     device_ms(n, T) = Base.invokelatest() do
         evaluate = smile_loss(n, T, x -> Adapt.adapt(CUDA.CuArray, x))
-        1e3 * median_time(() -> (evaluate(); CUDA.synchronize()); runs = 20)
+        1e3 * best_time(() -> (evaluate(); CUDA.synchronize()); runs = 20)
     end
     scaling["device_float64_ms"] = [device_ms(n, Float64) for n in sizes]
     scaling["device_float32_ms"] = [device_ms(n, Float32) for n in sizes]

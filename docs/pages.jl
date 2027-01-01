@@ -112,7 +112,7 @@ end
 # ---------- Times ----------
 
 # The version that the measurements below were run with: change it with them
-const MEASURED_VERSION = "0.8.0"
+const MEASURED_VERSION = "0.9.0"
 const BENCH = TOML.parsefile(joinpath(@__DIR__, "src", "assets", "benchmarks.toml"))
 # the last result files of benchmark/backends, named by their date
 const RESULTS = joinpath(@__DIR__, "..", "benchmark", "backends", "results")
@@ -122,7 +122,7 @@ day(name) = Dates.format(Date(first(name, 10)), dateformat"d U yyyy")
 laptop() = replace(BENCH["cpu"], r"\((R|TM)\)| CPU.*" => "")
 measured_note(what, date, version = MEASURED_VERSION) = HTML("<p class=\"fc-machine\">$what Measured with version $version on $date, on a laptop ($(laptop())).</p>")
 measured_on() = measured_note("DAX quotes of 22 August 2016.", day(BENCH["measured"]))
-stages_measured_on() = measured_note("The time of the price contains one calibration, and so does that of each gradient.", day(STAGES), "0.9.0")
+stages_measured_on() = measured_note("The time of the price contains one calibration, and so does that of each gradient.", day(STAGES))
 backends_measured_on() = measured_note("Heston model, <code>NelderMead</code> optimizer. GPU: $(BENCH["scaling"]["device"]).", day(BACKENDS))
 
 # the times in seconds of the lines of a result file that have all of `parts`: the first call and the next ones, the last measurement of each
