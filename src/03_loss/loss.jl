@@ -88,9 +88,10 @@ function check_prices(prices)
     lowest = minimum(prices)
     return lowest > 0 ? nothing : throw_domain_error(lowest, "a model price is not positive")
 end
-# A price has an upper bound too, the discounted forward of a call and the discounted strike of a put. On the host blsimpv throws the DomainError
-# of a price above it. In a GPU kernel its throw reaches the host as a KernelException, which does not say that the parameters cannot be
-# priced, and ended the calibration (#113): the CUDA extension checks the bound before the kernel.
+# A price has two more bounds: the discounted forward of a call or the discounted strike of a put above, and below its value for a volatility of
+# zero, which is not zero for an option in the money. On the host blsimpv throws the DomainError of a price outside of them. In a GPU kernel its throw
+# reaches the host as a KernelException, which does not say that the parameters cannot be priced, and ended the calibration (#113): the CUDA extension
+# checks the bounds before the kernel.
 check_prices(prices, S0, flat) = check_prices(prices)
 ChainRulesCore.@non_differentiable check_prices(::Any)
 ChainRulesCore.@non_differentiable check_prices(::Any, ::Any, ::Any)

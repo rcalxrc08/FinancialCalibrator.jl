@@ -1,5 +1,6 @@
 [deps]
 BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
+Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 FinancialCalibrator = "60ce4190-d1b0-11e9-1cf6-9f8fd6ff6838"
 FinancialClosedForms = "af029175-add0-461f-9561-1d9cd36e3f1f"
 FinancialFFT = "ccc4acef-1676-4a84-946d-4093fe376f06"
@@ -14,7 +15,8 @@ FinancialCalibrator = {path = ".."}
 
 [compat]
 BenchmarkTools = "1"
-FinancialCalibrator = "0.8, 0.9"
+Enzyme = "0.13"
+FinancialCalibrator = "0.9"
 FinancialClosedForms = "0.1.10"
 FinancialFFT = "0.11.11"
 FinancialMonteCarlo = "0.13"

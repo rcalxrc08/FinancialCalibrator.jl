@@ -19,7 +19,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   unprepared `DI.jacobian` picks ForwardDiff's chunk at run time, which made everything `Any`); test "Inferred" of `test/core.jl`, no type assertion there. Tested in `test/models_methods.jl` and `test/gpu.jl`.
 - **Runtime activity and constant inputs** (2026-12-29, Enzyme 0.13.242): with `set_runtime_activity` an input that is constant only at run time comes to a rule with itself as its shadow. Taken for a derivative it gives a wrong number in
   forward mode, without an error, and in reverse mode the adjoint is added to the array of the caller (20 on the spot of the DAX, in 0.7: the rules of ImplicitDifferentiation, its #247). The extension checks (`constant_market`);
-  `test/models_methods.jl` has the case in both modes.
+  `test/derivatives.jl` has the case in both modes.
 - Enzyme as an inner backend of the implicit function (`conditions_backend`, `hessian_backend`, #41 group 2; `x` and `y` below are the two of `implicit_backends`, until 0.8.0):
   next to ForwardDiff it needs no runtime activity since FinancialToolbox 0.8.7 (rcalxrc08/FinancialToolbox.jl#108: no
   identity call returns the constant strikes into the tuple of a broadcast of duals) and #61. Since D-036 the conditions are a line in `x` and `y`: as `x` a backend differentiates
@@ -61,7 +61,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   minimum, fresh processes interleaved): 1838 / 2211 μs with the blocks, 1504 / 1616 μs without; value and
   ForwardDiff unchanged. Enzyme and Mooncake are indifferent to the pattern (FinancialMonteCarlo#85). Which backends differentiate `quote_errors` and `loss` (checked 2026-11-19, DAX, mixture with
   `AnalyticMethod` and VG with Lewis, against ForwardDiff, one process each): every backend both. Heston/Cos fails
-  with Enzyme as `autodiff` of `calibrate` (#41, group 1; fixed by FinancialFFT 0.6.3, tested in `test/models_methods.jl`
+  with Enzyme as `autodiff` of `calibrate` (#41, group 1; fixed by FinancialFFT 0.6.3, tested in `test/derivatives.jl`
   since 2026-12-08). Zygote and Mooncake
   cannot differentiate a `catch` (Zygote "pop_exception" where it runs, Mooncake rejects the `try` in reverse mode), so
   `loss(::Type{R}, ...)` has rules that run the `try` themselves around the reverse pass of `loss_value` (the loss
@@ -75,7 +75,7 @@ _Read before touching anything on the differentiated path._ (Layer 3 reference: 
   after (bench, this branch, a loaded 4-core container): SLNM 101 → 57 μs, VG/Lewis 37 → 18 ms, Heston/Cos 32 → 10 ms
   (on master, unloaded: VG 48 → 12 ms, Heston 63.6 → 10.2 ms). The zero gradient is `zero(params)`: a
   `ZeroTangent` reaches DifferentiationInterface as `nothing`. Tested as `autodiff` of `calibrate` with `LBFGS()` on
-  DAX in `test/models_methods.jl`. Mooncake forward mode (`AutoMooncakeForward`, probed 2026-12-08, Mooncake 0.5.74, host): `loss`
+  DAX in `test/derivatives.jl`. Mooncake forward mode (`AutoMooncakeForward`, probed 2026-12-08, Mooncake 0.5.74, host): `loss`
   fails (`:the_exception` is not supported in forward mode, the `try`), `quote_errors` is exact but 2.5-4x slower than
   ForwardDiff (SLNM, VG/Lewis, Heston/Cos on DAX, #41): not supported for now; `calibrate` would get it
   from ImplicitDifferentiation#239. A numerical failure is `Inf` only where the values cannot be priced either

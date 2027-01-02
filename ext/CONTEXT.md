@@ -18,4 +18,4 @@ construction of the implicit function. A function without a derivative goes into
 
 ## Outputs
 
-Checked by `test/models_methods.jl` (Enzyme, Mooncake), `test/constants.jl` (the list against the rules), `test/gpu.jl` (only with `CUDA.functional()`) and `test/reactant` (local, Linux).
+Checked by `test/models_methods.jl` and `test/derivatives.jl` (Enzyme, Mooncake), `test/constants.jl` (the list against the rules), `test/gpu.jl` (only with `CUDA.functional()`) and `test/reactant` (local, Linux).

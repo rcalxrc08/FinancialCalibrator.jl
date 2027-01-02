@@ -6,8 +6,8 @@ The suite that AirspeedVelocity.jl compares on every pull request (D-026), and t
 
 | Load | Why |
 |:--|:--|
-| `benchmarks.jl` | `SUITE[model][task]`: whole calibrations on DAX, the loss and its gradients (ForwardDiff, Mooncake), the sensitivities (ForwardDiff, Zygote), for four models each on its method |
-| `Project.toml` | the environment of the suite, without CUDA nor Enzyme: every pull request installs it |
+| `benchmarks.jl` | `SUITE[model][task]` on DAX: for five models, each on the method that the docs recommend for it, the calibration, the loss and its ForwardDiff gradient in `Float64` and `Float32`, and the derivatives of the calibrated parameters in every market input; the reverse modes on the mixture and Heston, `NelderMead` on Variance Gamma |
+| `Project.toml` | the environment of the suite, without CUDA: every pull request installs it |
 | `home_page.jl` | writes `docs/src/assets/benchmarks.toml`: method settings, optimizers, pricing engines, scaling with the strikes on the host and the device (home page and `docs/src/backends.md`) |
 | `similar_packages.jl` | Heston on the market of the QuantLibAAD sample (#65, linked by `docs/src/comparison.md`): the calibration, its derivatives, and every quote moved in turn. By hand, one process for each setting |
 | `backends/bench.jl` | every AD backend: one case per process, with its scenario, arrays, part (A loss/Jacobian, B `calibrate`, C gradient through `calibrate`, J its Jacobian) and backends, from its header |
@@ -37,6 +37,8 @@ The suite that AirspeedVelocity.jl compares on every pull request (D-026), and t
 - **A ratio beyond 20%** is measured again before it is believed: a version is one process on a shared runner, and processes differ by up to a third on
   the same code (rcalxrc08/FinancialFFT.jl#162). A wide ± is noise by itself (2.01 ± 2.7 on the same code, FinancialClosedForms.jl#13). Locally `ab_bench.py` of the kaimon-workflow tools runs the same suite, or a part of it, on
   two versions in alternating fresh processes.
+- **A row has a reason** (D-044): it measures a path of the package that no other row measures, in the setting that the docs recommend. The time of a price belongs to the suite of FinancialFFT. A new row
+  replaces one that always moved with another: `bench_history.py` of the kaimon-workflow tools reads the comments of the past pull requests.
 - On a breaking release keep the previous version in the package's own `[compat]` of `Project.toml` here: AirspeedVelocity installs both versions in it.
 - **The backends:** by hand on an idle machine, never in CI: `cd benchmark/backends && julia --project=. -e 'using Pkg; Pkg.instantiate()' && ./run_all.sh` (Git Bash on
   Windows). It takes 10 to 13 hours (301 cases on 2026-12-12, 313 on 2026-12-24). `results.txt` and `logs/` are ignored by git; copy a full

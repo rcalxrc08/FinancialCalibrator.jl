@@ -1,7 +1,12 @@
 # Status
 
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
-an agent reads first._ Updated: 2027-01-01
+an agent reads first._ Updated: 2027-01-02
+
+**CI (2027-01-02), D-044.** The tests run in three parallel jobs, the lines of `files` in `.github/workflows/CI.yml`, with one report of the coverage. The derivatives of `test/models_methods.jl` are in `test/derivatives.jl`. The benchmark suite has every model, `Float32` and the reverse modes.
+
+**0.9.1 (2027-01-02), D-043, rcalxrc08/FinancialToolbox.jl#152.** A model price below its value for a volatility of zero is an `Inf` loss, as one at the upper bound: FinancialToolbox 0.8.18 throws there, and no longer returns a volatility of 0. On the device
+the CUDA extension checks it before the kernel. No change for quotes out of the money. Needs FinancialToolbox 0.8.18.
 
 **0.9.0 (2027-01-01, LocalRegistry), breaking, #129, pull request #135 (D-037 to D-042).** `calibrate(model, und, rate, method, surface, vols, settings = CalibrationSettings())` with the arguments of FinancialMonteCarlo, differentiable in the
 quotes, the spot, the dividends and the rates, second derivatives included. Gone: `MarketData`, `CalibratedData`, `CalibrationProblem` with `init`, `solve!` and `with_market`, `sensitivities`, `calibrated_parameters`, `vol_errors`, the date of

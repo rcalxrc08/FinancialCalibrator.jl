@@ -94,6 +94,17 @@ import DifferentiationInterface as DI
             end
         end
     end
+    # the same for a price below its value for a volatility of zero
+    @testset "Prices at their lower bound on the GPU" begin
+        progress("Prices at their lower bound on the GPU")
+        host, bs = calls_in_the_money(), BlackScholesProcess(0.2)
+        for m in (host, device(host))
+            @test calibrate_to(m, bs, TOO_COARSE).diagnostics.loss == Inf
+            for autodiff in (AutoForwardDiff(), AutoZygote(), AutoMooncake(; config = nothing))
+                @test start_of_search(m, bs, TOO_COARSE; autodiff) == (loss = Inf, gradient = [0.0])
+            end
+        end
+    end
 
     # calibrate with the options and the quotes on the device (#129): the same solution, diagnostics on the host, and the derivatives of every reverse mode
     # package in the quotes, an array of the device like them, and in the numbers of the market

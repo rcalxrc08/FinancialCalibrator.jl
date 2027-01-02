@@ -340,6 +340,10 @@
             @test start_of_search(market, model, method).gradient ≈ [sum(0.2 .- vols)] rtol = 1e-9
             # a price that is not positive: the loss is Inf there
             @test start_of_search(market, model, MonteCarloConfiguration(10, 1)) == (loss = Inf, gradient = [0.0])
+            # nor one below its value for a volatility of zero, of a method too coarse for the options in the money
+            @test start_of_search(calls_in_the_money(), model, TOO_COARSE) == (loss = Inf, gradient = [0.0])
+            @test start_of_search(calls_in_the_money(), model, TOO_COARSE; autodiff = AutoZygote()) == (loss = Inf, gradient = [0.0])
+            @test start_of_search(calls_in_the_money(), model, LewisMethod(100.0, 4001)).loss < 1e-10
             # parameters the model rejects (a DomainError of its constructor) too; any other exception propagates (#3)
             negative = Parametrization(x -> -x, p -> [p.σ])
             @test start_of_search(market, model, method; parametrization = negative) == (loss = Inf, gradient = [0.0])
