@@ -34,7 +34,7 @@ The volatility errors of a model at the quotes, for its parameters, and the loss
   plain floats, and of the forward pass of a reverse rule, is one of the values (`Inf`); on a `NaN` the plain values decide. In
   `loss` that check stays after the `try`, never in the `catch` (Enzyme runtime activity).
 - One check of the prices per call (one GPU sync), `@inbounds` after the size check on the host. `check_prices(prices, S0, flat)` checks the sign on the host, where
-  `blsimpv` throws the `DomainError` of a price at its upper bound; on the device its CUDA method checks that bound too (D-031).
+  `blsimpv` throws the `DomainError` of a price at its upper bound or below its value for a volatility of zero; on the device its CUDA method checks these bounds too (D-031, D-043).
 - One pricing call for every method, `solve(plan, surface)`: how the quotes are priced together belongs to the method, never a choice here (D-037).
 
 - What the derivative does not need is a constant, in one list (`constants.jl`, D-032): the errors read the cache through functions of the list, never as `cache.field`, which Zygote would

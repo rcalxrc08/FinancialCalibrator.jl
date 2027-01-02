@@ -633,3 +633,12 @@ were set at the same time.
 - **Checked:** on aarch64, with a thread that collects all the time and random words in the freed memory: 3 processes of 3 crashed with the literal, 0 of 3 with the `SVector` (348 gradients). On x86 the gap is in the generated code too, no crash was seen in 179 gradients.
 - **Consequences:** the `rrule` of the loss gives the gradient the type of `zero(params)`: `similar` of an `SVector` is mutable. A parametrization of a user that returns a small literal still has the problem with Enzyme: the docstring says so.
 - **Status:** active, until Enzyme#3698 is closed
+
+## D-043 (2027-01-02, FinancialToolbox.jl#152) A model price below its value for a volatility of zero is an `Inf` loss
+
+- **Decision:** FinancialToolbox throws a `DomainError` for such a price, and no longer returns a volatility of 0. On the host the loss turns it into `Inf`, as for a
+  price at the upper bound (D-031). On the device `check_prices` of the CUDA extension checks this bound too, in the same reduction, with the same margin of 16 eps.
+- **Why:** a volatility of 0 is an error of the method read as one of the model. A throw in the kernel is a `KernelException`, which ends the calibration.
+- **Consequences:** none for quotes out of the money, whose lower bound is zero: on the DAX surface (99 quotes, all out of the money) no volatility was 0 at the solutions of Heston,
+  Merton and Black–Scholes nor at 15 random points around them. In the money a method that is too coarse for a quote with almost no time value now gives `Inf`.
+- **Status:** active

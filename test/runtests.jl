@@ -60,6 +60,13 @@ end
 
 # The DAX of 22 August 2016, (; und, rate, surface, vols, dates): the arguments of calibrate but the model and the method. Every quote with min_vega = 0.
 dax(::Type{T} = Float64; min_vega = 1e-3) where {T} = adapter(retriever(CalibrationID("Dax", "22Aug2016", "EUR"), IOFileInputStrategy()), T; min_vega)
+# calls from deep in the money to out of it, quoted at the volatility of BlackScholesProcess(0.2), and a grid too coarse for them: every price is positive and below
+# the forward, those in the money are up to 0.83 below their value for a volatility of zero, where no implied volatility exists
+function calls_in_the_money()
+    surface = FinancialMonteCarlo.EuropeanOptionSurface([0.5, 1.0], [collect(60.0:5.0:120.0) for _ = 1:2], [fill(true, 13) for _ = 1:2])
+    return (; und = Underlying(100.0, 0.01), rate = ZeroRate(0.02), surface, vols = fill(0.2, 26))
+end
+const TOO_COARSE = LewisMethod(6.0, 41)
 parameters(model) = FinancialMonteCarlo.parameter_vector(FinancialMonteCarlo.get_parameters(model))
 calibrate_to(market, model, method, settings...) = calibrate(model, market.und, market.rate, method, market.surface, market.vols, settings...)
 # the implied volatilities of `model` at the quotes, and the loss of calibrate from them, by the public functions
