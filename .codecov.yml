@@ -1,0 +1,3 @@
+# CI has no GPU: test/gpu.jl runs by hand before a merge (references/testing.md)
+ignore:
+  - "ext/FinancialCalibratorCUDAExt.jl"
