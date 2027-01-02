@@ -642,3 +642,10 @@ were set at the same time.
 - **Consequences:** none for quotes out of the money, whose lower bound is zero: on the DAX surface (99 quotes, all out of the money) no volatility was 0 at the solutions of Heston,
   Merton and Black–Scholes nor at 15 random points around them. In the money a method that is too coarse for a quote with almost no time value now gives `Inf`.
 - **Status:** active
+
+## D-044 (2027-01-02) The benchmark suite: both types, and only what the docs recommend
+
+- **Decision:** the calibration, the loss and its gradient of five models in `Float64` and `Float32`; the shifted mixture, which the suite did not have; the reverse modes on the mixture and on Heston, `Enzyme` included. Gone: the derivatives with ForwardDiff's default chunk,
+  which the docs advise against, `NelderMead` but on one model, and the calls of 0.8.
+- **Why:** no row was in `Float32`, whose slowdowns were found by hand (#52, #141), and the rows of a model moved together.
+- **Status:** active

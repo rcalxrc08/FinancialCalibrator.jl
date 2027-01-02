@@ -3,6 +3,8 @@
 _What is in flight. Layer 4: volatile, rewritten freely; GitHub issues are the source of truth, this file is the index
 an agent reads first._ Updated: 2027-01-02
 
+**CI (2027-01-02), D-044.** The tests run in three parallel jobs, the lines of `files` in `.github/workflows/CI.yml`, with one report of the coverage. The derivatives of `test/models_methods.jl` are in `test/derivatives.jl`. The benchmark suite has every model, `Float32` and the reverse modes.
+
 **0.9.1 (2027-01-02), D-043, rcalxrc08/FinancialToolbox.jl#152.** A model price below its value for a volatility of zero is an `Inf` loss, as one at the upper bound: FinancialToolbox 0.8.18 throws there, and no longer returns a volatility of 0. On the device
 the CUDA extension checks it before the kernel. No change for quotes out of the money. Needs FinancialToolbox 0.8.18.
 

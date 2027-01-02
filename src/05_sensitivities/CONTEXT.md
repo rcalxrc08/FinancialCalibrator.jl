@@ -27,7 +27,7 @@ The derivatives of `calibrate` in the market: the quotes, the spot, the dividend
 ## Outputs
 
 `solution_variables`, called by `calibrate`. Checked by `test/core.jl` (ForwardDiff on DAX against recalibrations, second order), `test/models_methods.jl` (−H⁻¹∂ₓ∇L over every input,
-recalibration, Zygote, Mooncake, Enzyme, on surfaces with strikes of their own per maturity; quotes that are constant only at run time; an exotic through the calibration),
+recalibration, Zygote, Mooncake, Enzyme, on surfaces with strikes of their own per maturity), `test/derivatives.jl` (the same back-ends on the DAX; quotes that are constant only at run time; an exotic through the calibration),
 `test/financialfft_example.jl` (the derivatives written by hand) and `test/gpu.jl`.
 
 ## Verify (Kaimon)

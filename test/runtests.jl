@@ -110,19 +110,15 @@ end
 selected(file) = isempty(ARGS) || first(splitext(basename(file))) in ARGS
 logged_include(file) = selected(file) && logged(() -> include(file), file)
 
-logged_include("core.jl")
-logged_include("models_methods.jl")
-logged_include("financialfft_example.jl")
-logged_include("cboe.jl")
-logged_include("constants.jl")
+# CI runs them in parallel jobs (context.jl checks that every file is in one)
+const TEST_FILES = ["core", "models_methods", "derivatives", "financialfft_example", "cboe", "constants", "context", "aqua"]
+foreach(name -> logged_include("$name.jl"), TEST_FILES)
 # market data that is not in the repository: run where it is on disk
 if isfile(joinpath(@__DIR__, "..", "data", "json", "cboe", "2026-11-12", "CboeOptions_SPX12Nov2026.json"))
     logged_include(joinpath("local", "cboe_spx.jl"))
 else
     @info "No SPX option chain in data/json/cboe/2026-11-12: skipping the local tests"
 end
-logged_include("context.jl")
-logged_include("aqua.jl")
 
 using CUDA
 if CUDA.functional()
